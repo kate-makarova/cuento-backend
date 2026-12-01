@@ -553,7 +553,7 @@ protectedRouter.GET("/my-claim-records", "Get current user's active claim record
 	protectedRouter.POST("/character-profile/preview", "Preview an unsaved character profile or mask", func(c *gin.Context) {
 		Controllers.PreviewCharacterProfile(c, Services.DB)
 	})
-	protectedRouter.POST("/character-profile/:id/avatar", "Upload and save a character profile's avatar", func(c *gin.Context) {
+	protectedRouter.POST("/character-profile/:id/avatar", "Upload and save a character profile's avatar (characters only; masks use /mask/:id/avatar)", func(c *gin.Context) {
 		Controllers.UploadCharacterProfileAvatar(c, Services.DB)
 	})
 	protectedRouter.POST("/topic/create", "Create topic", func(c *gin.Context) {
@@ -736,14 +736,20 @@ protectedRouter.GET("/my-claim-records", "Get current user's active claim record
 	protectedRouter.POST("/admin/user/create", "Create a new user account (admin)", func(c *gin.Context) {
 		Controllers.CreateUser(c, Services.DB)
 	})
-	protectedRouter.POST("/admin/user/update/:id", "Update user account (username, avatar) by ID", func(c *gin.Context) {
-		Controllers.AdminUpdateUser(c, Services.DB)
+	protectedRouter.POST("/user/update/:id", "Update another user's username, avatar or signature (edit_others_user_data)", func(c *gin.Context) {
+		Controllers.UpdateUserData(c, Services.DB)
+	})
+	protectedRouter.POST("/user/:user_id/avatar", "Upload another user's avatar (edit_others_user_data)", func(c *gin.Context) {
+		Controllers.UploadOtherUserAvatar(c, Services.DB)
 	})
 	protectedRouter.POST("/mask/create", "Create a new mask", func(c *gin.Context) {
 		Controllers.CreateMask(c, Services.DB)
 	})
 	protectedRouter.POST("/mask/update/:id", "Update mask by ID", func(c *gin.Context) {
 		Controllers.UpdateMask(c, Services.DB)
+	})
+	protectedRouter.POST("/mask/:id/avatar", "Upload and save a mask's avatar", func(c *gin.Context) {
+		Controllers.UploadMaskAvatar(c, Services.DB)
 	})
 	protectedRouter.POST("/user/save-keys", "Save user's public and private keys", func(c *gin.Context) {
 		Controllers.SaveKeys(c, Services.DB)

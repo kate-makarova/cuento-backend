@@ -47,6 +47,8 @@
   "permission.show_ai_chat_navlink": "Show AI chat navigation link",
   "permission.edit_others_maps": "Edit others' maps",
   "permission.edit_others_character_profiles": "Edit others' character profiles",
+  "permission.edit_others_user_data": "Edit others' avatar, signature and username",
+  "permission.edit_others_masks": "Edit others' masks",
   "permission.can_create_story_arc": "Can create story arc",
 
   "frontend_component.src_app_components_header.description": "The top part of the page from title to divider",
@@ -69,5 +71,8 @@
 
   "bbcode.error.forbidden": "The [{{.Tag}}] tag is not allowed in profiles.",
   "bbcode.error.unclosed": "The [{{.Tag}}] tag is never closed.",
-  "bbcode.error.unexpected_close": "[/{{.Tag}}] has no matching opening tag."
+  "bbcode.error.unexpected_close": "[/{{.Tag}}] has no matching opening tag.",
+
+  "user.error.username_length": "The username must be 2 to 255 characters long.",
+  "user.error.username_taken": "This username is already taken."
 }
