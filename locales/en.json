@@ -46,6 +46,7 @@
   "permission.show_character_sheet_admin_block": "Show character sheet admin block",
   "permission.show_ai_chat_navlink": "Show AI chat navigation link",
   "permission.edit_others_maps": "Edit others' maps",
+  "permission.edit_others_character_profiles": "Edit others' character profiles",
   "permission.can_create_story_arc": "Can create story arc",
 
   "frontend_component.src_app_components_header.description": "The top part of the page from title to divider",
@@ -64,5 +65,9 @@
 
   "absence.started_notification": "{{.Username}} has started an absence until {{.EndDate}}.",
 
-  "ai.message_notification": "You have a message from AI."
+  "ai.message_notification": "You have a message from AI.",
+
+  "bbcode.error.forbidden": "The [{{.Tag}}] tag is not allowed in profiles.",
+  "bbcode.error.unclosed": "The [{{.Tag}}] tag is never closed.",
+  "bbcode.error.unexpected_close": "[/{{.Tag}}] has no matching opening tag."
 }

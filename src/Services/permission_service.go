@@ -28,7 +28,8 @@ var FrontendPermissions = map[string]string{
 }
 
 var BackendPermissions = map[string]string{
-	"edit_others_maps": "permission.edit_others_maps",
+	"edit_others_maps":               "permission.edit_others_maps",
+	"edit_others_character_profiles": "permission.edit_others_character_profiles",
 }
 
 var SubforumPermissions = map[string]string{

@@ -169,38 +169,13 @@ func GetPostByIdForUser(id int, userID int, db *sql.DB, currencyActive bool) (*E
 			charProfile.SignatureHtml = &sigHtml
 		}
 
-		customFields := make(map[string]Entities.CustomFieldValue)
-		for _, field := range customConfig {
-			if val, ok := rowMap[field.MachineFieldName]; ok {
-				cfValue := Entities.CustomFieldValue{Content: val}
-				if field.FieldType == "text" {
-					if s, ok := val.(string); ok {
-						cfValue.ContentHtml = ParseBBCode(s)
-					}
-				}
-				customFields[field.MachineFieldName] = cfValue
-			}
-		}
+		customFields := RenderProfileFields(customConfig, rowMap)
 		charProfile.CustomFields.CustomFields = customFields
 		charProfile.CustomFields.FieldConfig = customConfig
 		charProfile.Factions = []Entities.Faction{}
 		if charProfile.CharacterId != nil {
-			factionRows, err := db.Query(`
-				SELECT f.id, f.name, f.parent_id, f.level, f.description, f.icon, f.faction_status
-				FROM character_faction cf
-				JOIN factions f ON f.id = cf.faction_id
-				WHERE f.show_on_profile = true AND cf.character_id = ?
-				ORDER BY f.level ASC
-			`, *charProfile.CharacterId)
-			if err == nil {
-				defer factionRows.Close()
-				for factionRows.Next() {
-					var f Entities.Faction
-					if err := factionRows.Scan(&f.Id, &f.Name, &f.ParentId, &f.Level, &f.Description, &f.Icon, &f.FactionStatus); err == nil {
-						charProfile.Factions = append(charProfile.Factions, f)
-					}
-				}
-				FillFactionSettingNames(charProfile.Factions, db)
+			if factions, err := GetProfileFactions(*charProfile.CharacterId, db); err == nil {
+				charProfile.Factions = factions
 			}
 		}
 		post.CharacterProfile = &charProfile
