@@ -691,7 +691,7 @@ func PatchCharacter(c *gin.Context, db *sql.DB) {
 
 func GetCharacterList(c *gin.Context, db *sql.DB) {
 	// 1. Get the faction tree
-	factions, err := Services.GetFactionTree(db)
+	factions, err := Services.GetCharacterListFactionTree(db, Services.GetUseCharacterListOrder(db))
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get faction tree: " + err.Error()})
 		c.Abort()

@@ -21,6 +21,8 @@ type FactionUpdateRequest struct {
 	ShowOnProfile    *bool                   `json:"show_on_profile"`
 	FactionStatus    *Entities.FactionStatus `json:"faction_status"`
 	FreeFormatDateId *int                    `json:"free_format_date_id"`
+	// Null clears the order; absent leaves it unchanged.
+	CharacterListOrder NullableInt `json:"character_list_order"`
 }
 
 func GetFactionChildren(c *gin.Context, db *sql.DB) {
@@ -154,6 +156,10 @@ func UpdateFactionById(c *gin.Context, db *sql.DB) {
 	if req.FreeFormatDateId != nil {
 		setClauses = append(setClauses, "free_format_date_id = ?")
 		args = append(args, *req.FreeFormatDateId)
+	}
+	if req.CharacterListOrder.IsSet {
+		setClauses = append(setClauses, "character_list_order = ?")
+		args = append(args, req.CharacterListOrder.Value)
 	}
 
 	if len(setClauses) == 0 {

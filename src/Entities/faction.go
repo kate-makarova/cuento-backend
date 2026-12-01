@@ -12,6 +12,7 @@ type Faction struct {
 	FactionStatus      FactionStatus       `json:"faction_status"`
 	FactionSettingName *string             `json:"faction_setting_name"`
 	FreeFormatDateId   *int                `json:"free_format_date_id"`
+	CharacterListOrder *int                `json:"character_list_order"`
 }
 
 type ClaimFactionResponse struct {

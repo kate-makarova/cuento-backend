@@ -80,11 +80,11 @@ func GetFactionTreeByRoot(rootID int, db *sql.DB) ([]Entities.Faction, error) {
 }
 
 func GetActiveFactionTree(db *sql.DB) ([]Entities.Faction, error) {
-	return getFactionTree(db, &[]Entities.FactionStatus{Entities.FactionActive})
+	return getFactionTree(db, &[]Entities.FactionStatus{Entities.FactionActive}, false)
 }
 
 func GetWantedFactionTree(db *sql.DB) ([]Entities.Faction, error) {
-	all, err := getFactionTree(db, &[]Entities.FactionStatus{Entities.FactionActive})
+	all, err := getFactionTree(db, &[]Entities.FactionStatus{Entities.FactionActive}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -135,17 +135,40 @@ func GetWantedFactionTree(db *sql.DB) ([]Entities.Faction, error) {
 }
 
 func GetFactionTree(db *sql.DB) ([]Entities.Faction, error) {
-	return getFactionTree(db, &[]Entities.FactionStatus{Entities.FactionActive, Entities.FactionInactive})
+	return getFactionTree(db, &[]Entities.FactionStatus{Entities.FactionActive, Entities.FactionInactive}, false)
+}
+
+// GetCharacterListFactionTree is GetFactionTree with top-level factions ordered by
+// character_list_order when useListOrder is set.
+func GetCharacterListFactionTree(db *sql.DB, useListOrder bool) ([]Entities.Faction, error) {
+	return getFactionTree(db, &[]Entities.FactionStatus{Entities.FactionActive, Entities.FactionInactive}, useListOrder)
 }
 
 func GetFullFactionTree(db *sql.DB) ([]Entities.Faction, error) {
-	return getFactionTree(db, nil)
+	return getFactionTree(db, nil, false)
 }
 
-func getFactionTree(db *sql.DB, statusFilter *[]Entities.FactionStatus) ([]Entities.Faction, error) {
+// TopLevelFactionLess orders top-level factions by name, or, with useListOrder,
+// puts factions with a character_list_order first (ascending, ties by name) and
+// the rest after them by name.
+func TopLevelFactionLess(a, b Entities.Faction, useListOrder bool) bool {
+	if useListOrder {
+		switch {
+		case a.CharacterListOrder != nil && b.CharacterListOrder == nil:
+			return true
+		case a.CharacterListOrder == nil && b.CharacterListOrder != nil:
+			return false
+		case a.CharacterListOrder != nil && *a.CharacterListOrder != *b.CharacterListOrder:
+			return *a.CharacterListOrder < *b.CharacterListOrder
+		}
+	}
+	return a.Name < b.Name
+}
+
+func getFactionTree(db *sql.DB, statusFilter *[]Entities.FactionStatus, useListOrder bool) ([]Entities.Faction, error) {
 	query := `
 		SELECT f.id, f.name, f.parent_id, f.level, f.description, f.icon, f.show_on_profile, f.faction_status,
-		       f.free_format_date_id
+		       f.free_format_date_id, f.character_list_order
 		FROM factions f
 	`
 	var rows *sql.Rows
@@ -171,7 +194,7 @@ func getFactionTree(db *sql.DB, statusFilter *[]Entities.FactionStatus) ([]Entit
 		var f Entities.Faction
 		var freeFormatDateId sql.NullInt64
 		if err := rows.Scan(&f.Id, &f.Name, &f.ParentId, &f.Level, &f.Description, &f.Icon, &f.ShowOnProfile, &f.FactionStatus,
-			&freeFormatDateId); err != nil {
+			&freeFormatDateId, &f.CharacterListOrder); err != nil {
 			return nil, err
 		}
 		if freeFormatDateId.Valid {
@@ -193,9 +216,8 @@ func getFactionTree(db *sql.DB, statusFilter *[]Entities.FactionStatus) ([]Entit
 		}
 	}
 
-	// Sort roots by name
 	sort.Slice(roots, func(i, j int) bool {
-		return roots[i].Name < roots[j].Name
+		return TopLevelFactionLess(roots[i], roots[j], useListOrder)
 	})
 
 	// Sort children by name
@@ -230,10 +252,10 @@ func CreateFaction(faction Entities.Faction, db DBExecutor) (int64, error) {
 		faction.ParentId = nil
 	}
 	query := `
-		INSERT INTO factions (name, parent_id, level, description, icon, show_on_profile)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO factions (name, parent_id, level, description, icon, show_on_profile, character_list_order)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 	`
-	res, err := db.Exec(query, faction.Name, faction.ParentId, faction.Level, faction.Description, faction.Icon, faction.ShowOnProfile)
+	res, err := db.Exec(query, faction.Name, faction.ParentId, faction.Level, faction.Description, faction.Icon, faction.ShowOnProfile, faction.CharacterListOrder)
 	if err != nil {
 		return 0, err
 	}

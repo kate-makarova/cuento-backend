@@ -57,6 +57,14 @@ func GetAutoArchivingShowTable(db *sql.DB) bool {
 	return val == "y"
 }
 
+func GetUseCharacterListOrder(db *sql.DB) bool {
+	val, err := GetGlobalSetting("use_character_list_order", db)
+	if err != nil {
+		return false
+	}
+	return val == "y"
+}
+
 func GetAutoArchivingEnabled(db *sql.DB) bool {
 	val, err := GetGlobalSetting("auto_archiving_enabled", db)
 	if err != nil {
