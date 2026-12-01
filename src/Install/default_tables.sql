@@ -112,6 +112,9 @@ INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser
 VALUES ('allow_guests_create_factions', 'y', 0);
 
 INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
+VALUES ('use_character_list_order', 'n', 0);
+
+INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
 VALUES ('allow_users_create_claims', 'y', 0);
 
 INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
@@ -501,6 +504,7 @@ create table factions
     root_id                          int          null,
     faction_status                   int default 2 not null,
     free_format_date_id              int          null,
+    character_list_order             int          null,
     constraint fk_factions_free_format_date foreign key (free_format_date_id) references free_format_date_settings (id) on delete set null
 );
 
