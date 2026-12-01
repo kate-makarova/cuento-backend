@@ -35,6 +35,15 @@ type CustomFieldValue struct {
 	ContentHtml string      `json:"content_html,omitempty"`
 	Sort        *int64      `json:"sort,omitempty"`
 	Data        interface{} `json:"data,omitempty"`
+	// Set only by previews when the BBCode is invalid; ContentHtml is empty then.
+	BBCodeError *BBCodeError `json:"bbcode_error,omitempty"`
+}
+
+// BBCodeError describes the first problem found in a BBCode text.
+type BBCodeError struct {
+	Code    string `json:"code"` // "forbidden", "unclosed" or "unexpected_close"
+	Tag     string `json:"tag"`
+	Message string `json:"message"`
 }
 
 type CustomFieldEntity struct {

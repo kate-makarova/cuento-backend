@@ -1189,10 +1189,29 @@ func CharacterProfileUpdate(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	// The owner or a holder of edit_others_character_profiles (admins); subforum permissions don't apply.
+	var ownerID int
+	if err := db.QueryRow("SELECT user_id FROM character_base WHERE id = ?", characterID).Scan(&ownerID); err != nil {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get character owner: " + err.Error()})
+		c.Abort()
+		return
+	}
+	userID := Services.GetUserIdFromContext(c)
+	canEditOthers, _ := Services.HasPermission(userID, "edit_others_character_profiles", db)
+	if userID != ownerID && !canEditOthers {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this character profile"})
+		c.Abort()
+		return
+	}
+
 	var jsonMap map[string]interface{}
 	if err := c.ShouldBindJSON(&jsonMap); err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
 		c.Abort()
+		return
+	}
+
+	if rejectProfileForbiddenTags(c, db, jsonProfileFieldContents(jsonMap), jsonSignature(jsonMap)) {
 		return
 	}
 
@@ -1527,6 +1546,14 @@ func CreateMask(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	values := make(map[string]interface{}, len(req.CustomFields))
+	for name, field := range req.CustomFields {
+		values[name] = field.Content
+	}
+	if rejectProfileForbiddenTags(c, db, values, "") {
+		return
+	}
+
 	isMaskTrue := true
 	mask := Entities.CharacterProfile{
 		UserId:   &userID,
@@ -1579,6 +1606,10 @@ func UpdateMask(c *gin.Context, db *sql.DB) {
 	if err := c.ShouldBindJSON(&jsonMap); err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
 		c.Abort()
+		return
+	}
+
+	if rejectProfileForbiddenTags(c, db, jsonProfileFieldContents(jsonMap), jsonSignature(jsonMap)) {
 		return
 	}
 

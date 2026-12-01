@@ -9,6 +9,7 @@ role_id,type,permission
 2,0,/active-topics
 2,0,/additional-navlink/list
 2,0,/character-profile/update/:id
+2,0,/character-profile/preview
 2,0,/character/activate/:id
 2,0,/character/create
 2,0,/character/deactivate/:id
@@ -212,6 +213,7 @@ role_id,type,permission
 3,2,show_character_sheet_admin_block
 3,2,show_ai_chat_navlink
 3,3,edit_others_maps
+3,3,edit_others_character_profiles
 3,2,can_create_story_arc
 3,0,/arc/create
 3,0,/arc/update/:id

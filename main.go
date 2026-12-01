@@ -550,6 +550,9 @@ protectedRouter.GET("/my-claim-records", "Get current user's active claim record
 	protectedRouter.POST("/character-profile/update/:id", "Update character profile by ID", func(c *gin.Context) {
 		Controllers.CharacterProfileUpdate(c, Services.DB)
 	})
+	protectedRouter.POST("/character-profile/preview", "Preview an unsaved character profile or mask", func(c *gin.Context) {
+		Controllers.PreviewCharacterProfile(c, Services.DB)
+	})
 	protectedRouter.POST("/character-profile/:id/avatar", "Upload and save a character profile's avatar", func(c *gin.Context) {
 		Controllers.UploadCharacterProfileAvatar(c, Services.DB)
 	})
