@@ -30,6 +30,8 @@ var FrontendPermissions = map[string]string{
 var BackendPermissions = map[string]string{
 	"edit_others_maps":               "permission.edit_others_maps",
 	"edit_others_character_profiles": "permission.edit_others_character_profiles",
+	"edit_others_user_data":          "permission.edit_others_user_data",
+	"edit_others_masks":              "permission.edit_others_masks",
 }
 
 var SubforumPermissions = map[string]string{
@@ -741,4 +743,17 @@ func GetSubforumPermissions(userID int, subforumID int, db *sql.DB) (*Entities.S
 	}
 
 	return permissions, nil
+}
+
+// CanEditMask reports whether viewerID may edit a mask owned by ownerID: the owner, or a
+// holder of edit_others_masks.
+func CanEditMask(viewerID, ownerID int, db *sql.DB) bool {
+	if viewerID == 0 {
+		return false
+	}
+	if viewerID == ownerID {
+		return true
+	}
+	ok, err := HasPermission(viewerID, "edit_others_masks", db)
+	return err == nil && ok
 }

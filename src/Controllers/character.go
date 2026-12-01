@@ -1108,35 +1108,59 @@ func UploadCharacterProfileAvatar(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var profileID, authorUserID int
-	maskErr := db.QueryRow(
-		"SELECT id FROM character_profile_base WHERE id = ? AND is_mask = true AND user_id = ?",
-		characterID, userID,
-	).Scan(&profileID)
-	if maskErr == sql.ErrNoRows {
-		if err := db.QueryRow(
-			"SELECT cpb.id, cb.user_id FROM character_profile_base cpb JOIN character_base cb ON cpb.character_id = cb.id WHERE cpb.character_id = ?",
-			characterID,
-		).Scan(&profileID, &authorUserID); err != nil {
-			if err == sql.ErrNoRows {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Character profile not found"})
-			} else {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch character profile"})
-			}
-			c.Abort()
-			return
+	var profileID, ownerID int
+	if err := db.QueryRow(
+		"SELECT cpb.id, cb.user_id FROM character_profile_base cpb JOIN character_base cb ON cpb.character_id = cb.id WHERE cpb.character_id = ?",
+		characterID,
+	).Scan(&profileID, &ownerID); err != nil {
+		if err == sql.ErrNoRows {
+			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Character profile not found"})
+		} else {
+			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch character profile"})
 		}
-		if userID != authorUserID {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this character profile"})
-			c.Abort()
-			return
-		}
-	} else if maskErr != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch character profile"})
+		c.Abort()
+		return
+	}
+	canEditOthers, _ := Services.HasPermission(userID, "edit_others_character_profiles", db)
+	if userID != ownerID && !canEditOthers {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this character profile"})
 		c.Abort()
 		return
 	}
 
+	saveUploadedProfileAvatar(c, db, profileID)
+}
+
+func UploadMaskAvatar(c *gin.Context, db *sql.DB) {
+	maskID, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid mask ID"})
+		c.Abort()
+		return
+	}
+
+	var ownerID int
+	if err := db.QueryRow("SELECT user_id FROM character_profile_base WHERE id = ? AND is_mask = true", maskID).Scan(&ownerID); err != nil {
+		if err == sql.ErrNoRows {
+			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Mask not found"})
+		} else {
+			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch mask"})
+		}
+		c.Abort()
+		return
+	}
+	if !Services.CanEditMask(Services.GetUserIdFromContext(c), ownerID, db) {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to update this mask"})
+		c.Abort()
+		return
+	}
+
+	saveUploadedProfileAvatar(c, db, maskID)
+}
+
+// saveUploadedProfileAvatar stores the request's "avatar" file on a character profile or mask
+// and writes the response.
+func saveUploadedProfileAvatar(c *gin.Context, db *sql.DB, profileID int) {
 	file, _, err := c.Request.FormFile("avatar")
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "avatar file is required"})
@@ -1514,9 +1538,7 @@ func GetMask(c *gin.Context, db *sql.DB) {
 		}
 		profile.Avatar = avatar
 
-		// Check CanEdit (Masks are owned by the creator)
-		currentUserID := Services.GetUserIdFromContext(c)
-		canEdit := currentUserID != 0 && currentUserID == userID
+		canEdit := Services.CanEditMask(Services.GetUserIdFromContext(c), userID, db)
 		profile.CanEdit = &canEdit
 
 		c.JSON(http.StatusOK, profile)
@@ -1581,7 +1603,7 @@ func UpdateMask(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	// 1. Verify Ownership: Only the creator can update the mask
+	// 1. Only the owner or a holder of edit_others_masks can update the mask
 	var ownerID int
 	err = db.QueryRow("SELECT user_id FROM character_profile_base WHERE id = ? AND is_mask = true", id).Scan(&ownerID)
 	if err != nil {
@@ -1594,8 +1616,7 @@ func UpdateMask(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	currentUserID := Services.GetUserIdFromContext(c)
-	if currentUserID != ownerID {
+	if !Services.CanEditMask(Services.GetUserIdFromContext(c), ownerID, db) {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to update this mask"})
 		c.Abort()
 		return
@@ -1641,7 +1662,8 @@ func GetUserMasks(c *gin.Context, db *sql.DB) {
 	}
 	defer rows.Close()
 
-	currentUserID := Services.GetUserIdFromContext(c)
+	// All masks in the list share an owner, so one check covers them.
+	canEdit := Services.CanEditMask(Services.GetUserIdFromContext(c), userID, db)
 
 	var masks []Entities.CharacterProfile = []Entities.CharacterProfile{}
 	for rows.Next() {
@@ -1665,8 +1687,6 @@ func GetUserMasks(c *gin.Context, db *sql.DB) {
 			}
 			profile.Avatar = avatar
 
-			// Check if current user can edit (only if they are the owner)
-			canEdit := currentUserID != 0 && currentUserID == userID
 			profile.CanEdit = &canEdit
 
 			masks = append(masks, *profile)

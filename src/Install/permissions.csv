@@ -42,6 +42,7 @@ role_id,type,permission
 2,0,/mask/:id
 2,0,/mask/create
 2,0,/mask/update/:id
+2,0,/mask/:id/avatar
 2,0,/notifications/dismiss/:id
 2,0,/notifications/settings
 2,0,/notifications/settings/update
@@ -82,6 +83,8 @@ role_id,type,permission
 2,0,/character/immunity/buy
 2,0,/user/archive
 2,0,/user/avatar
+2,0,/user/:user_id/avatar
+2,0,/user/update/:id
 2,0,/character/:id/avatar
 2,0,/character-profile/:id/avatar
 2,0,/user/do-not-blur
@@ -175,7 +178,6 @@ role_id,type,permission
 3,0,/widget/:id/update
 3,0,/widget/create
 3,0,/widget/list
-3,0,/admin/user/update/:id
 3,0,/admin/user/ban/:id
 3,0,/admin/user/reactivate/:id
 3,0,/admin/user/delete/:id
@@ -214,6 +216,8 @@ role_id,type,permission
 3,2,show_ai_chat_navlink
 3,3,edit_others_maps
 3,3,edit_others_character_profiles
+3,3,edit_others_user_data
+3,3,edit_others_masks
 3,2,can_create_story_arc
 3,0,/arc/create
 3,0,/arc/update/:id
