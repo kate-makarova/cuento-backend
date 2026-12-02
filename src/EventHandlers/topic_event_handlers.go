@@ -171,23 +171,19 @@ func RegisterTopicEventHandlers() {
 		users := Services.ActivityStorage.GetUsersOnPage("topic", event.TopicID)
 
 		// Construct the notification message — only visible users appear in the list
-		type Viewer struct {
-			UserID   int    `json:"user_id"`
-			Username string `json:"username"`
-		}
-		var viewerList []Viewer
+		viewerList := make([]Entities.ShortUser, 0, len(users))
 		for _, u := range users {
 			if u.IsVisible {
-				viewerList = append(viewerList, Viewer{
-					UserID:   u.UserID,
-					Username: u.Username,
-				})
+				viewerList = append(viewerList, Entities.ShortUser{Id: u.UserID, Username: u.Username})
 			}
 		}
 
+		// topic_id lets the client ignore a list meant for a topic it has already left
+		topicID, _ := strconv.Atoi(event.TopicID)
 		notification := map[string]interface{}{
-			"type": "topic_viewers_update",
-			"data": viewerList,
+			"type":     "topic_viewers_update",
+			"topic_id": topicID,
+			"data":     viewerList,
 		}
 
 		// Send to each user on the page
