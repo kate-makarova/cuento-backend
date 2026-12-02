@@ -46,6 +46,9 @@
   "permission.show_character_sheet_admin_block": "Показывать админ-блок анкеты персонажа",
   "permission.show_ai_chat_navlink": "Показывать ссылку на AI-чат",
   "permission.edit_others_maps": "Редактировать чужие карты",
+  "permission.edit_others_character_profiles": "Редактировать чужие профили персонажей",
+  "permission.edit_others_user_data": "Редактировать чужие аватар, подпись и имя пользователя",
+  "permission.edit_others_masks": "Редактировать чужие маски",
   "permission.can_create_story_arc": "Создавать сюжетные арки",
 
   "frontend_component.src_app_components_header.description": "Верхняя часть страницы от заголовка до разделителя",
@@ -68,5 +71,12 @@
 
   "absence.started_notification": "{{.Username}} ушёл в отсутствие до {{.EndDate}}.",
 
-  "ai.message_notification": "У вас сообщение от ИИ."
+  "ai.message_notification": "У вас сообщение от ИИ.",
+
+  "bbcode.error.forbidden": "Тег [{{.Tag}}] нельзя использовать в профиле.",
+  "bbcode.error.unclosed": "Тег [{{.Tag}}] не закрыт.",
+  "bbcode.error.unexpected_close": "Для [/{{.Tag}}] нет открывающего тега.",
+
+  "user.error.username_length": "Имя пользователя должно содержать от 2 до 255 символов.",
+  "user.error.username_taken": "Это имя пользователя уже занято."
 }

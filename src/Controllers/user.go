@@ -8,6 +8,7 @@ import (
 	"cuento-backend/src/Services"
 	"cuento-backend/src/Websockets"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -45,6 +46,11 @@ type UserProfileResponse struct {
 	UserStatus                Entities.UserStatus        `json:"user_status"`
 	ArchiveDate               *time.Time                 `json:"archive_date"`
 	ArchiveReason             *string                    `json:"archive_reason"`
+	// What the viewer may edit on this profile.
+	CanEditUserData          bool    `json:"can_edit_user_data"`
+	CanEditMasks             bool    `json:"can_edit_masks"`
+	CanEditCharacterProfiles bool    `json:"can_edit_character_profiles"`
+	Signature                *string `json:"signature,omitempty"` // only sent with CanEditUserData
 }
 
 // MaskProfileListItem is a summary of a mask shown on the user profile page.
@@ -600,7 +606,33 @@ func GetUserProfile(c *gin.Context, db *sql.DB) {
 		}
 	}
 
+	if err := fillProfileEditFlags(&profile, Services.GetUserIdFromContext(c), db); err != nil {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: err.Error()})
+		c.Abort()
+		return
+	}
+
 	c.JSON(http.StatusOK, profile)
+}
+
+// fillProfileEditFlags sets what viewerID may edit on the profile. User data is edited
+// through settings by the user themselves, so that flag is only for other users.
+func fillProfileEditFlags(profile *UserProfileResponse, viewerID int, db *sql.DB) error {
+	if viewerID == 0 {
+		return nil
+	}
+	isOwner := viewerID == profile.UserId
+	canEditOthersData, _ := Services.HasPermission(viewerID, "edit_others_user_data", db)
+	canEditOthersProfiles, _ := Services.HasPermission(viewerID, "edit_others_character_profiles", db)
+	profile.CanEditUserData = !isOwner && canEditOthersData
+	profile.CanEditMasks = Services.CanEditMask(viewerID, profile.UserId, db)
+	profile.CanEditCharacterProfiles = isOwner || canEditOthersProfiles
+	if profile.CanEditUserData {
+		if err := db.QueryRow("SELECT signature FROM users WHERE id = ?", profile.UserId).Scan(&profile.Signature); err != nil {
+			return fmt.Errorf("loading signature of user %d: %w", profile.UserId, err)
+		}
+	}
+	return nil
 }
 
 // UploadUserAvatar saves a new avatar image for the authenticated user.
@@ -611,12 +643,17 @@ func UploadUserAvatar(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
+	saveUploadedUserAvatar(c, db, userID)
+}
 
+// saveUploadedUserAvatar stores the request's "avatar" file as the user's avatar and writes
+// the response. It returns true on success.
+func saveUploadedUserAvatar(c *gin.Context, db *sql.DB, userID int) bool {
 	file, _, err := c.Request.FormFile("avatar")
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "avatar file is required"})
 		c.Abort()
-		return
+		return false
 	}
 	defer file.Close()
 
@@ -624,23 +661,24 @@ func UploadUserAvatar(c *gin.Context, db *sql.DB) {
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to read uploaded file"})
 		c.Abort()
-		return
+		return false
 	}
 
 	avatarURL, err := Services.SaveUserAvatar(data, userID, db)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: err.Error()})
 		c.Abort()
-		return
+		return false
 	}
 
 	if _, err := db.Exec("UPDATE users SET avatar = ? WHERE id = ?", avatarURL, userID); err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save avatar"})
 		c.Abort()
-		return
+		return false
 	}
 
 	c.JSON(http.StatusOK, gin.H{"avatar": avatarURL})
+	return true
 }
 
 // UpdateSettings applies partial updates to the authenticated user's profile and preferences.
@@ -1318,67 +1356,86 @@ func BanUser(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, gin.H{"user_status": Entities.ArchivedUser})
 }
 
-// AdminUpdateUserRequest is the payload for admin edits to a user's account.
-type AdminUpdateUserRequest struct {
-	Username *string `json:"username"`
-	Avatar   *string `json:"avatar"`
+// UpdateUserDataRequest is the payload for editing another user's public data.
+type UpdateUserDataRequest struct {
+	Username  *string        `json:"username"`
+	Avatar    *string        `json:"avatar"`
+	Signature NullableString `json:"signature"`
 }
 
-// AdminUpdateUser allows an admin to change a user's username or avatar.
-// Syncs the in-memory activity store and forces a token refresh on username change.
-func AdminUpdateUser(c *gin.Context, db *sql.DB) {
+// requireEditOthersUserData aborts with 403 unless the caller holds edit_others_user_data.
+// It returns true when the request was aborted.
+func requireEditOthersUserData(c *gin.Context, db *sql.DB) bool {
+	if ok, _ := Services.HasPermission(Services.GetUserIdFromContext(c), "edit_others_user_data", db); ok {
+		return false
+	}
+	_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this user"})
+	c.Abort()
+	return true
+}
+
+// UpdateUserData changes another user's username, avatar or signature.
+func UpdateUserData(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
 		c.Abort()
 		return
 	}
+	if requireEditOthersUserData(c, db) {
+		return
+	}
 
-	var req AdminUpdateUserRequest
+	var req UpdateUserDataRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
 		c.Abort()
 		return
 	}
 
-	var updates []string
-	var args []interface{}
-
-	if req.Username != nil {
-		updates = append(updates, "username = ?")
-		args = append(args, *req.Username)
-	}
-	if req.Avatar != nil {
-		updates = append(updates, "avatar = ?")
-		args = append(args, *req.Avatar)
-	}
-
-	if len(updates) == 0 {
-		c.JSON(http.StatusOK, gin.H{"message": "No changes to update"})
+	err = Services.UpdateUserData(userID, Services.UserDataUpdate{
+		Username:     req.Username,
+		Avatar:       req.Avatar,
+		SetSignature: req.Signature.IsSet,
+		Signature:    req.Signature.Value,
+	}, db)
+	localizer := Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang)
+	switch {
+	case errors.Is(err, Services.ErrUserNotFound):
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "User not found"})
+	case errors.Is(err, Services.ErrUsernameLength):
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: Services.T(localizer, "user.error.username_length")})
+	case errors.Is(err, Services.ErrUsernameTaken):
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: Services.T(localizer, "user.error.username_taken")})
+	case err != nil:
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update user: " + err.Error()})
+	default:
+		c.JSON(http.StatusOK, gin.H{"message": "User updated successfully"})
 		return
 	}
+	c.Abort()
+}
 
-	query := fmt.Sprintf("UPDATE users SET %s WHERE id = ?", strings.Join(updates, ", "))
-	args = append(args, userID)
-
-	result, err := db.Exec(query, args...)
+// UploadOtherUserAvatar saves a new avatar image for another user.
+func UploadOtherUserAvatar(c *gin.Context, db *sql.DB) {
+	userID, err := strconv.Atoi(c.Param("user_id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update user: " + err.Error()})
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
 		c.Abort()
 		return
 	}
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
+	if requireEditOthersUserData(c, db) {
+		return
+	}
+	var exists bool
+	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)", userID).Scan(&exists); err != nil || !exists {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "User not found"})
 		c.Abort()
 		return
 	}
-
-	if req.Username != nil {
-		Services.ActivityStorage.UpdateUsername(userID, *req.Username)
+	if saveUploadedUserAvatar(c, db, userID) {
+		Services.NotifyUserRefresh(userID, db)
 	}
-	Services.NotifyUserRefresh(userID, db)
-	c.JSON(http.StatusOK, gin.H{"message": "User updated successfully"})
 }
 
 // UserAutocomplete returns up to 10 users matching a username search term.

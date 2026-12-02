@@ -13,6 +13,8 @@ type CharacterProfile struct {
 	Signature     *string           `json:"signature"`
 	SignatureHtml *string           `json:"signature_html"`
 	Factions      []Faction         `json:"factions"`
+	// Set only by previews when the signature BBCode is invalid.
+	SignatureError *BBCodeError `json:"signature_error,omitempty" db:"-"`
 }
 
 func (cp *CharacterProfile) GetBaseFields() []string {

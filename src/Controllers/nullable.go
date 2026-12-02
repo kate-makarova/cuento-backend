@@ -25,3 +25,23 @@ func (n *NullableString) UnmarshalJSON(data []byte) error {
 	n.Value = &s
 	return nil
 }
+
+// NullableInt is NullableString for integer fields.
+type NullableInt struct {
+	Value *int
+	IsSet bool
+}
+
+func (n *NullableInt) UnmarshalJSON(data []byte) error {
+	n.IsSet = true
+	if string(data) == "null" {
+		n.Value = nil
+		return nil
+	}
+	var i int
+	if err := json.Unmarshal(data, &i); err != nil {
+		return err
+	}
+	n.Value = &i
+	return nil
+}

@@ -250,20 +250,7 @@ func GetPostsByUser(c *gin.Context, db *sql.DB) {
 				charProfile.Signature = &sigStr
 				charProfile.SignatureHtml = &sigHtml
 			}
-			customFields := make(map[string]Entities.CustomFieldValue)
-			for _, field := range customConfig {
-				if val, ok := rowMap[field.MachineFieldName]; ok {
-					cfValue := Entities.CustomFieldValue{Content: val}
-					if field.FieldType == "text" {
-						if s, ok := val.(string); ok {
-							cfValue.ContentHtml = Services.ParseBBCode(s)
-						}
-					} else if field.FieldType == "select" && field.Options != nil {
-						cfValue.Content = Services.ResolveSelectField(val, field.Options)
-					}
-					customFields[field.MachineFieldName] = cfValue
-				}
-			}
+			customFields := Services.RenderProfileFields(customConfig, rowMap)
 			charProfile.CustomFields.CustomFields = customFields
 			charProfile.CustomFields.FieldConfig = customConfig
 			charProfile.Factions = []Entities.Faction{}
