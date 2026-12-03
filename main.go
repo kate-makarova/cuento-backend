@@ -19,6 +19,9 @@ import (
 )
 
 func main() {
+	if err := Middlewares.LoadJwtKey(); err != nil {
+		panic(err.Error())
+	}
 	Services.InitDB()
 	Services.InitSonic()
 	Services.InitQdrant(Services.DB)

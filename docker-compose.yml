@@ -13,6 +13,8 @@ services:
       - DB_PASSWORD=password
       - DB_NAME=cuento
       - SUPERUSER_ID=3
+      # Local development only. Production forums get a random secret from cuento-cli.
+      - JWT_SECRET=local-development-secret-do-not-use-in-production
       - SONIC_HOST=sonic
       - SONIC_PORT=1491
       - SONIC_PASSWORD=SecretPassword

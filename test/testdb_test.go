@@ -43,6 +43,12 @@ var (
 
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
+	if err := os.Setenv("JWT_SECRET", "test-secret-0123456789abcdef0123456789"); err != nil {
+		log.Fatalf("setting JWT_SECRET: %v", err)
+	}
+	if err := Middlewares.LoadJwtKey(); err != nil {
+		log.Fatalf("loading JWT secret: %v", err)
+	}
 	if err := Services.InitI18n("../locales"); err != nil {
 		log.Fatalf("loading locales: %v", err)
 	}
