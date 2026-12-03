@@ -103,6 +103,9 @@ func main() {
 	})
 
 	// User routes (Public)
+	publicRouter.GET("/frontend-templates/runtime.js", "Published custom component templates as a script for the frontend", func(c *gin.Context) {
+		Controllers.GetRuntimeTemplatesScript(c, Services.DB)
+	})
 	publicRouter.GET("/search/buckets", "Get list of available search buckets", func(c *gin.Context) {
 		Controllers.GetSonicBuckets(c)
 	})
@@ -968,12 +971,6 @@ protectedRouter.POST("/category/create", "Create a new category", func(c *gin.Co
 	protectedRouter.GET("/admin/frontend-templates/components", "List customizable frontend components", func(c *gin.Context) {
 		Controllers.GetFrontendComponents(c, Services.DB)
 	})
-	protectedRouter.GET("/admin/frontend-templates/components/*name", "Get the latest saved template for a frontend component (falls back to default)", func(c *gin.Context) {
-		Controllers.GetFrontendComponentTemplate(c, Services.DB)
-	})
-	protectedRouter.GET("/admin/frontend-templates/components-default/*name", "Get the default template for a frontend component", func(c *gin.Context) {
-		Controllers.GetFrontendComponentDefaultTemplate(c, Services.DB)
-	})
 	protectedRouter.GET("/admin/frontend-templates/components-versions/*name", "List saved versions for a frontend component", func(c *gin.Context) {
 		Controllers.GetFrontendComponentVersions(c, Services.DB)
 	})
@@ -983,17 +980,11 @@ protectedRouter.POST("/category/create", "Create a new category", func(c *gin.Co
 	protectedRouter.POST("/admin/frontend-templates/component/save", "Save a new template version to the database", func(c *gin.Context) {
 		Controllers.SaveFrontendComponentTemplate(c, Services.DB)
 	})
-	protectedRouter.POST("/admin/frontend-templates/component/:id/publish", "Publish a saved template version to GitHub", func(c *gin.Context) {
+	protectedRouter.POST("/admin/frontend-templates/component/:id/publish", "Publish a saved template version (live on visitors' next page load)", func(c *gin.Context) {
 		Controllers.PublishFrontendComponentTemplate(c, Services.DB)
 	})
 	protectedRouter.POST("/admin/frontend-templates/component/unpublish/*name", "Remove a component from the active custom templates and revert to default", func(c *gin.Context) {
 		Controllers.UnpublishFrontendComponentTemplate(c, Services.DB)
-	})
-	protectedRouter.POST("/admin/frontend-templates/env/update", "Update and commit the frontend environment file", func(c *gin.Context) {
-		Controllers.UpdateFrontendEnv(c, Services.DB)
-	})
-	protectedRouter.POST("/admin/github/commit", "Commit files to the frontend GitHub repository", func(c *gin.Context) {
-		Controllers.CommitFrontendTemplates(c, Services.DB)
 	})
 	protectedRouter.GET("/admin/sonic/cursors", "Get Sonic ingest cursors for all buckets", func(c *gin.Context) {
 		Controllers.GetSonicCursors(c, Services.DB)

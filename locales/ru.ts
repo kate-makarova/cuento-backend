@@ -1368,7 +1368,7 @@ export const TRANSLATIONS_RU = {
 
   "admin.frontendTemplates": "Пользовательские шаблоны",
   "admin.frontendTemplates.banner.title": "Внимание:",
-  "admin.frontendTemplates.banner.body": "Каждое изменение запускает пересборку фронтенда, которая занимает время. Если вы вносите несколько изменений подряд, возможно, придётся подождать несколько минут. После завершения сборки перезагрузите страницу, чтобы увидеть изменения.",
+  "admin.frontendTemplates.banner.body": "Опубликованные шаблоны вступают в силу при следующей загрузке страницы. Вернувшиеся посетители могут увидеть предыдущую версию ещё при одной загрузке страницы.",
   "admin.frontendTemplates.components": "Frontend-компоненты",
   "admin.frontendTemplates.empty": "Компоненты не найдены.",
   "admin.frontendTemplates.col.name": "Название",
@@ -1378,7 +1378,12 @@ export const TRANSLATIONS_RU = {
   "admin.frontendTemplates.col.active": "Активен",
   "admin.frontendTemplates.versions": "Версии",
   "admin.frontendTemplates.overriddenTitle": "Активен пользовательский шаблон",
+  "admin.componentTemplate.compileError": "В шаблоне ошибка, он не сохранён:",
   "admin.componentTemplate.readonlyBadge": "по умолчанию",
+  "admin.componentTemplate.savedAsNewVersion": "Сохранено как новая версия. Действующий шаблон не изменится, пока вы не опубликуете эту версию.",
+  "admin.componentTemplate.unknownComponent": "Неизвестный компонент: {$INTERPOLATION}",
+  "admin.componentVersions.publishWarning": "Эта версия станет действующей. Посетители увидят её при следующей загрузке страницы.",
+  "admin.componentVersions.unpublishWarning": "Пользовательский шаблон будет отключён. Посетители увидят шаблон по умолчанию при следующей загрузке страницы.",
 
   "frontend_component.src_app_components_category.description": "Страница категории со списком тем, фильтрацией и навигацией",
   "frontend_component.src_app_components_footer_statistics.description": "Строка статистики в подвале с общим количеством постов и пользователей",
