@@ -329,6 +329,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	public := r.Group("/")
 	public.POST("/register", func(c *gin.Context) { Controllers.Register(c, db) })
 	public.POST("/login", func(c *gin.Context) { Controllers.Login(c, db) })
+	public.GET("/frontend-templates/runtime.js", func(c *gin.Context) { Controllers.GetRuntimeTemplatesScript(c, db) })
 
 	optional := r.Group("/")
 	optional.Use(Middlewares.OptionalAuthMiddleware(), Middlewares.UserLocaleMiddleware(db))
@@ -362,6 +363,12 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/ai-chat/clear", func(c *gin.Context) { MCP.ClearAIContext(c) })
 	protected.GET("/characters/archiving-warnings", func(c *gin.Context) { Controllers.GetArchivingWarnings(c, db) })
 	protected.POST("/currency/user/:user_id/transactions/add", func(c *gin.Context) { Features.AddUserCurrencyTransactionHandler(c, db) })
+	protected.GET("/admin/frontend-templates/components", func(c *gin.Context) { Controllers.GetFrontendComponents(c, db) })
+	protected.GET("/admin/frontend-templates/components-versions/*name", func(c *gin.Context) { Controllers.GetFrontendComponentVersions(c, db) })
+	protected.GET("/admin/frontend-templates/component/version/:id", func(c *gin.Context) { Controllers.GetFrontendComponentVersion(c, db) })
+	protected.POST("/admin/frontend-templates/component/save", func(c *gin.Context) { Controllers.SaveFrontendComponentTemplate(c, db) })
+	protected.POST("/admin/frontend-templates/component/:id/publish", func(c *gin.Context) { Controllers.PublishFrontendComponentTemplate(c, db) })
+	protected.POST("/admin/frontend-templates/component/unpublish/*name", func(c *gin.Context) { Controllers.UnpublishFrontendComponentTemplate(c, db) })
 	return r
 }
 
