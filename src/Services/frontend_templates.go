@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 )
 
 // FrontendComponent is an Angular component whose template an admin can replace.
@@ -185,7 +184,7 @@ func PublishFrontendTemplateVersion(db *sql.DB, id int) (FrontendComponent, erro
 	if err := tx.Commit(); err != nil {
 		return FrontendComponent{}, fmt.Errorf("committing publish of template version %d: %w", id, err)
 	}
-	InvalidateRuntimeTemplatesScript()
+	InvalidateRuntimeTemplatesScript(db)
 	return comp, nil
 }
 
@@ -194,7 +193,7 @@ func UnpublishFrontendTemplate(db *sql.DB, comp FrontendComponent) error {
 	if _, err := db.Exec("UPDATE custom_templates SET is_active = 0 WHERE template_file_name = ?", comp.TemplatePath); err != nil {
 		return fmt.Errorf("unpublishing %s: %w", comp.Name, err)
 	}
-	InvalidateRuntimeTemplatesScript()
+	InvalidateRuntimeTemplatesScript(db)
 	return nil
 }
 
@@ -205,32 +204,29 @@ type RuntimeTemplatesScript struct {
 	ETag    string
 }
 
-var runtimeScriptCache struct {
-	sync.Mutex
-	script *RuntimeTemplatesScript
-}
-
 // GetRuntimeTemplatesScript returns the cached script, building it from the database on first use
 // after a publish or unpublish.
 func GetRuntimeTemplatesScript(db *sql.DB) (*RuntimeTemplatesScript, error) {
-	runtimeScriptCache.Lock()
-	defer runtimeScriptCache.Unlock()
-	if runtimeScriptCache.script != nil {
-		return runtimeScriptCache.script, nil
+	cache := &SiteFor(db).runtimeTemplates
+	cache.Lock()
+	defer cache.Unlock()
+	if cache.script != nil {
+		return cache.script, nil
 	}
 	script, err := buildRuntimeTemplatesScript(db)
 	if err != nil {
 		return nil, err
 	}
-	runtimeScriptCache.script = script
+	cache.script = script
 	return script, nil
 }
 
-// InvalidateRuntimeTemplatesScript drops the cached script; the next request rebuilds it.
-func InvalidateRuntimeTemplatesScript() {
-	runtimeScriptCache.Lock()
-	runtimeScriptCache.script = nil
-	runtimeScriptCache.Unlock()
+// InvalidateRuntimeTemplatesScript drops the site's cached script; the next request rebuilds it.
+func InvalidateRuntimeTemplatesScript(db *sql.DB) {
+	cache := &SiteFor(db).runtimeTemplates
+	cache.Lock()
+	cache.script = nil
+	cache.Unlock()
 }
 
 func buildRuntimeTemplatesScript(db *sql.DB) (*RuntimeTemplatesScript, error) {

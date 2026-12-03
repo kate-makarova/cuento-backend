@@ -1,13 +1,14 @@
 package Middlewares
 
 import (
-	"database/sql"
+	"cuento-backend/src/Services"
 
 	"github.com/gin-gonic/gin"
 )
 
-func FeatureFlagsMiddleware(db *sql.DB) gin.HandlerFunc {
+func FeatureFlagsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		db := Services.SiteFrom(c).DB
 		rows, err := db.Query("SELECT `key`, is_active FROM features")
 		if err != nil {
 			c.Set("features", map[string]bool{})

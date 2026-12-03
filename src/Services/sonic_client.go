@@ -11,8 +11,6 @@ import (
 	"github.com/expectedsh/go-sonic/sonic"
 )
 
-const SonicCollection = "cuento"
-
 const (
 	SonicBucketGamePosts    = "game_posts"
 	SonicBucketGeneralPosts = "general_posts"
@@ -127,7 +125,7 @@ func SonicPushFlattenedEntity(bucket, entityName string, id int64, db *sql.DB) e
 		return err
 	}
 
-	return SonicPush(SonicCollection, bucket, strconv.FormatInt(entityID, 10), doc, sonic.LangAutoDetect)
+	return SonicPush(SiteFor(db).SonicCollection, bucket, strconv.FormatInt(entityID, 10), doc, sonic.LangAutoDetect)
 }
 
 // AllSonicBuckets lists every known bucket in a defined order.
@@ -160,7 +158,7 @@ type SearchResultItem struct {
 // from the database. Results are filtered to visibleSubforums; filterSubforum and
 // filterTopicType (0 = no filter) are applied as additional constraints.
 func SearchInBucket(bucket, query string, limit, filterSubforum, filterTopicType, filterFactionID int, visibleSubforums map[int]bool, db *sql.DB) ([]SearchResultItem, error) {
-	sonicIDs, err := SonicQuery(SonicCollection, bucket, query, limit, 0, sonic.LangAutoDetect)
+	sonicIDs, err := SonicQuery(SiteFor(db).SonicCollection, bucket, query, limit, 0, sonic.LangAutoDetect)
 	if err != nil || len(sonicIDs) == 0 {
 		return nil, nil
 	}

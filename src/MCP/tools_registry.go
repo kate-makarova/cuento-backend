@@ -2,6 +2,9 @@ package MCP
 
 import (
 	"context"
+	"cuento-backend/src/Services"
+	"database/sql"
+	"errors"
 
 	anthropic "github.com/anthropics/anthropic-sdk-go"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -58,6 +61,18 @@ func registerTool(s interface {
 		return mcp.NewToolResultText(result), nil
 	})
 	toolRegistry = append(toolRegistry, def)
+}
+
+// withSiteDB adapts a tool that reads the database of the site the call runs for
+// (attached to ctx with Services.WithSite).
+func withSiteDB(fn func(ctx context.Context, args map[string]any, db *sql.DB) (string, error)) ToolExecutor {
+	return func(ctx context.Context, args map[string]any) (string, error) {
+		site := Services.SiteFromContext(ctx)
+		if site == nil {
+			return "", errors.New("tool call is not bound to a forum")
+		}
+		return fn(ctx, args, site.DB)
+	}
 }
 
 // findExecutor looks up a tool executor by function name.

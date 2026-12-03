@@ -222,7 +222,7 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 	switch req.Source {
 	case "db":
 		db.Exec(`UPDATE global_settings SET setting_value = 'db' WHERE setting_name = 'model_pool_source'`)
-		MCP.SwitchPool(MCP.NewAIModelPool(db))
+		MCP.SwitchPool(db, MCP.NewAIModelPool(db))
 	case "openrouter":
 		if req.APIKey == "" {
 			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "api_key is required for openrouter"})
@@ -240,7 +240,7 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 		} else {
 			freeOnlyStr, _ = Services.GetGlobalSetting("openrouter_use_free_only", db)
 		}
-		MCP.SwitchPool(MCP.NewOpenRouterModelPool(req.APIKey, freeOnlyStr != "n"))
+		MCP.SwitchPool(db, MCP.NewOpenRouterModelPool(req.APIKey, freeOnlyStr != "n"))
 	case "groq":
 		if req.APIKey == "" {
 			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "api_key is required for groq"})
@@ -249,7 +249,7 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 		}
 		db.Exec(`UPDATE global_settings SET setting_value = 'groq' WHERE setting_name = 'model_pool_source'`)
 		db.Exec(`UPDATE global_settings SET setting_value = ? WHERE setting_name = 'groq_api_key'`, req.APIKey)
-		MCP.SwitchPool(MCP.NewGroqModelPool(req.APIKey))
+		MCP.SwitchPool(db, MCP.NewGroqModelPool(req.APIKey))
 	default:
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "unknown source: " + req.Source})
 		c.Abort()

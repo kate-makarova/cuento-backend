@@ -23,8 +23,8 @@ type UserActivityStorage struct {
 	mu    sync.RWMutex
 }
 
-var ActivityStorage = UserActivityStorage{
-	users: make(map[int]*UserActivity),
+func NewUserActivityStorage() *UserActivityStorage {
+	return &UserActivityStorage{users: make(map[int]*UserActivity)}
 }
 
 func (s *UserActivityStorage) AddUser(userID int, username string) {

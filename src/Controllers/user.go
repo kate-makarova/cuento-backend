@@ -6,7 +6,6 @@ import (
 	"cuento-backend/src/Features"
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -300,7 +299,7 @@ func Login(c *gin.Context, db *sql.DB) {
 		role.Permissions = Services.GetRoleFrontendPermissions(role.Id, db)
 		user.Roles = append(user.Roles, role)
 	}
-	if Services.IsSuperuserID(user.Id) {
+	if Services.SiteFrom(c).IsSuperuserID(user.Id) {
 		user.Roles = append(user.Roles, Entities.Role{Id: 0, Name: "superadmin", Permissions: []string{"show_admin_backup", "show_admin_ai_models"}})
 		user.IsSuperuser = true
 	}
@@ -422,7 +421,7 @@ func RefreshToken(c *gin.Context, db *sql.DB) {
 				user.Roles = append(user.Roles, role)
 			}
 		}
-		if Services.IsSuperuserID(user.Id) {
+		if Services.SiteFrom(c).IsSuperuserID(user.Id) {
 			user.Roles = append(user.Roles, Entities.Role{Id: 0, Name: "superadmin", Permissions: []string{"show_admin_backup", "show_admin_ai_models"}})
 			user.IsSuperuser = true
 		}
@@ -475,7 +474,7 @@ func GetUsersByPage(c *gin.Context, db *sql.DB) {
 	pageType := c.Param("page_type")
 	pageId := c.Param("page_id")
 
-	activeUsers := Services.ActivityStorage.GetUsersOnPage(pageType, pageId)
+	activeUsers := Services.SiteFor(db).Activity.GetUsersOnPage(pageType, pageId)
 
 	var shortUsers []Entities.ShortUser
 	for _, u := range activeUsers {
@@ -783,7 +782,7 @@ func UpdateSettings(c *gin.Context, db *sql.DB) {
 				user.Roles = append(user.Roles, role)
 			}
 		}
-		if Services.IsSuperuserID(user.Id) {
+		if Services.SiteFrom(c).IsSuperuserID(user.Id) {
 			user.Roles = append(user.Roles, Entities.Role{Id: 0, Name: "superadmin", Permissions: []string{"show_admin_backup", "show_admin_ai_models"}})
 			user.IsSuperuser = true
 		}
@@ -1007,7 +1006,7 @@ type ActiveUserInfo struct {
 // Topic names are only included when the viewer has read access to that subforum.
 func buildActiveUserActivity(forUserID int, db *sql.DB) []ActiveUserInfo {
 	locale := Services.GetUserLocale(forUserID, db)
-	activeUsers := Services.ActivityStorage.GetActiveUsers()
+	activeUsers := Services.SiteFor(db).Activity.GetActiveUsers()
 	result := make([]ActiveUserInfo, 0, len(activeUsers))
 
 	visibleSubforums, _ := Services.GetVisibleSubforums(forUserID, "subforum_read", db)
@@ -1042,7 +1041,7 @@ func buildActiveUserActivity(forUserID int, db *sql.DB) []ActiveUserInfo {
 		result = append(result, info)
 	}
 
-	for _, g := range Services.GuestActivity.GetActiveGuests() {
+	for _, g := range Services.SiteFor(db).Guests.GetActiveGuests() {
 		info := ActiveUserInfo{
 			IsGuest:             true,
 			Username:            "Guest#" + g.ShortID,
@@ -1069,12 +1068,12 @@ func buildActiveUserActivity(forUserID int, db *sql.DB) []ActiveUserInfo {
 // BroadcastActiveUserActivity pushes updated activity data via WebSocket to every user
 // currently viewing the active-users page.
 func BroadcastActiveUserActivity(db *sql.DB) {
-	viewers := Services.ActivityStorage.GetUsersOnPageType("active-users")
+	viewers := Services.SiteFor(db).Activity.GetUsersOnPageType("active-users")
 	if len(viewers) == 0 {
 		return
 	}
 	for _, v := range viewers {
-		Websockets.MainHub.SendNotification(v.UserID, map[string]interface{}{
+		Services.SiteFor(db).Hub.SendNotification(v.UserID, map[string]interface{}{
 			"type": "active_users_activity_update",
 			"data": buildActiveUserActivity(v.UserID, db),
 		})
@@ -1100,7 +1099,7 @@ func UpdateGuestLocation(c *gin.Context, db *sql.DB) {
 	}
 
 	fingerprint := Services.GuestFingerprint(c.Request)
-	Services.GuestActivity.UpdateLocation(fingerprint, req.PageType, req.PageId)
+	Services.SiteFor(db).Guests.UpdateLocation(fingerprint, req.PageType, req.PageId)
 	go BroadcastActiveUserActivity(db)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

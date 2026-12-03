@@ -6,14 +6,7 @@ import (
 )
 
 func TestUserActivityStorage(t *testing.T) {
-	// We need to initialize the internal map because it's private and not exported
-	// but the global ActivityStorage is already initialized.
-	// For testing purposes, let's use the global one but clear it if possible,
-	// or better, if we can't initialize a new one, we might need to export the constructor.
-
-	// Since I can't easily initialize a new UserActivityStorage due to private fields,
-	// I'll use the global one for this test, but this is not ideal for parallel tests.
-	s := &Services.ActivityStorage
+	s := Services.NewUserActivityStorage()
 
 	t.Run("Add and Remove User", func(t *testing.T) {
 		s.AddUser(1, "user1")

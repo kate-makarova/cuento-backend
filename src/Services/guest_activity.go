@@ -28,8 +28,8 @@ type GuestActivityStorage struct {
 	guests map[string]*guestRecord // fingerprint hash -> record
 }
 
-var GuestActivity = &GuestActivityStorage{
-	guests: make(map[string]*guestRecord),
+func NewGuestActivityStorage() *GuestActivityStorage {
+	return &GuestActivityStorage{guests: make(map[string]*guestRecord)}
 }
 
 func GuestFingerprint(r *http.Request) string {

@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -24,10 +23,9 @@ const (
 )
 
 var (
-	prevCPUSample       *cpuSample
-	prevCaddySample     *caddySample
-	wsConnectionCounter func() int
-	caddyMetricsURL     string
+	prevCPUSample   *cpuSample
+	prevCaddySample *caddySample
+	caddyMetricsURL string
 )
 
 // --- Subscriber / broadcaster plumbing ---
@@ -39,40 +37,47 @@ type HealthUpdate struct {
 	WS   map[string]HealthWSEntry   `json:"ws"`
 }
 
-var (
-	healthSubscribers   = map[int]bool{}
-	healthSubscribersMu sync.Mutex
-	healthBroadcaster   func(HealthUpdate)
-)
-
-func SetHealthBroadcaster(fn func(HealthUpdate)) {
-	healthBroadcaster = fn
+// SubscribeHealth makes userID receive health_update messages on this site.
+func (s *Site) SubscribeHealth(userID int) {
+	s.healthSubscribers.Lock()
+	s.healthSubscribers.ids[userID] = true
+	s.healthSubscribers.Unlock()
 }
 
-func SetWSConnectionCounter(fn func() int) {
-	wsConnectionCounter = fn
+func (s *Site) UnsubscribeHealth(userID int) {
+	s.healthSubscribers.Lock()
+	delete(s.healthSubscribers.ids, userID)
+	s.healthSubscribers.Unlock()
 }
 
-func SubscribeHealth(userID int) {
-	healthSubscribersMu.Lock()
-	healthSubscribers[userID] = true
-	healthSubscribersMu.Unlock()
-}
-
-func UnsubscribeHealth(userID int) {
-	healthSubscribersMu.Lock()
-	delete(healthSubscribers, userID)
-	healthSubscribersMu.Unlock()
-}
-
-func GetHealthSubscribers() []int {
-	healthSubscribersMu.Lock()
-	defer healthSubscribersMu.Unlock()
-	ids := make([]int, 0, len(healthSubscribers))
-	for id := range healthSubscribers {
+func (s *Site) healthSubscriberIDs() []int {
+	s.healthSubscribers.Lock()
+	defer s.healthSubscribers.Unlock()
+	ids := make([]int, 0, len(s.healthSubscribers.ids))
+	for id := range s.healthSubscribers.ids {
 		ids = append(ids, id)
 	}
 	return ids
+}
+
+// broadcastHealth sends a server health sample to every site's subscribers.
+func broadcastHealth(update HealthUpdate) {
+	for _, site := range AllSites() {
+		if ids := site.healthSubscriberIDs(); len(ids) > 0 {
+			site.Hub.BroadcastToUsers(ids, map[string]interface{}{
+				"type": "health_update",
+				"data": update,
+			})
+		}
+	}
+}
+
+func totalWSConnections() int {
+	total := 0
+	for _, site := range AllSites() {
+		total += site.Hub.ConnectionCount()
+	}
+	return total
 }
 
 // --- Init ---
@@ -339,10 +344,7 @@ func runHealthCheck() {
 	}
 
 	// WS active connections
-	var wsActive string
-	if wsConnectionCounter != nil {
-		wsActive = strconv.Itoa(wsConnectionCounter())
-	}
+	wsActive := strconv.Itoa(totalWSConnections())
 
 	row := fmt.Sprintf("%s,%s,%s,%s,%s,%s,%s,%s\n",
 		ts,
@@ -375,31 +377,29 @@ func runHealthCheck() {
 		log.Printf("Health monitor: failed to write CSV row: %v", err)
 	}
 
-	if healthBroadcaster != nil {
-		update := HealthUpdate{
-			RAM:  map[string]HealthRAMEntry{},
-			CPU:  map[string]HealthCPUEntry{},
-			HTTP: map[string]HealthHTTPEntry{},
-			WS:   map[string]HealthWSEntry{},
-		}
-		if memErr == nil {
-			update.RAM[ts] = HealthRAMEntry{Total: mem.Total, Used: mem.Used, Available: mem.Available}
-		}
-		if cpuPct != "" {
-			if pct, err := strconv.ParseFloat(cpuPct, 64); err == nil {
-				update.CPU[ts] = HealthCPUEntry{Pct: pct}
-			}
-		}
-		if httpRequests != "" {
-			reqs, _ := strconv.ParseInt(httpRequests, 10, 64)
-			update.HTTP[ts] = HealthHTTPEntry{Requests: reqs, LatencyBuckets: decodeBuckets(httpBuckets)}
-		}
-		if wsActive != "" {
-			active, _ := strconv.Atoi(wsActive)
-			update.WS[ts] = HealthWSEntry{Active: active}
-		}
-		go healthBroadcaster(update)
+	update := HealthUpdate{
+		RAM:  map[string]HealthRAMEntry{},
+		CPU:  map[string]HealthCPUEntry{},
+		HTTP: map[string]HealthHTTPEntry{},
+		WS:   map[string]HealthWSEntry{},
 	}
+	if memErr == nil {
+		update.RAM[ts] = HealthRAMEntry{Total: mem.Total, Used: mem.Used, Available: mem.Available}
+	}
+	if cpuPct != "" {
+		if pct, err := strconv.ParseFloat(cpuPct, 64); err == nil {
+			update.CPU[ts] = HealthCPUEntry{Pct: pct}
+		}
+	}
+	if httpRequests != "" {
+		reqs, _ := strconv.ParseInt(httpRequests, 10, 64)
+		update.HTTP[ts] = HealthHTTPEntry{Requests: reqs, LatencyBuckets: decodeBuckets(httpBuckets)}
+	}
+	if wsActive != "" {
+		active, _ := strconv.Atoi(wsActive)
+		update.WS[ts] = HealthWSEntry{Active: active}
+	}
+	go broadcastHealth(update)
 
 	pruneOldHealthLogs()
 }

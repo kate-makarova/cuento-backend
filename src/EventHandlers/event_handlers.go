@@ -1,10 +1,6 @@
 package EventHandlers
 
-import (
-	"database/sql"
-)
-
-func RegisterEventHandlers(db *sql.DB) {
+func RegisterEventHandlers() {
 	RegisterTopicEventHandlers()
 	RegisterPostEventHandlers()
 	RegisterNotificationEventHandlers()

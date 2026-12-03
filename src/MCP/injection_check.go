@@ -33,7 +33,7 @@ type InjectionCheckResult struct {
 // CheckForPromptInjection sanitizes text, wraps it in {{ }}, and asks a large
 // model to inspect it for prompt injection attempts.
 func CheckForPromptInjection(text string, db *sql.DB) (InjectionCheckResult, error) {
-	pool := getActivePool()
+	pool := getActivePool(db)
 	if pool == nil {
 		return InjectionCheckResult{}, nil
 	}

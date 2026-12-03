@@ -130,7 +130,7 @@ func ingestPostBucket(bucket string, fromId int64, db *sql.DB) (lastId int64, co
 		if err := rows.Scan(&id, &text); err != nil {
 			continue
 		}
-		if err := Services.SonicPush(Services.SonicCollection, bucket, strconv.FormatInt(id, 10), text, sonic.LangAutoDetect); err != nil {
+		if err := Services.SonicPush(Services.SiteFor(db).SonicCollection, bucket, strconv.FormatInt(id, 10), text, sonic.LangAutoDetect); err != nil {
 			return lastId, count, fmt.Errorf("failed to push post %d to Sonic: %w", id, err)
 		}
 		if id > lastId {
@@ -170,7 +170,7 @@ func ingestFlattenedBucket(bucket, entityName string, fromId int64, db *sql.DB) 
 		if doc == "" {
 			continue
 		}
-		if err := Services.SonicPush(Services.SonicCollection, bucket, strconv.FormatInt(id, 10), doc, sonic.LangAutoDetect); err != nil {
+		if err := Services.SonicPush(Services.SiteFor(db).SonicCollection, bucket, strconv.FormatInt(id, 10), doc, sonic.LangAutoDetect); err != nil {
 			return lastId, count, fmt.Errorf("failed to push %s %d to Sonic: %w", entityName, id, err)
 		}
 		if id > lastId {
@@ -335,7 +335,7 @@ func parseSearchParams(c *gin.Context, db *sql.DB) (term string, buckets []strin
 
 // queryAndFilter fetches IDs from Sonic and applies DB-side permission and optional filters.
 func queryAndFilter(bucket, term string, limit, offset, filterSubforum, filterAuthor int, visibleSet map[int]bool, db *sql.DB) ([]string, error) {
-	sonicIDs, err := Services.SonicQuery(Services.SonicCollection, bucket, term, limit, offset, sonic.LangAutoDetect)
+	sonicIDs, err := Services.SonicQuery(Services.SiteFor(db).SonicCollection, bucket, term, limit, offset, sonic.LangAutoDetect)
 	if err != nil || len(sonicIDs) == 0 {
 		return []string{}, nil
 	}

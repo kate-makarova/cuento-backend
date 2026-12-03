@@ -5,7 +5,6 @@ import (
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -577,8 +576,8 @@ func WipeOutMyUser(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	Websockets.MainHub.CloseUserConnections(userID)
-	Services.ActivityStorage.RemoveUser(userID)
+	Services.SiteFor(db).Hub.CloseUserConnections(userID)
+	Services.SiteFor(db).Activity.RemoveUser(userID)
 
 	c.JSON(http.StatusOK, gin.H{"message": "User account wiped"})
 
@@ -929,7 +928,7 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 				user.Roles = append(user.Roles, role)
 			}
 		}
-		if Services.IsSuperuserID(user.Id) {
+		if Services.SiteFrom(c).IsSuperuserID(user.Id) {
 			user.Roles = append(user.Roles, Entities.Role{Id: 0, Name: "superadmin", Permissions: []string{"show_admin_backup", "show_admin_ai_models"}})
 			user.IsSuperuser = true
 		}

@@ -3,37 +3,20 @@ package MCP
 import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
-	"sync"
 	"time"
 )
 
 // --- Queue worker ---
 
-// workerNotify is signalled whenever a new task is enqueued.
-// Buffered so the enqueuer never blocks.
-var workerNotify = make(chan struct{}, 1)
-
-// notifyWorker wakes the queue worker without blocking.
-func notifyWorker() {
-	select {
-	case workerNotify <- struct{}{}:
-	default:
-	}
-}
-
-// NotifyWorker is the exported equivalent, used by Services to wake the worker
-// when a non-chat task (e.g. embedding) is enqueued.
-func NotifyWorker() { notifyWorker() }
-
 // StartQueueWorker starts the background AI task processor.
 // It resets any tasks stuck in 'processing' from a previous run, then
-// enters a loop driven by notifyWorker() signals and a periodic fallback ticker.
+// enters a loop driven by the site's WakeAIQueue signals and a periodic fallback ticker.
 func StartQueueWorker(db *sql.DB) {
+	wakeups := Services.SiteFor(db).AIQueueWakeups()
 	go func() {
 		// Reset tasks that were left in 'processing' by a previous crash.
 		if _, err := db.Exec(
@@ -50,7 +33,7 @@ func StartQueueWorker(db *sql.DB) {
 
 		for {
 			select {
-			case <-workerNotify:
+			case <-wakeups:
 				processAllPending(db)
 			case <-ticker.C:
 				processAllPending(db)
@@ -76,7 +59,7 @@ func processAllPending(db *sql.DB) {
 // processNextTask claims and executes one pending task.
 // Returns (true, nil) if a task was processed, (false, nil) if the queue is empty.
 func processNextTask(db *sql.DB) (bool, error) {
-	if getActivePool() == nil {
+	if getActivePool(db) == nil {
 		return false, nil
 	}
 
@@ -129,7 +112,7 @@ func markFailed(db *sql.DB, taskID, userID int, errMsg string) {
 
 // pushError sends an error notification to the user over WebSocket.
 func pushError(db *sql.DB, userID int, errMsg string) {
-	Websockets.MainHub.SendNotification(userID, map[string]interface{}{
+	Services.SiteFor(db).Hub.SendNotification(userID, map[string]interface{}{
 		"type": "ai_error",
 		"data": map[string]string{
 			"error": errMsg,
@@ -145,17 +128,13 @@ type aiSubscriber struct {
 	taskID int
 }
 
-var (
-	aiSubscribersMu   sync.Mutex
-	aiSubscribersList []aiSubscriber
-)
-
 // AddAISubscriber registers a user to receive queue position updates.
 // Called when a task is enqueued with at least one task ahead of it.
-func AddAISubscriber(userID, taskID int) {
-	aiSubscribersMu.Lock()
-	defer aiSubscribersMu.Unlock()
-	aiSubscribersList = append(aiSubscribersList, aiSubscriber{userID: userID, taskID: taskID})
+func AddAISubscriber(db *sql.DB, userID, taskID int) {
+	ai := aiFor(db)
+	ai.subsMu.Lock()
+	defer ai.subsMu.Unlock()
+	ai.subs = append(ai.subs, aiSubscriber{userID: userID, taskID: taskID})
 }
 
 // notifySubscribersOnCompletion is called after a task finishes.
@@ -163,13 +142,14 @@ func AddAISubscriber(userID, taskID int) {
 // a subscriber) and sends updated queue positions to all other subscribers.
 // Returns true if the completed user was a subscriber.
 func notifySubscribersOnCompletion(db *sql.DB, completedTaskID, completedUserID int, msg Entities.AIChatMessage) bool {
-	aiSubscribersMu.Lock()
+	ai := aiFor(db)
+	ai.subsMu.Lock()
 
 	wasSubscriber := false
-	remaining := make([]aiSubscriber, 0, len(aiSubscribersList))
+	remaining := make([]aiSubscriber, 0, len(ai.subs))
 	var toUpdate []aiSubscriber
 
-	for _, sub := range aiSubscribersList {
+	for _, sub := range ai.subs {
 		if sub.taskID == completedTaskID {
 			wasSubscriber = true
 			// Removed from list — do not add to remaining.
@@ -178,12 +158,12 @@ func notifySubscribersOnCompletion(db *sql.DB, completedTaskID, completedUserID 
 			toUpdate = append(toUpdate, sub)
 		}
 	}
-	aiSubscribersList = remaining
-	aiSubscribersMu.Unlock()
+	ai.subs = remaining
+	ai.subsMu.Unlock()
 
 	// Deliver the answer to the subscriber whose task just finished.
 	if wasSubscriber {
-		Websockets.MainHub.SendNotification(completedUserID, map[string]interface{}{
+		Services.SiteFor(db).Hub.SendNotification(completedUserID, map[string]interface{}{
 			"type": "ai_task_done",
 			"data": msg,
 		})
@@ -200,10 +180,11 @@ func notifySubscribersOnCompletion(db *sql.DB, completedTaskID, completedUserID 
 // notifyQueuePositions sends position updates to all current subscribers.
 // Called after a task fails so the queue still advances.
 func notifyQueuePositions(db *sql.DB, completedTaskID int) {
-	aiSubscribersMu.Lock()
-	snapshot := make([]aiSubscriber, len(aiSubscribersList))
-	copy(snapshot, aiSubscribersList)
-	aiSubscribersMu.Unlock()
+	ai := aiFor(db)
+	ai.subsMu.Lock()
+	snapshot := make([]aiSubscriber, len(ai.subs))
+	copy(snapshot, ai.subs)
+	ai.subsMu.Unlock()
 
 	for _, sub := range snapshot {
 		sendQueuePosition(db, sub)
@@ -243,7 +224,7 @@ func sendQueuePosition(db *sql.DB, sub aiSubscriber) {
 		`SELECT COUNT(*) FROM ai_task_queue WHERE id < ? AND status IN ('pending', 'processing')`,
 		sub.taskID,
 	).Scan(&pos)
-	Websockets.MainHub.SendNotification(sub.userID, map[string]interface{}{
+	Services.SiteFor(db).Hub.SendNotification(sub.userID, map[string]interface{}{
 		"type": "ai_queue_position",
 		"data": map[string]int{"position": pos},
 	})

@@ -4,7 +4,6 @@ import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -129,15 +128,15 @@ func RegisterTopicEventHandlers() {
 
 		sfIDStr := strconv.Itoa(event.SubforumID)
 
-		viewforumUserIDs := Websockets.MainHub.GetUserIDsOnPage("viewforum", sfIDStr)
+		viewforumUserIDs := Services.SiteFor(db).Hub.GetUserIDsOnPage("viewforum", sfIDStr)
 		if len(viewforumUserIDs) > 0 {
-			Websockets.MainHub.BroadcastToUsers(viewforumUserIDs, map[string]interface{}{
+			Services.SiteFor(db).Hub.BroadcastToUsers(viewforumUserIDs, map[string]interface{}{
 				"type": "page_changed",
 				"data": Entities.NotificationPageChanged{PageType: "viewforum", Id: &sfIDStr},
 			})
 		}
 
-		indexUserIDs := Websockets.MainHub.GetUserIDsOnPageType("index")
+		indexUserIDs := Services.SiteFor(db).Hub.GetUserIDsOnPageType("index")
 		for _, uid := range indexUserIDs {
 			sfID := event.SubforumID
 			noHighlight := false
@@ -149,7 +148,7 @@ func RegisterTopicEventHandlers() {
 				).Scan(&h)
 				noHighlight = h
 			}
-			Websockets.MainHub.SendNotification(uid, map[string]interface{}{
+			Services.SiteFor(db).Hub.SendNotification(uid, map[string]interface{}{
 				"type": "page_changed",
 				"data": Entities.NotificationPageChanged{
 					PageType:    "index",
@@ -168,7 +167,7 @@ func RegisterTopicEventHandlers() {
 		}
 
 		// Get all users currently reading this topic
-		users := Services.ActivityStorage.GetUsersOnPage("topic", event.TopicID)
+		users := Services.SiteFor(db).Activity.GetUsersOnPage("topic", event.TopicID)
 
 		// Construct the notification message — only visible users appear in the list
 		viewerList := make([]Entities.ShortUser, 0, len(users))
@@ -188,7 +187,7 @@ func RegisterTopicEventHandlers() {
 
 		// Send to each user on the page
 		for _, u := range users {
-			Websockets.MainHub.SendNotification(u.UserID, notification)
+			Services.SiteFor(db).Hub.SendNotification(u.UserID, notification)
 		}
 	})
 
@@ -199,11 +198,11 @@ func RegisterTopicEventHandlers() {
 			return
 		}
 		pageID := strconv.FormatInt(event.TopicID, 10)
-		userIDs := Websockets.MainHub.GetUserIDsOnPage("topic", pageID)
+		userIDs := Services.SiteFor(db).Hub.GetUserIDsOnPage("topic", pageID)
 		if len(userIDs) == 0 {
 			return
 		}
-		Websockets.MainHub.BroadcastToUsers(userIDs, map[string]interface{}{
+		Services.SiteFor(db).Hub.BroadcastToUsers(userIDs, map[string]interface{}{
 			"type":                   "topic_full",
 			"topic_id":               event.TopicID,
 			"triggered_by_user_id":   event.TriggeredByUser,

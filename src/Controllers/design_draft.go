@@ -52,7 +52,7 @@ func CreateDesignDraft(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	publicDir := "./../frontend"
+	publicDir := Services.SiteFor(db).PublicDir
 
 	mainCssBytes, err := os.ReadFile(filepath.Join(publicDir, "main_style.css"))
 	if err != nil {
@@ -236,7 +236,7 @@ func UpdateDesignDraft(c *gin.Context, db *sql.DB) {
 	if cssChanged {
 		var sessionKey string
 		if err := db.QueryRow("SELECT session_key FROM design_drafts WHERE id = ?", id).Scan(&sessionKey); err == nil {
-			notifyDraftSubscribers(sessionKey)
+			notifyDraftSubscribers(Services.SiteFor(db), sessionKey)
 		}
 	}
 
@@ -262,7 +262,7 @@ func PublishDesignDraft(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	publicDir := "./../frontend"
+	publicDir := Services.SiteFor(db).PublicDir
 
 	if err := publishCssFile(db, publicDir, "main_style.css", draft.MainCss); err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to publish main_style.css: " + err.Error()})
@@ -305,7 +305,7 @@ func DeleteDesignDraft(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, gin.H{"message": "Design draft deleted"})
 }
 
-func notifyDraftSubscribers(sessionKey string) {
+func notifyDraftSubscribers(site *Services.Site, sessionKey string) {
 	subs := Services.GetDraftSubscribers(sessionKey)
 	userIDs := make([]int, 0, len(subs))
 	seen := make(map[int]bool)
@@ -315,7 +315,7 @@ func notifyDraftSubscribers(sessionKey string) {
 			userIDs = append(userIDs, client.UserID)
 		}
 	}
-	Websockets.MainHub.BroadcastToUsers(userIDs, map[string]interface{}{
+	site.Hub.BroadcastToUsers(userIDs, map[string]interface{}{
 		"type":     "draft_updated",
 		"draft_id": sessionKey,
 	})

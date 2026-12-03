@@ -5,7 +5,6 @@ import (
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Features"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -152,7 +151,7 @@ func RegisterCharacterEventHandlers() {
 
 		// Notify anyone reading the topic (per-connection hub tracking for multi-tab correctness)
 		topicIDStr := strconv.Itoa(topicID)
-		userIDs := Websockets.MainHub.GetUserIDsOnPage("topic", topicIDStr)
+		userIDs := Services.SiteFor(db).Hub.GetUserIDsOnPage("topic", topicIDStr)
 
 		// Fetch full post data for WebSocket
 		fullPost, err := Services.GetPostById(int(postID), db, Features.IsCurrencyActive(db))
@@ -162,7 +161,7 @@ func RegisterCharacterEventHandlers() {
 				"data": fullPost,
 			}
 			for _, uid := range userIDs {
-				Websockets.MainHub.SendNotification(uid, notification)
+				Services.SiteFor(db).Hub.SendNotification(uid, notification)
 			}
 		}
 	})

@@ -39,29 +39,22 @@ var defaultEmbedDims = map[string]uint64{
 	"groq":     768,
 }
 
+// qdrantClient is the connection to the Qdrant server, shared by all sites. Each site has its own
+// collections (Site.QdrantCollection) and its own embedding provider (Site.embedder).
 var qdrantClient *qdrant.Client
-var OpenAIClient openai.Client
-var embedModel string
-var embedDims uint64
 
-func InitQdrant(db *sql.DB) {
-	aiKey, err := GetGlobalSetting("ai_api_key", db)
-	if err != nil || aiKey == "" {
-		log.Printf("Warning: ai_api_key not set in settings — Qdrant vector search will be unavailable")
+// InitQdrant sets up each site's embedding provider from its settings, connects to Qdrant if any
+// site can use vector search, and creates or checks those sites' collections.
+func InitQdrant() {
+	var ready []*Site
+	for _, site := range AllSites() {
+		if initEmbedder(site) {
+			ready = append(ready, site)
+		}
+	}
+	if len(ready) == 0 {
 		return
 	}
-
-	aiName, _ := GetGlobalSetting("ai_name", db)
-	opts := []option.RequestOption{option.WithAPIKey(aiKey)}
-	if baseURL, ok := OpenAIBaseURLs[aiName]; ok && baseURL != "" {
-		opts = append(opts, option.WithBaseURL(baseURL))
-	} else if _, supported := OpenAIBaseURLs[aiName]; !supported {
-		log.Printf("Warning: ai_name=%q does not support OpenAI-compatible embeddings — Qdrant vector search will be unavailable", aiName)
-		return
-	}
-	OpenAIClient = openai.NewClient(opts...)
-	embedModel = defaultEmbedModels[aiName]
-	embedDims = defaultEmbedDims[aiName]
 
 	cfg := config.LoadQdrantConfig()
 	client, err := qdrant.NewClient(&qdrant.Config{
@@ -73,20 +66,57 @@ func InitQdrant(db *sql.DB) {
 		log.Printf("Warning: could not connect to Qdrant at %s:%d: %v", cfg.Host, cfg.Port, err)
 		return
 	}
+	for _, site := range ready {
+		ensureQdrantCollections(client, site)
+	}
+	qdrantClient = client
+	log.Printf("Qdrant initialized at %s:%d", cfg.Host, cfg.Port)
+}
 
+// initEmbedder configures site.embedder from the site's ai_api_key and ai_name settings.
+// Returns false when the site has no usable embedding provider.
+func initEmbedder(site *Site) bool {
+	aiKey, err := GetGlobalSetting("ai_api_key", site.DB)
+	if err != nil || aiKey == "" {
+		log.Printf("Warning: ai_api_key not set in settings — Qdrant vector search will be unavailable")
+		return false
+	}
+
+	aiName, _ := GetGlobalSetting("ai_name", site.DB)
+	opts := []option.RequestOption{option.WithAPIKey(aiKey)}
+	if baseURL, ok := OpenAIBaseURLs[aiName]; ok && baseURL != "" {
+		opts = append(opts, option.WithBaseURL(baseURL))
+	} else if _, supported := OpenAIBaseURLs[aiName]; !supported {
+		log.Printf("Warning: ai_name=%q does not support OpenAI-compatible embeddings — Qdrant vector search will be unavailable", aiName)
+		return false
+	}
+	site.embedder = embedder{
+		client: openai.NewClient(opts...),
+		model:  defaultEmbedModels[aiName],
+		dims:   defaultEmbedDims[aiName],
+		ready:  true,
+	}
+	return true
+}
+
+// ensureQdrantCollections creates the site's collections, recreating any whose vector size no
+// longer matches the site's embedding model.
+func ensureQdrantCollections(client *qdrant.Client, site *Site) {
 	ctx := context.Background()
+	dims := site.embedder.dims
 	for _, bucket := range AllSonicBuckets {
-		exists, err := client.CollectionExists(ctx, bucket)
+		name := site.QdrantCollection(bucket)
+		exists, err := client.CollectionExists(ctx, name)
 		if err != nil {
-			log.Printf("Warning: could not check Qdrant collection %s: %v", bucket, err)
+			log.Printf("Warning: could not check Qdrant collection %s: %v", name, err)
 			continue
 		}
 		if exists {
-			info, err := client.GetCollectionInfo(ctx, bucket)
-			if err == nil && info.GetConfig().GetParams().GetVectorsConfig().GetParams().GetSize() != embedDims {
-				log.Printf("Qdrant collection %s has wrong dimensions, recreating", bucket)
-				if err := client.DeleteCollection(ctx, bucket); err != nil {
-					log.Printf("Warning: could not delete Qdrant collection %s: %v", bucket, err)
+			info, err := client.GetCollectionInfo(ctx, name)
+			if err == nil && info.GetConfig().GetParams().GetVectorsConfig().GetParams().GetSize() != dims {
+				log.Printf("Qdrant collection %s has wrong dimensions, recreating", name)
+				if err := client.DeleteCollection(ctx, name); err != nil {
+					log.Printf("Warning: could not delete Qdrant collection %s: %v", name, err)
 					continue
 				}
 				exists = false
@@ -94,31 +124,29 @@ func InitQdrant(db *sql.DB) {
 		}
 		if !exists {
 			if err := client.CreateCollection(ctx, &qdrant.CreateCollection{
-				CollectionName: bucket,
+				CollectionName: name,
 				VectorsConfig: qdrant.NewVectorsConfig(&qdrant.VectorParams{
-					Size:     embedDims,
+					Size:     dims,
 					Distance: qdrant.Distance_Cosine,
 				}),
 			}); err != nil {
-				log.Printf("Warning: could not create Qdrant collection %s: %v", bucket, err)
+				log.Printf("Warning: could not create Qdrant collection %s: %v", name, err)
 				continue
 			}
 		}
 	}
-
-	qdrantClient = client
-	log.Printf("Qdrant initialized at %s:%d", cfg.Host, cfg.Port)
 }
 
-func QdrantAvailable() bool {
-	return qdrantClient != nil
+// QdrantAvailable reports whether vector search works for site.
+func QdrantAvailable(site *Site) bool {
+	return qdrantClient != nil && site.embedder.ready
 }
 
-// GetQdrantCollectionCounts returns the number of indexed vectors per bucket.
-func GetQdrantCollectionCounts() map[string]uint64 {
+// GetQdrantCollectionCounts returns the number of indexed vectors per bucket of site.
+func GetQdrantCollectionCounts(site *Site) map[string]uint64 {
 	counts := make(map[string]uint64, len(AllSonicBuckets))
 	for _, bucket := range AllSonicBuckets {
-		info, err := qdrantClient.GetCollectionInfo(context.Background(), bucket)
+		info, err := qdrantClient.GetCollectionInfo(context.Background(), site.QdrantCollection(bucket))
 		if err != nil {
 			counts[bucket] = 0
 			continue
@@ -128,9 +156,9 @@ func GetQdrantCollectionCounts() map[string]uint64 {
 	return counts
 }
 
-func embedText(ctx context.Context, text string) ([]float32, error) {
-	resp, err := OpenAIClient.Embeddings.New(ctx, openai.EmbeddingNewParams{
-		Model: openai.EmbeddingModel(embedModel),
+func embedText(ctx context.Context, site *Site, text string) ([]float32, error) {
+	resp, err := site.embedder.client.Embeddings.New(ctx, openai.EmbeddingNewParams{
+		Model: openai.EmbeddingModel(site.embedder.model),
 		Input: openai.EmbeddingNewParamsInputUnion{OfArrayOfStrings: []string{text}},
 	})
 	if err != nil {
@@ -147,18 +175,18 @@ func embedText(ctx context.Context, text string) ([]float32, error) {
 	return vec, nil
 }
 
-func QdrantPush(bucket, id, text string) error {
+func QdrantPush(site *Site, bucket, id, text string) error {
 	numID, err := strconv.ParseUint(id, 10, 64)
 	if err != nil {
 		return fmt.Errorf("invalid id %q: %w", id, err)
 	}
 	ctx := context.Background()
-	vec, err := embedText(ctx, text)
+	vec, err := embedText(ctx, site, text)
 	if err != nil {
 		return fmt.Errorf("embedding failed for %s/%s: %w", bucket, id, err)
 	}
 	_, err = qdrantClient.Upsert(ctx, &qdrant.UpsertPoints{
-		CollectionName: bucket,
+		CollectionName: site.QdrantCollection(bucket),
 		Points: []*qdrant.PointStruct{
 			{
 				Id:      qdrant.NewIDNum(numID),
@@ -169,19 +197,19 @@ func QdrantPush(bucket, id, text string) error {
 	return err
 }
 
-func QdrantDelete(bucket, id string) error {
+func QdrantDelete(site *Site, bucket, id string) error {
 	numID, err := strconv.ParseUint(id, 10, 64)
 	if err != nil {
 		return fmt.Errorf("invalid id %q: %w", id, err)
 	}
 	_, err = qdrantClient.Delete(context.Background(), &qdrant.DeletePoints{
-		CollectionName: bucket,
+		CollectionName: site.QdrantCollection(bucket),
 		Points:         qdrant.NewPointsSelector(qdrant.NewIDNum(numID)),
 	})
 	return err
 }
 
-func QdrantDeleteBatch(bucket string, ids []string) error {
+func QdrantDeleteBatch(site *Site, bucket string, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -197,20 +225,20 @@ func QdrantDeleteBatch(bucket string, ids []string) error {
 		return nil
 	}
 	_, err := qdrantClient.Delete(context.Background(), &qdrant.DeletePoints{
-		CollectionName: bucket,
+		CollectionName: site.QdrantCollection(bucket),
 		Points:         qdrant.NewPointsSelectorIDs(pointIDs),
 	})
 	return err
 }
 
-func QdrantQuery(bucket, query string, limit int) ([]string, error) {
+func QdrantQuery(site *Site, bucket, query string, limit int) ([]string, error) {
 	ctx := context.Background()
-	vec, err := embedText(ctx, query)
+	vec, err := embedText(ctx, site, query)
 	if err != nil {
 		return nil, fmt.Errorf("embedding query failed: %w", err)
 	}
 	results, err := qdrantClient.Query(ctx, &qdrant.QueryPoints{
-		CollectionName: bucket,
+		CollectionName: site.QdrantCollection(bucket),
 		Query:          qdrant.NewQueryDense(vec),
 		Limit:          qdrant.PtrOf(uint64(limit)),
 	})
@@ -248,13 +276,13 @@ func QdrantPushFlattenedEntity(bucket, entityName string, id int64, db *sql.DB) 
 		return err
 	}
 
-	return QdrantPush(bucket, strconv.FormatInt(entityID, 10), doc)
+	return QdrantPush(SiteFor(db), bucket, strconv.FormatInt(entityID, 10), doc)
 }
 
 // QdrantSearchInBucket performs a semantic search via Qdrant, then applies the same
 // permission and filter logic as SearchInBucket before fetching content from the DB.
 func QdrantSearchInBucket(bucket, query string, limit, filterSubforum, filterTopicType, filterFactionID int, visibleSubforums map[int]bool, db *sql.DB) ([]SearchResultItem, error) {
-	qdrantIDs, err := QdrantQuery(bucket, query, limit)
+	qdrantIDs, err := QdrantQuery(SiteFor(db), bucket, query, limit)
 	if err != nil || len(qdrantIDs) == 0 {
 		return nil, nil
 	}

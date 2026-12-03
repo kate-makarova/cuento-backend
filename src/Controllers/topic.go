@@ -253,7 +253,7 @@ func CreateTopic(c *gin.Context, db *sql.DB) {
 	}
 
 	// Mark the new topic as read for its author
-	_ = Services.ActivityStorage.UpdateTopicView(db, userID, topicID, &postID)
+	_ = Services.SiteFor(db).Activity.UpdateTopicView(db, userID, topicID, &postID)
 
 	// Publish event to update stats asynchronously
 	Events.Publish(db, Events.TopicCreated, Events.TopicCreatedEvent{
@@ -1107,7 +1107,7 @@ func CreatePost(c *gin.Context, db *sql.DB) {
 
 	// Mark the new post as read for its author
 	if userID != 0 {
-		_ = Services.ActivityStorage.UpdateTopicView(db, userID, int64(req.TopicID), &postID)
+		_ = Services.SiteFor(db).Activity.UpdateTopicView(db, userID, int64(req.TopicID), &postID)
 	}
 
 	// Fetch topic name for notifications

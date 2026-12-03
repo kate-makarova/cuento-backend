@@ -100,7 +100,7 @@ func ProofreadText(text string, db *sql.DB) (*ProofreadResult, error) {
 		return nil, fmt.Errorf("text is too long for proofreading (max %d characters)", maxProofreadChars)
 	}
 
-	pool := getActivePool()
+	pool := getActivePool(db)
 	if pool == nil {
 		return nil, fmt.Errorf("AI is not configured")
 	}
@@ -169,7 +169,7 @@ func ProofreadTextStream(
 		return fmt.Errorf("text is too long for proofreading (max %d characters)", maxProofreadChars)
 	}
 
-	pool := getActivePool()
+	pool := getActivePool(db)
 	if pool == nil {
 		return fmt.Errorf("AI is not configured")
 	}

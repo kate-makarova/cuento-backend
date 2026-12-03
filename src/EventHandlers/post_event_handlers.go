@@ -5,7 +5,6 @@ import (
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Features"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -31,7 +30,7 @@ func RegisterPostEventHandlers() {
 		// a user on the topic in Tab A still receives the event even if their most
 		// recent page_change came from Tab B on a different page.
 		topicIDStr := strconv.FormatInt(event.TopicID, 10)
-		userIDs := Websockets.MainHub.GetUserIDsOnPage("topic", topicIDStr)
+		userIDs := Services.SiteFor(db).Hub.GetUserIDsOnPage("topic", topicIDStr)
 
 		var totalPosts int
 		db.QueryRow(
@@ -65,7 +64,7 @@ func RegisterPostEventHandlers() {
 			}
 			userPost.CanEdit = &canEdit
 
-			Websockets.MainHub.SendNotification(uid, map[string]interface{}{
+			Services.SiteFor(db).Hub.SendNotification(uid, map[string]interface{}{
 				"type":        msgType,
 				"data":        userPost,
 				"total_posts": totalPosts,

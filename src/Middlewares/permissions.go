@@ -3,14 +3,14 @@ package Middlewares
 import (
 	"cuento-backend/src/Router"
 	"cuento-backend/src/Services"
-	"database/sql"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PermissionsMiddleware(db *sql.DB) gin.HandlerFunc {
+func PermissionsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		db := Services.SiteFrom(c).DB
 		// Get user ID from context, default to 0 (guest) if not present
 		userID := Services.GetUserIdFromContext(c)
 
