@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"cuento-backend/src/Controllers"
 	"cuento-backend/src/EventHandlers"
 	"cuento-backend/src/Events"
@@ -426,7 +427,7 @@ func main() {
 	protectedRouter.POST("/global-settings/update", "Update global settings", func(c *gin.Context) {
 		Controllers.UpdateGlobalSettings(c, Services.SiteFrom(c).DB)
 	})
-protectedRouter.GET("/my-claim-records", "Get current user's active claim records for wanted characters", func(c *gin.Context) {
+	protectedRouter.GET("/my-claim-records", "Get current user's active claim records for wanted characters", func(c *gin.Context) {
 		Controllers.GetMyClaimRecords(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.GET("/character-claims", "Get list of all character claims grouped by faction", func(c *gin.Context) {
@@ -757,7 +758,7 @@ protectedRouter.GET("/my-claim-records", "Get current user's active claim record
 	protectedRouter.POST("/image/upload", "Upload an image to imgbb", func(c *gin.Context) {
 		Controllers.UploadImage(c, Services.SiteFrom(c).DB)
 	})
-protectedRouter.POST("/category/create", "Create a new category", func(c *gin.Context) {
+	protectedRouter.POST("/category/create", "Create a new category", func(c *gin.Context) {
 		Controllers.CreateCategory(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.POST("/category/update/:id", "Update category by ID", func(c *gin.Context) {
@@ -1169,7 +1170,7 @@ protectedRouter.POST("/category/create", "Create a new category", func(c *gin.Co
 	protectedRouter.GET("/user/subforum-settings", "Get current user's subforum settings", func(c *gin.Context) {
 		Controllers.GetUserSubforumSettings(c, Services.SiteFrom(c).DB)
 	})
-protectedRouter.POST("/user/subforum-settings/update-all", "Replace all subforum settings for the current user", func(c *gin.Context) {
+	protectedRouter.POST("/user/subforum-settings/update-all", "Replace all subforum settings for the current user", func(c *gin.Context) {
 		Controllers.UpdateAllUserSubforumSettings(c, Services.SiteFrom(c).DB)
 	})
 
@@ -1237,7 +1238,7 @@ protectedRouter.POST("/user/subforum-settings/update-all", "Replace all subforum
 	protectedRouter.GET("/admin/ai-agent/:id", "Get a single AI agent by ID", func(c *gin.Context) {
 		Controllers.AdminGetAiAgent(c, Services.SiteFrom(c).DB)
 	})
-protectedRouter.GET("/admin/ai-agent-implementation/list", "Get list of all AI agent implementations", func(c *gin.Context) {
+	protectedRouter.GET("/admin/ai-agent-implementation/list", "Get list of all AI agent implementations", func(c *gin.Context) {
 		Controllers.AdminListAiAgentImplementations(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.GET("/admin/ai-agent-implementation/:id", "Get a single AI agent implementation by ID", func(c *gin.Context) {
@@ -1324,8 +1325,8 @@ func startSite(site *Services.Site) {
 	site.Start()
 
 	// Backfill absence_timer_start for any active characters that don't have an entry yet.
-	go Services.InitializeAbsenceTimerStart(db)
-	go Services.GetOrCreateVAPIDKeys(db)
+	site.Go(func(context.Context) { Services.InitializeAbsenceTimerStart(db) })
+	site.Go(func(context.Context) { Services.GetOrCreateVAPIDKeys(db) })
 
 	// Start archiving warning notifier (checks daily, sends notifications at 10/5/3/2/1 days before archiving)
 	Services.StartArchivingNotifier(db)

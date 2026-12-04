@@ -1,20 +1,17 @@
 package Services
 
 import (
+	"context"
 	"database/sql"
 	"log"
 	"time"
 )
 
 func StartDraftCleanupScheduler(db *sql.DB) {
-	go func() {
+	SiteFor(db).Go(func(ctx context.Context) {
 		cleanPublishedPostDrafts(db)
-		ticker := time.NewTicker(7 * 24 * time.Hour)
-		defer ticker.Stop()
-		for range ticker.C {
-			cleanPublishedPostDrafts(db)
-		}
-	}()
+		runEvery(ctx, 7*24*time.Hour, func() { cleanPublishedPostDrafts(db) })
+	})
 }
 
 func cleanPublishedPostDrafts(db *sql.DB) {

@@ -3,8 +3,11 @@ package Services
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"cuento-backend/src/Websockets"
 
@@ -31,8 +34,16 @@ type Site struct {
 	// QdrantPrefix is prepended to search bucket names to form Qdrant collection names.
 	QdrantPrefix string
 
-	// SuperuserID is the user who may manage AI models and backups; 0 means nobody.
-	SuperuserID int
+	// superuserID is the user who may manage AI models and backups; 0 means nobody. It can
+	// change while the site serves (SetSuperuserID), so it is atomic.
+	superuserID atomic.Int64
+
+	// The background jobs started with Go run until Stop cancels ctx.
+	ctx     context.Context
+	cancel  context.CancelFunc
+	jobsMu  sync.Mutex
+	stopped bool
+	jobs    sync.WaitGroup
 
 	embedder          embedder
 	runtimeTemplates  runtimeTemplatesCache
@@ -56,7 +67,8 @@ func NewSite(cfg SiteConfig) *Site {
 	if avatarDir == "" {
 		avatarDir = filepath.Join(cfg.PublicDir, "avatars")
 	}
-	return &Site{
+	ctx, cancel := context.WithCancel(context.Background())
+	site := &Site{
 		DB:                cfg.DB,
 		Hub:               Websockets.NewHub(),
 		Activity:          NewUserActivityStorage(),
@@ -65,15 +77,83 @@ func NewSite(cfg SiteConfig) *Site {
 		AvatarDir:         avatarDir,
 		SonicCollection:   cfg.SonicCollection,
 		QdrantPrefix:      cfg.QdrantPrefix,
-		SuperuserID:       cfg.SuperuserID,
+		ctx:               ctx,
+		cancel:            cancel,
 		healthSubscribers: healthSubscriberSet{ids: map[int]bool{}},
 		aiQueueWake:       make(chan struct{}, 1),
 	}
+	site.superuserID.Store(int64(cfg.SuperuserID))
+	return site
 }
 
 // Start runs the site's WebSocket hub.
 func (s *Site) Start() {
-	go s.Hub.Run()
+	s.Go(s.Hub.Run)
+}
+
+// Go runs job in the background until it returns. ctx is cancelled when the site stops, and
+// Stop waits for the job. After Stop, Go starts nothing.
+func (s *Site) Go(job func(ctx context.Context)) {
+	s.jobsMu.Lock()
+	defer s.jobsMu.Unlock()
+	if s.stopped {
+		return
+	}
+	s.jobs.Add(1)
+	go func() {
+		defer s.jobs.Done()
+		job(s.ctx)
+	}()
+}
+
+// ErrStopTimeout is returned by Stop when background jobs were still running at the timeout.
+var ErrStopTimeout = errors.New("site jobs did not stop in time")
+
+// Stop cancels the site's background jobs and waits up to timeout for them to return. It does
+// not close the database.
+func (s *Site) Stop(timeout time.Duration) error {
+	s.jobsMu.Lock()
+	s.stopped = true
+	s.jobsMu.Unlock()
+	s.cancel()
+
+	done := make(chan struct{})
+	go func() {
+		s.jobs.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-time.After(timeout):
+		return ErrStopTimeout
+	}
+}
+
+// runEvery runs fn every interval until ctx is cancelled. It does not run fn at once.
+func runEvery(ctx context.Context, interval time.Duration, fn func()) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			fn()
+		}
+	}
+}
+
+// sleepCtx waits for d and reports false if ctx was cancelled first.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
 }
 
 // WakeAIQueue tells the site's AI queue worker that a task was enqueued. It never blocks.
@@ -94,9 +174,20 @@ func (s *Site) QdrantCollection(bucket string) string {
 	return s.QdrantPrefix + bucket
 }
 
+// SuperuserID returns the user who may manage AI models and backups; 0 means nobody.
+func (s *Site) SuperuserID() int {
+	return int(s.superuserID.Load())
+}
+
+// SetSuperuserID changes the superuser while the site serves.
+func (s *Site) SetSuperuserID(userID int) {
+	s.superuserID.Store(int64(userID))
+}
+
 // IsSuperuserID reports whether userID is this site's superuser.
 func (s *Site) IsSuperuserID(userID int) bool {
-	return s.SuperuserID != 0 && userID == s.SuperuserID
+	id := s.SuperuserID()
+	return id != 0 && userID == id
 }
 
 // embedder turns text into vectors for the site's Qdrant collections, with the provider
