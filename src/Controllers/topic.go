@@ -203,17 +203,6 @@ func CreateTopic(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var username string
-	err := db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&username)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get user details: " + err.Error()})
-		return
-	}
-
-	var authorUsername string
-	// Fetch username for notification purposes
-	_ = db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&authorUsername)
-
 	tx, err := db.Begin()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to start transaction"})
@@ -222,7 +211,7 @@ func CreateTopic(c *gin.Context, db *sql.DB) {
 	defer tx.Rollback()
 
 	// Insert Topic
-	res, err := tx.Exec("INSERT INTO topics (subforum_id, name, author_user_id, date_created, date_last_post, status, type, post_number, last_post_author_user_id, is_sticky_first_post) VALUES (?, ?, ?, NOW(), NOW(), 0, 0, 1, ?, ?)",
+	res, err := tx.Exec("INSERT INTO topics (subforum_id, name, author_user_id, date_created, date_last_post, status, type, post_number, last_post_author_user_id, is_sticky_first_post) VALUES (?, ?, ?, NOW(), NOW(), 0, 0, 0, ?, ?)",
 		req.SubforumId, req.Title, userID, userID, req.IsStickyFirstPost)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to insert topic: " + err.Error()})
@@ -252,21 +241,40 @@ func CreateTopic(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	var characterProfileID *int
+	if req.UseCharacterProfile {
+		characterProfileID = req.CharacterProfileID
+	}
+	notifyMentionedUsers(db, userID, characterProfileID, int(postID), int(topicID), req.Content)
+
 	// Mark the new topic as read for its author
 	_ = Services.SiteFor(db).Activity.UpdateTopicView(db, userID, topicID, &postID)
 
-	// Publish event to update stats asynchronously
+	// The topic counts itself; the opening post is counted like any other post (post_number starts at 0).
 	Events.Publish(db, Events.TopicCreated, Events.TopicCreatedEvent{
 		Type:       "topic_created",
 		TopicID:    topicID,
 		SubforumID: req.SubforumId,
-		Title:      req.Title,
-		PostID:     postID,
-		UserID:     userID,
-		Username:   username,
 	})
+	publishPostCreated(c, db, int(postID), topicID, req.SubforumId)
 
 	c.JSON(http.StatusCreated, gin.H{"message": "Topic created successfully", "topic_id": topicID})
+}
+
+// publishPostCreated loads a just-saved post and publishes PostCreated, which updates the post
+// counts, the author's post count and rewards, search indexes and open topic pages.
+func publishPostCreated(c *gin.Context, db *sql.DB, postID int, topicID int64, subforumID int) {
+	post, err := Services.GetPostById(postID, db, Services.IsFeatureEnabled("currency", c))
+	if err != nil {
+		fmt.Printf("Error loading post %d for PostCreated: %v\n", postID, err)
+		return
+	}
+	Events.Publish(db, Events.PostCreated, Events.PostCreatedEvent{
+		Type:       "post_created",
+		TopicID:    topicID,
+		SubforumID: subforumID,
+		Post:       *post,
+	})
 }
 
 func GetPostsByTopic(c *gin.Context, db *sql.DB) {
@@ -1110,112 +1118,18 @@ func CreatePost(c *gin.Context, db *sql.DB) {
 		_ = Services.SiteFor(db).Activity.UpdateTopicView(db, userID, int64(req.TopicID), &postID)
 	}
 
-	// Fetch topic name for notifications
-	var topicNameForNotif string
-	_ = db.QueryRow("SELECT name FROM topics WHERE id = ?", req.TopicID).Scan(&topicNameForNotif)
-
-	// Handle Mentions — format is @<username>\u200A or [quote ... user-id=X ...]
-	// Resolve author info once for all notifications in this post.
-	var authorName string
-	var authorCharacterID *int
-	var authorCharacterName *string
-	_ = db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&authorName)
-	if req.UseCharacterProfile && req.CharacterProfileID != nil {
-		var charID int
-		var charName string
-		if err := db.QueryRow(
-			"SELECT character_id, cb.name FROM character_profile_base cpb JOIN character_base cb ON cpb.character_id = cb.id WHERE cpb.id = ?",
-			*req.CharacterProfileID,
-		).Scan(&charID, &charName); err == nil {
-			authorCharacterID = &charID
-			authorCharacterName = &charName
-		}
+	var characterProfileID *int
+	if req.UseCharacterProfile {
+		characterProfileID = req.CharacterProfileID
 	}
+	notifyMentionedUsers(db, userID, characterProfileID, int(postID), req.TopicID, req.Content)
 
-	sendMentionNotif := func(recipientID int) {
-		if recipientID == userID {
-			return
-		}
-		Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
-			UserID:  recipientID,
-			Type:    "mention",
-			Message: fmt.Sprintf("%s mentioned you in %s", authorName, topicNameForNotif),
-			Data: Entities.NotificationMention{
-				UserId:        userID,
-				UserName:      authorName,
-				CharacterId:   authorCharacterID,
-				CharacterName: authorCharacterName,
-				PostId:        int(postID),
-				TopicId:       req.TopicID,
-				TopicName:     topicNameForNotif,
-			},
+	publishPostCreated(c, db, int(postID), int64(req.TopicID), subforumID)
+	if req.IsGmPost {
+		Events.Publish(db, Events.NpcUsed, Events.NpcUsedEvent{
+			PostID:  int(postID),
+			Content: req.Content,
 		})
-	}
-
-	notifiedUserIDs := map[int]bool{userID: true}
-
-	// 1. Quote tags with explicit user-id attribute: [quote ... user-id=X ...]
-	quoteUserIDRe := regexp.MustCompile(`\[quote[^\]]*\buser-id=(\d+)`)
-	for _, match := range quoteUserIDRe.FindAllStringSubmatch(req.Content, -1) {
-		if len(match) > 1 {
-			if uid, err := strconv.Atoi(match[1]); err == nil && !notifiedUserIDs[uid] {
-				notifiedUserIDs[uid] = true
-				sendMentionNotif(uid)
-			}
-		}
-	}
-
-	// 2. @mentions (username-based, skip already-notified users)
-	mentionRe := regexp.MustCompile(`@([^\x{200A}]+)\x{200A}`)
-	var usernames []string
-	seenNames := map[string]bool{}
-	for _, match := range mentionRe.FindAllStringSubmatch(req.Content, -1) {
-		if len(match) > 1 && !seenNames[match[1]] {
-			seenNames[match[1]] = true
-			usernames = append(usernames, match[1])
-		}
-	}
-	if len(usernames) > 0 {
-		query := "SELECT id FROM users WHERE username IN (?" + strings.Repeat(",?", len(usernames)-1) + ")"
-		args := make([]interface{}, len(usernames))
-		for i, u := range usernames {
-			args[i] = u
-		}
-		if rows, err := db.Query(query, args...); err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var uid int
-				if rows.Scan(&uid) == nil && !notifiedUserIDs[uid] {
-					notifiedUserIDs[uid] = true
-					sendMentionNotif(uid)
-				}
-			}
-		}
-	}
-
-	// Fetch additional data for the event
-	var topicName string
-	err = db.QueryRow("SELECT name FROM topics WHERE id = ?", req.TopicID).Scan(&topicName)
-	if err == nil {
-		// Fetch full post data
-		fullPost, postErr := Services.GetPostById(int(postID), db, Services.IsFeatureEnabled("currency", c))
-		if postErr != nil {
-			fmt.Printf("Error getting post details for event publishing: %v\n", postErr)
-		} else {
-			// Publish event to broadcast to all users
-			Events.Publish(db, Events.PostCreated, Events.PostCreatedEvent{
-				Type:       "post_created",
-				TopicID:    int64(req.TopicID),
-				SubforumID: subforumID,
-				Post:       *fullPost,
-			})
-		}
-		if req.IsGmPost {
-			Events.Publish(db, Events.NpcUsed, Events.NpcUsedEvent{
-				PostID:  int(postID),
-				Content: req.Content,
-			})
-		}
 	}
 
 	if req.FromDraftID != nil && *req.FromDraftID != "" {

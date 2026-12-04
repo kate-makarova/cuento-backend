@@ -48,14 +48,11 @@ const (
 
 type EventData interface{}
 
+// TopicCreatedEvent counts the topic only: its opening post is announced separately as PostCreated.
 type TopicCreatedEvent struct {
 	Type       string `json:"type"`
 	TopicID    int64
 	SubforumID int
-	Title      string
-	PostID     int64
-	UserID     int
-	Username   string
 }
 
 type PostCreatedEvent struct {

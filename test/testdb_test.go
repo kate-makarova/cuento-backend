@@ -336,6 +336,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	public.POST("/register", func(c *gin.Context) { Controllers.Register(c, db) })
 	public.POST("/login", func(c *gin.Context) { Controllers.Login(c, db) })
 	public.GET("/frontend-templates/runtime.js", func(c *gin.Context) { Controllers.GetRuntimeTemplatesScript(c, db) })
+	public.POST("/external-app/post", func(c *gin.Context) { Controllers.ExternalAppPost(c, db) })
 
 	optional := r.Group("/")
 	optional.Use(Middlewares.OptionalAuthMiddleware(), Middlewares.UserLocaleMiddleware())
@@ -363,6 +364,8 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/wanted-character/create", func(c *gin.Context) { Controllers.CreateWantedCharacter(c, db) })
 	protected.POST("/post/update/:id", func(c *gin.Context) { Controllers.UpdatePost(c, db) })
 	protected.POST("/topic/update/:id", func(c *gin.Context) { Controllers.UpdateTopic(c, db) })
+	protected.POST("/topic/create", func(c *gin.Context) { Controllers.CreateTopic(c, db) })
+	protected.POST("/lore-topic/create", func(c *gin.Context) { Controllers.CreateLoreTopic(c, db) })
 	protected.GET("/notifications/unread", func(c *gin.Context) { Controllers.GetUnreadNotifications(c, db) })
 	protected.POST("/notifications/dismiss/:id", func(c *gin.Context) { Controllers.DismissNotification(c, db) })
 	protected.GET("/ai-chat/history", func(c *gin.Context) { MCP.GetAIChatHistory(c, db) })
