@@ -96,3 +96,17 @@ func TestSignToken_AcceptedByAuthMiddleware(t *testing.T) {
 		t.Errorf("AuthMiddleware rejected a token from SignToken: status %d", w.Code)
 	}
 }
+
+// With no key configured, a token signed with an empty key must not verify.
+func TestKeyFunc_RejectsEmptyKey(t *testing.T) {
+	t.Parallel()
+	forged := signTestToken(t, []byte{}, 1)
+	for _, key := range [][]byte{nil, {}} {
+		if _, err := jwt.ParseWithClaims(forged, &Claims{}, keyFunc(key)); err == nil {
+			t.Errorf("token signed with an empty key verified against key %q", key)
+		}
+	}
+	if _, err := jwt.ParseWithClaims(signTestToken(t, []byte(testJWTSecret), 1), &Claims{}, keyFunc([]byte(testJWTSecret))); err != nil {
+		t.Errorf("valid token rejected: %v", err)
+	}
+}
