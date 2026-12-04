@@ -3,6 +3,7 @@ package Services
 import (
 	"context"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -43,6 +44,58 @@ func TestSiteConfigFromEnv(t *testing.T) {
 				t.Errorf("SonicCollection = %q, want cuento", site.SonicCollection)
 			}
 		})
+	}
+}
+
+const testJWTSecret = "test-secret-0123456789abcdef0123456789"
+
+func TestParseJWTSecret(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		value   string
+		wantErr bool
+	}{
+		{"unset is rejected", "", true},
+		{"one character short is rejected", strings.Repeat("a", MinJWTSecretLength-1), true},
+		{"minimum length is accepted", strings.Repeat("a", MinJWTSecretLength), false},
+		{"long secret is accepted", testJWTSecret, false},
+	}
+	for _, tt := range tests {
+		key, err := ParseJWTSecret(tt.value)
+		if tt.wantErr {
+			if err == nil || key != nil {
+				t.Errorf("%s: ParseJWTSecret(%q) = %q, %v; want an error", tt.name, tt.value, key, err)
+			}
+			continue
+		}
+		if err != nil || string(key) != tt.value {
+			t.Errorf("%s: ParseJWTSecret(%q) = %q, %v", tt.name, tt.value, key, err)
+		}
+	}
+}
+
+// Login tokens are signed with JWT_SECRET, and backups use the DB_* connection settings.
+func TestUseSingleSite_TokenKeyAndDatabaseConfig(t *testing.T) {
+	t.Setenv("JWT_SECRET", testJWTSecret)
+	t.Setenv("DB_NAME", "forum_db")
+	t.Setenv("DB_USER", "forum_user")
+	if err := UseSingleSite(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(TokenKey(nil)); got != testJWTSecret {
+		t.Errorf("TokenKey = %q, want JWT_SECRET", got)
+	}
+	if cfg := DatabaseConfig(nil); cfg == nil || cfg.Name != "forum_db" || cfg.User != "forum_user" {
+		t.Errorf("DatabaseConfig = %+v, want name forum_db, user forum_user", cfg)
+	}
+}
+
+// The backend must refuse to start rather than run with a guessable key.
+func TestUseSingleSite_RequiresJWTSecret(t *testing.T) {
+	t.Setenv("JWT_SECRET", "")
+	if err := UseSingleSite(nil); err == nil {
+		t.Error("UseSingleSite succeeded without JWT_SECRET")
 	}
 }
 
@@ -121,12 +174,15 @@ func TestWakeAIQueue_NeverBlocks(t *testing.T) {
 
 func TestSiteFrom(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	InitSites(nil)
+	t.Setenv("JWT_SECRET", testJWTSecret)
+	if err := UseSingleSite(nil); err != nil {
+		t.Fatal(err)
+	}
 
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("GET", "/board/info", nil)
-	if got := SiteFrom(c); got != theSite {
-		t.Errorf("SiteFrom without a site attached = %p, want the resolver's site %p", got, theSite)
+	if got := SiteFrom(c); got != AllSites()[0] {
+		t.Errorf("SiteFrom without a site attached = %p, want the resolver's site %p", got, AllSites()[0])
 	}
 
 	other := NewSite(SiteConfig{})

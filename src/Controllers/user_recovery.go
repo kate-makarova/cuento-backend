@@ -943,8 +943,7 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 			Issuer:    "cuento-backend",
 		},
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString(Middlewares.JwtKey)
+	tokenString, err := Middlewares.SignToken(c, claims)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate token"})
 		c.Abort()
@@ -960,8 +959,7 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 			Issuer:    "cuento-backend",
 		},
 	}
-	refreshToken := jwt.NewWithClaims(jwt.SigningMethodHS256, refreshClaims)
-	refreshTokenString, err := refreshToken.SignedString(Middlewares.JwtKey)
+	refreshTokenString, err := Middlewares.SignToken(c, refreshClaims)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate refresh token"})
 		c.Abort()

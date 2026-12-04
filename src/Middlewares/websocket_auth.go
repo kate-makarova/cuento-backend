@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
 // WebSocketAuthMiddleware extracts the JWT from the "token" query parameter for WebSocket connections.
@@ -19,12 +18,8 @@ func WebSocketAuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		claims := &Claims{}
-		token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-			return JwtKey, nil
-		})
-
-		if err != nil || !token.Valid {
+		claims, err := ParseToken(c, tokenString)
+		if err != nil {
 			fmt.Printf("WebSocket Auth Failed: %v\n", err)
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return

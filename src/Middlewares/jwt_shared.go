@@ -1,39 +1,51 @@
 package Middlewares
 
 import (
-	"fmt"
-	"os"
+	"cuento-backend/src/Services"
+	"errors"
 
+	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
-
-// minJWTSecretLength is the shortest JWT_SECRET accepted: 32 bytes matches the HS256 key size.
-const minJWTSecretLength = 32
-
-// JwtKey signs and verifies JWT tokens. LoadJwtKey sets it from JWT_SECRET at startup.
-var JwtKey []byte
-
-// LoadJwtKey reads JWT_SECRET into JwtKey. Anyone who knows the key can sign a token for any
-// user, so there is no default: the backend must not start without a real secret.
-func LoadJwtKey() error {
-	key, err := parseJwtSecret(os.Getenv("JWT_SECRET"))
-	if err != nil {
-		return err
-	}
-	JwtKey = key
-	return nil
-}
-
-func parseJwtSecret(value string) ([]byte, error) {
-	if len(value) < minJWTSecretLength {
-		return nil, fmt.Errorf("JWT_SECRET must be set to at least %d characters (got %d)", minJWTSecretLength, len(value))
-	}
-	return []byte(value), nil
-}
 
 // Claims defines the structure of the JWT claims.
 type Claims struct {
 	Username string `json:"username"`
 	UserID   int    `json:"user_id"`
 	jwt.RegisteredClaims
+}
+
+// errNoTokenKey stops signing and verifying with an empty key: HMAC accepts one, and anyone could
+// sign a token that verifies against it.
+var errNoTokenKey = errors.New("no login token key")
+
+// SignToken signs claims with the login token key.
+func SignToken(c *gin.Context, claims *Claims) (string, error) {
+	key := Services.TokenKey(Services.SiteFrom(c).DB)
+	if len(key) == 0 {
+		return "", errNoTokenKey
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(key)
+}
+
+// ParseToken verifies a token with the login token key and returns its claims.
+func ParseToken(c *gin.Context, tokenString string) (*Claims, error) {
+	claims := &Claims{}
+	token, err := jwt.ParseWithClaims(tokenString, claims, keyFunc(Services.TokenKey(Services.SiteFrom(c).DB)))
+	if err != nil {
+		return nil, err
+	}
+	if !token.Valid {
+		return nil, errors.New("invalid token")
+	}
+	return claims, nil
+}
+
+func keyFunc(key []byte) jwt.Keyfunc {
+	return func(*jwt.Token) (interface{}, error) {
+		if len(key) == 0 {
+			return nil, errNoTokenKey
+		}
+		return key, nil
+	}
 }

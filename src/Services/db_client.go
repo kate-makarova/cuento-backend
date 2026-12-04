@@ -10,9 +10,8 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 )
 
-// OpenDB connects to the database configured by the DB_* environment variables.
-func OpenDB() *sql.DB {
-	cfg := config.LoadDBConfig()
+// OpenDB connects to the database described by cfg.
+func OpenDB(cfg *config.DBConfig) *sql.DB {
 	dsn := cfg.DSN()
 
 	db, err := sql.Open("mysql", dsn)

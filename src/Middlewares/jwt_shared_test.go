@@ -1,6 +1,7 @@
 package Middlewares
 
 import (
+	"cuento-backend/src/Services"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,41 +13,6 @@ import (
 )
 
 const testJWTSecret = "test-secret-0123456789abcdef0123456789"
-
-func TestLoadJwtKey_FromEnv(t *testing.T) {
-	tests := []struct {
-		name    string
-		env     string
-		wantErr bool
-	}{
-		{"unset is rejected", "", true},
-		{"one character short is rejected", strings.Repeat("a", minJWTSecretLength-1), true},
-		{"minimum length is accepted", strings.Repeat("a", minJWTSecretLength), false},
-		{"long secret is accepted", testJWTSecret, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("JWT_SECRET", tt.env)
-			JwtKey = nil
-			err := LoadJwtKey()
-			if tt.wantErr {
-				if err == nil {
-					t.Errorf("LoadJwtKey() accepted %q", tt.env)
-				}
-				if JwtKey != nil {
-					t.Errorf("JwtKey = %q after a rejected secret, want nil", JwtKey)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("LoadJwtKey() error = %v", err)
-			}
-			if string(JwtKey) != tt.env {
-				t.Errorf("JwtKey = %q, want %q", JwtKey, tt.env)
-			}
-		})
-	}
-}
 
 func signTestToken(t *testing.T, key []byte, userID int) string {
 	t.Helper()
@@ -61,16 +27,43 @@ func signTestToken(t *testing.T, key []byte, userID int) string {
 	return token
 }
 
-func TestAuthMiddleware_TokenSigningKey(t *testing.T) {
+// tokenRouter serves /protected (AuthMiddleware) and /login (SignToken) for a forum whose
+// JWT_SECRET is testJWTSecret.
+func tokenRouter(t *testing.T) *gin.Engine {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	t.Setenv("JWT_SECRET", testJWTSecret)
-	if err := LoadJwtKey(); err != nil {
-		t.Fatalf("LoadJwtKey() error = %v", err)
+	if err := Services.UseSingleSite(nil); err != nil {
+		t.Fatal(err)
 	}
 	r := gin.New()
 	r.GET("/protected", AuthMiddleware(), func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"user_id": c.GetInt("user_id")})
 	})
+	r.GET("/login", func(c *gin.Context) {
+		token, err := SignToken(c, &Claims{
+			UserID:           3,
+			RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))},
+		})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.String(http.StatusOK, token)
+	})
+	return r
+}
+
+func getWithToken(r *gin.Engine, token string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestAuthMiddleware_TokenSigningKey(t *testing.T) {
+	r := tokenRouter(t)
 
 	tests := []struct {
 		name       string
@@ -79,18 +72,41 @@ func TestAuthMiddleware_TokenSigningKey(t *testing.T) {
 	}{
 		// The key that was hard-coded in the public repo until 2026-12: it must no longer work.
 		{"old hard-coded key is rejected", []byte("your_secret_key"), http.StatusUnauthorized},
-		{"other key is rejected", []byte(strings.Repeat("x", minJWTSecretLength)), http.StatusUnauthorized},
-		{"configured secret is accepted", []byte(testJWTSecret), http.StatusOK},
+		{"other key is rejected", []byte(strings.Repeat("x", Services.MinJWTSecretLength)), http.StatusUnauthorized},
+		{"JWT_SECRET is accepted", []byte(testJWTSecret), http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/protected", nil)
-			req.Header.Set("Authorization", "Bearer "+signTestToken(t, tt.key, 3))
-			w := httptest.NewRecorder()
-			r.ServeHTTP(w, req)
-			if w.Code != tt.wantStatus {
+			if w := getWithToken(r, signTestToken(t, tt.key, 3)); w.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d (body %s)", w.Code, tt.wantStatus, w.Body.String())
 			}
 		})
+	}
+}
+
+// A token from SignToken is accepted by AuthMiddleware.
+func TestSignToken_AcceptedByAuthMiddleware(t *testing.T) {
+	r := tokenRouter(t)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/login", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("login: status %d, body %s", w.Code, w.Body.String())
+	}
+	if w := getWithToken(r, w.Body.String()); w.Code != http.StatusOK {
+		t.Errorf("AuthMiddleware rejected a token from SignToken: status %d", w.Code)
+	}
+}
+
+// With no key configured, a token signed with an empty key must not verify.
+func TestKeyFunc_RejectsEmptyKey(t *testing.T) {
+	t.Parallel()
+	forged := signTestToken(t, []byte{}, 1)
+	for _, key := range [][]byte{nil, {}} {
+		if _, err := jwt.ParseWithClaims(forged, &Claims{}, keyFunc(key)); err == nil {
+			t.Errorf("token signed with an empty key verified against key %q", key)
+		}
+	}
+	if _, err := jwt.ParseWithClaims(signTestToken(t, []byte(testJWTSecret), 1), &Claims{}, keyFunc([]byte(testJWTSecret))); err != nil {
+		t.Errorf("valid token rejected: %v", err)
 	}
 }
