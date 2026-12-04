@@ -441,7 +441,10 @@ func ReadHealthData(start, end time.Time) HealthData {
 		WS:   map[string]HealthWSEntry{},
 	}
 
-	for day := start.Truncate(24 * time.Hour); !day.After(end.Truncate(24 * time.Hour)); day = day.Add(24 * time.Hour) {
+	// The monitor names day files by the server's local date, so walk local dates (Truncate
+	// would give UTC midnights and miss files on servers not on UTC).
+	first := start.In(time.Local)
+	for day := time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, time.Local); !day.After(end); day = day.AddDate(0, 0, 1) {
 		csvPath := filepath.Join(healthLogDir, fmt.Sprintf("health_%s.csv", day.Format("2006-01-02")))
 		f, err := os.Open(csvPath)
 		if err != nil {
