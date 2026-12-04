@@ -6,7 +6,6 @@ import (
 	"cuento-backend/src/Features"
 	"cuento-backend/src/Services"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strconv"
 )
@@ -220,20 +219,15 @@ func RegisterPostEventHandlers() {
 			return
 		}
 
-		type milestone struct {
-			threshold int
-			key       string
-		}
-
-		var milestones []milestone
+		var milestones postMilestones
 		if event.IsGame {
-			milestones = []milestone{
+			milestones = postMilestones{
 				{1000, "currency_income_1000_game_posts"},
 				{500, "currency_income_500_game_posts"},
 				{100, "currency_income_100_game_posts"},
 			}
 		} else {
-			milestones = []milestone{
+			milestones = postMilestones{
 				{1000, "currency_income_1000_general_posts"},
 				{500, "currency_income_500_general_posts"},
 				{100, "currency_income_100_general_posts"},
@@ -244,6 +238,13 @@ func RegisterPostEventHandlers() {
 		for _, m := range milestones {
 			if postCount == 0 || postCount%m.threshold != 0 {
 				continue
+			}
+			// A deleted post lowers the count, so the same count can be reached again: pay it once.
+			if paid, err := MilestoneAlreadyPaid(db, event.UserID, milestones.keys(), postCount); err != nil || paid {
+				if err != nil {
+					fmt.Printf("Error checking paid milestones: %v\n", err)
+				}
+				return
 			}
 			var amount int
 			var isActive bool
@@ -259,22 +260,8 @@ func RegisterPostEventHandlers() {
 			}
 			defer tx.Rollback()
 
-			_, err = tx.Exec(
-				"INSERT INTO currency_user_account (user_id, amount) VALUES (?, ?) ON DUPLICATE KEY UPDATE amount = amount + ?",
-				event.UserID, amount, amount,
-			)
-			if err != nil {
+			if err := recordCurrencyTransaction(tx, event.UserID, Features.CurrencyTransactionIncome, amount, m.key, map[string]int{"post_count": postCount}); err != nil {
 				fmt.Printf("Error awarding milestone currency: %v\n", err)
-				return
-			}
-
-			metadataJSON, _ := json.Marshal(map[string]int{"post_count": postCount})
-			_, err = tx.Exec(
-				"INSERT INTO currency_user_transactions (user_id, type, amount, datetime, status, income_type_key, metadata) VALUES (?, ?, ?, NOW(), ?, ?, ?)",
-				event.UserID, Features.CurrencyTransactionIncome, amount, Features.CurrencyTransactionApproved, m.key, metadataJSON,
-			)
-			if err != nil {
-				fmt.Printf("Error writing milestone transaction: %v\n", err)
 				return
 			}
 
@@ -419,9 +406,39 @@ func RegisterPostEventHandlers() {
 				JOIN character_profile_base cpb ON cpb.id = p.character_profile_id
 				WHERE p.id = ?`, event.Post.Id).Scan(&characterID)
 			if err == nil && characterID > 0 {
-				_, _ = db.Exec("UPDATE character_base SET total_posts = GREATEST(total_posts - 1, 0) WHERE id = ?", characterID)
+				if err := DecrementCharacterPostStats(db, characterID); err != nil {
+					fmt.Printf("Error updating character stats on post delete: %v\n", err)
+				}
 			}
 		}
+	})
+
+	// Subscriber: Take back the game post reward when the post is deleted
+	Events.Subscribe(Events.PostCreated, func(db *sql.DB, data Events.EventData) {
+		event, ok := data.(Events.PostCreatedEvent)
+		if !ok || event.Type != "post_deleted" {
+			return
+		}
+		reversal, err := ReverseGamePostReward(db, event.Post.Id)
+		if err != nil {
+			fmt.Printf("Error reversing reward of deleted post %d: %v\n", event.Post.Id, err)
+			return
+		}
+		if reversal == nil {
+			return
+		}
+		Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
+			UserID:  reversal.UserID,
+			Type:    "account_update",
+			Message: fmt.Sprintf("You lost %d currency for a deleted scene post", reversal.Amount),
+			Data: Entities.NotificationAccountUpdate{
+				IncomeTypeKey: CurrencySpendPostDelete,
+				Amount:        reversal.Amount,
+				TotalAmount:   reversal.TotalAmount,
+				PostId:        event.Post.Id,
+				TopicId:       reversal.TopicID,
+			},
+		})
 	})
 
 	// Subscriber: Update mask stats on episode post created
@@ -475,23 +492,8 @@ func RegisterPostEventHandlers() {
 		}
 		defer tx.Rollback()
 
-		_, err = tx.Exec(`
-			INSERT INTO currency_user_account (user_id, amount) VALUES (?, ?)
-			ON DUPLICATE KEY UPDATE amount = amount + ?
-		`, event.Post.AuthorUserId, amount, amount)
-		if err != nil {
-			fmt.Printf("Error awarding currency for mask post: %v\n", err)
-			return
-		}
-
-		metadataJSON, _ := json.Marshal(map[string]int{
-			"topic_id": int(event.TopicID),
-			"post_id":  event.Post.Id,
-		})
-		_, err = tx.Exec(`
-			INSERT INTO currency_user_transactions (user_id, type, amount, datetime, status, income_type_key, metadata)
-			VALUES (?, ?, ?, NOW(), ?, ?, ?)
-		`, event.Post.AuthorUserId, Features.CurrencyTransactionIncome, amount, Features.CurrencyTransactionApproved, "currency_income_game_post", metadataJSON)
+		err = recordCurrencyTransaction(tx, event.Post.AuthorUserId, Features.CurrencyTransactionIncome, amount, "currency_income_game_post",
+			map[string]int{"topic_id": int(event.TopicID), "post_id": event.Post.Id})
 		if err != nil {
 			fmt.Printf("Error writing mask currency transaction: %v\n", err)
 			return
@@ -560,23 +562,8 @@ func RegisterPostEventHandlers() {
 		}
 		defer tx.Rollback()
 
-		_, err = tx.Exec(`
-			INSERT INTO currency_user_account (user_id, amount) VALUES (?, ?)
-			ON DUPLICATE KEY UPDATE amount = amount + ?
-		`, event.Post.AuthorUserId, amount, amount)
-		if err != nil {
-			fmt.Printf("Error awarding currency for episode post: %v\n", err)
-			return
-		}
-
-		metadataJSON, _ := json.Marshal(map[string]int{
-			"topic_id": int(event.TopicID),
-			"post_id":  event.Post.Id,
-		})
-		_, err = tx.Exec(`
-			INSERT INTO currency_user_transactions (user_id, type, amount, datetime, status, income_type_key, metadata)
-			VALUES (?, ?, ?, NOW(), ?, ?, ?)
-		`, event.Post.AuthorUserId, Features.CurrencyTransactionIncome, amount, Features.CurrencyTransactionApproved, "currency_income_game_post", metadataJSON)
+		err = recordCurrencyTransaction(tx, event.Post.AuthorUserId, Features.CurrencyTransactionIncome, amount, "currency_income_game_post",
+			map[string]int{"topic_id": int(event.TopicID), "post_id": event.Post.Id})
 		if err != nil {
 			fmt.Printf("Error writing currency transaction record: %v\n", err)
 			return
@@ -662,10 +649,9 @@ func RegisterPostEventHandlers() {
 		}
 
 		if event.OldCharacterID != nil {
-			_, _ = db.Exec(
-				"UPDATE character_base SET total_posts = GREATEST(total_posts - 1, 0), date_last_post = (SELECT MAX(p.date_created) FROM posts p JOIN character_profile_base cpb ON cpb.id = p.character_profile_id WHERE cpb.character_id = ? AND COALESCE(p.is_deleted, 0) != 1) WHERE id = ?",
-				*event.OldCharacterID, *event.OldCharacterID,
-			)
+			if err := DecrementCharacterPostStats(db, int64(*event.OldCharacterID)); err != nil {
+				fmt.Printf("Error updating old character stats on profile change: %v\n", err)
+			}
 		}
 
 		if event.NewCharacterID != nil {
@@ -676,4 +662,20 @@ func RegisterPostEventHandlers() {
 		}
 	})
 
+}
+
+// DecrementCharacterPostStats lowers a character's post count by one after one of its posts was
+// deleted or given to another character, and recomputes date_last_post from the posts it still has.
+func DecrementCharacterPostStats(db *sql.DB, characterID int64) error {
+	_, err := db.Exec(`
+		UPDATE character_base SET
+			total_posts    = GREATEST(total_posts - 1, 0),
+			date_last_post = (SELECT MAX(p.date_created) FROM posts p
+			                  JOIN character_profile_base cpb ON cpb.id = p.character_profile_id
+			                  WHERE cpb.character_id = ? AND COALESCE(p.is_deleted, 0) != 1)
+		WHERE id = ?`, characterID, characterID)
+	if err != nil {
+		return fmt.Errorf("decrementing post stats of character %d: %w", characterID, err)
+	}
+	return nil
 }
