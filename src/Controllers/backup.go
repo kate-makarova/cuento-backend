@@ -23,7 +23,7 @@ func BackupDB(c *gin.Context) {
 	c.Header("Content-Type", "application/sql")
 	c.Status(http.StatusOK)
 
-	if err := Services.MysqldumpToWriter(c.Writer); err != nil {
+	if err := Services.MysqldumpToWriter(Services.SiteFrom(c).DBConfig, c.Writer); err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Backup failed: " + err.Error()})
 		c.Abort()
 	}
@@ -44,7 +44,7 @@ func RestoreDB(c *gin.Context) {
 	}
 	defer file.Close()
 
-	if err := Services.MysqlRestoreFromReader(file); err != nil {
+	if err := Services.MysqlRestoreFromReader(Services.SiteFrom(c).DBConfig, file); err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Restore failed: " + err.Error()})
 		c.Abort()
 		return

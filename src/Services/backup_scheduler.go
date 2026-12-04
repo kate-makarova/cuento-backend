@@ -102,7 +102,7 @@ func RunCloudBackup(db *sql.DB) error {
 
 	log.Printf("Backup scheduler: dumping database")
 	var buf bytes.Buffer
-	if err := MysqldumpToWriter(&buf); err != nil {
+	if err := MysqldumpToWriter(SiteFor(db).DBConfig, &buf); err != nil {
 		return fmt.Errorf("mysqldump: %w", err)
 	}
 	log.Printf("Backup scheduler: dump size %d bytes", buf.Len())
@@ -121,8 +121,8 @@ func RunCloudBackup(db *sql.DB) error {
 	return nil
 }
 
-func MysqlRestoreFromReader(r io.Reader) error {
-	cfg := config.LoadDBConfig()
+// MysqlRestoreFromReader loads an SQL dump into the database described by cfg.
+func MysqlRestoreFromReader(cfg *config.DBConfig, r io.Reader) error {
 	cmd := exec.Command("mysql",
 		"-h", cfg.Host,
 		"-P", cfg.Port,
@@ -139,8 +139,8 @@ func MysqlRestoreFromReader(r io.Reader) error {
 	return nil
 }
 
-func MysqldumpToWriter(w io.Writer) error {
-	cfg := config.LoadDBConfig()
+// MysqldumpToWriter writes an SQL dump of the database described by cfg.
+func MysqldumpToWriter(cfg *config.DBConfig, w io.Writer) error {
 	cmd := exec.Command("mysqldump",
 		"-h", cfg.Host,
 		"-P", cfg.Port,

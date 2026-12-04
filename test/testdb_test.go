@@ -46,9 +46,6 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("JWT_SECRET", "test-secret-0123456789abcdef0123456789"); err != nil {
 		log.Fatalf("setting JWT_SECRET: %v", err)
 	}
-	if err := Middlewares.LoadJwtKey(); err != nil {
-		log.Fatalf("loading JWT secret: %v", err)
-	}
 	if err := Services.InitI18n("../locales"); err != nil {
 		log.Fatalf("loading locales: %v", err)
 	}
@@ -56,7 +53,9 @@ func TestMain(m *testing.M) {
 	if testDBError != nil {
 		log.Printf("WARNING: database tests will be skipped: %v", testDBError)
 	}
-	Services.InitSites(testDB)
+	if err := Services.UseSingleSite(testDB); err != nil {
+		log.Fatalf("creating the test site: %v", err)
+	}
 
 	code := m.Run()
 
@@ -318,7 +317,7 @@ func signToken(t *testing.T, userID int) string {
 		UserID:           userID,
 		RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))},
 	}
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(Middlewares.JwtKey)
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(Services.SiteFor(testDB).JWTKey)
 	if err != nil {
 		t.Fatalf("signing token: %v", err)
 	}
@@ -329,6 +328,7 @@ func signToken(t *testing.T, userID int) string {
 // the endpoints under test.
 func newTestRouter(db *sql.DB) *gin.Engine {
 	r := gin.New()
+	r.Use(Middlewares.Registered()...)
 	r.Use(Middlewares.ErrorMiddleware())
 	r.Use(Middlewares.FeatureFlagsMiddleware())
 

@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
 func OptionalAuthMiddleware() gin.HandlerFunc {
@@ -22,12 +21,8 @@ func OptionalAuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		claims := &Claims{}
-		token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-			return JwtKey, nil
-		})
-
-		if err != nil || !token.Valid {
+		claims, err := ParseToken(c, tokenString)
+		if err != nil {
 			// Token invalid, treat as unauthenticated
 			c.Next()
 			return

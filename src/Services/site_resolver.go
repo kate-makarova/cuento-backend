@@ -1,6 +1,7 @@
 package Services
 
 import (
+	"cuento-backend/config"
 	"database/sql"
 	"net/http"
 	"os"
@@ -14,12 +15,32 @@ const defaultPublicDir = "../frontend"
 
 var theSite *Site
 
-// InitSites creates the forum's site. Call Start on each of AllSites before serving.
-func InitSites(db *sql.DB) {
-	theSite = NewSite(siteConfigFromEnv(db))
+// InitSites connects to the forum's database and creates its site. Call Start on each of
+// AllSites before serving.
+func InitSites() error {
+	cfg := config.LoadDBConfig()
+	return initSingleSite(OpenDB(cfg), cfg)
 }
 
-func siteConfigFromEnv(db *sql.DB) SiteConfig {
+// UseSingleSite makes db the database of the only site, for tests that bring their own database.
+func UseSingleSite(db *sql.DB) error {
+	return initSingleSite(db, config.LoadDBConfig())
+}
+
+func initSingleSite(db *sql.DB, dbConfig *config.DBConfig) error {
+	cfg, err := siteConfigFromEnv(db, dbConfig)
+	if err != nil {
+		return err
+	}
+	theSite = NewSite(cfg)
+	return nil
+}
+
+func siteConfigFromEnv(db *sql.DB, dbConfig *config.DBConfig) (SiteConfig, error) {
+	jwtKey, err := ParseJWTSecret(os.Getenv("JWT_SECRET"))
+	if err != nil {
+		return SiteConfig{}, err
+	}
 	publicDir := strings.TrimRight(os.Getenv("PUBLIC_DIR"), "/")
 	if publicDir == "" {
 		publicDir = defaultPublicDir
@@ -31,7 +52,9 @@ func siteConfigFromEnv(db *sql.DB) SiteConfig {
 		AvatarDir:       strings.TrimRight(os.Getenv("LOCAL_IMAGE_DIR"), "/"),
 		SonicCollection: "cuento",
 		SuperuserID:     superuserID,
-	}
+		JWTKey:          jwtKey,
+		DBConfig:        dbConfig,
+	}, nil
 }
 
 // ResolveSite returns the site a request is for, or nil if this server has none for it.

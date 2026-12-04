@@ -320,8 +320,7 @@ func Login(c *gin.Context, db *sql.DB) {
 		},
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString(Middlewares.JwtKey)
+	tokenString, err := Middlewares.SignToken(c, claims)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate token"})
 		c.Abort()
@@ -337,8 +336,7 @@ func Login(c *gin.Context, db *sql.DB) {
 			Issuer:    "cuento-backend",
 		},
 	}
-	refreshToken := jwt.NewWithClaims(jwt.SigningMethodHS256, refreshClaims)
-	refreshTokenString, err := refreshToken.SignedString(Middlewares.JwtKey)
+	refreshTokenString, err := Middlewares.SignToken(c, refreshClaims)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate refresh token"})
 		c.Abort()
@@ -379,12 +377,8 @@ func RefreshToken(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	claims := &Middlewares.Claims{}
-	token, err := jwt.ParseWithClaims(req.RefreshToken, claims, func(token *jwt.Token) (interface{}, error) {
-		return Middlewares.JwtKey, nil
-	})
-
-	if err != nil || !token.Valid {
+	claims, err := Middlewares.ParseToken(c, req.RefreshToken)
+	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Invalid refresh token"})
 		c.Abort()
 		return
@@ -437,8 +431,7 @@ func RefreshToken(c *gin.Context, db *sql.DB) {
 		},
 	}
 
-	newToken := jwt.NewWithClaims(jwt.SigningMethodHS256, newClaims)
-	newTokenString, err := newToken.SignedString(Middlewares.JwtKey)
+	newTokenString, err := Middlewares.SignToken(c, newClaims)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate new access token"})
 		c.Abort()
@@ -454,8 +447,7 @@ func RefreshToken(c *gin.Context, db *sql.DB) {
 			Issuer:    "cuento-backend",
 		},
 	}
-	newRefreshToken := jwt.NewWithClaims(jwt.SigningMethodHS256, newRefreshClaims)
-	newRefreshTokenString, err := newRefreshToken.SignedString(Middlewares.JwtKey)
+	newRefreshTokenString, err := Middlewares.SignToken(c, newRefreshClaims)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate new refresh token"})
 		c.Abort()

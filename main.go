@@ -18,10 +18,9 @@ import (
 )
 
 func main() {
-	if err := Middlewares.LoadJwtKey(); err != nil {
+	if err := Services.InitSites(); err != nil {
 		panic(err.Error())
 	}
-	Services.InitSites(Services.OpenDB())
 	Services.InitSonic()
 	Services.InitQdrant()
 	if err := Services.InitI18n("locales"); err != nil {
@@ -53,6 +52,7 @@ func main() {
 	config.AllowAllOrigins = true
 	config.AllowHeaders = []string{"Origin", "Content-Length", "Content-Type", "Authorization", "X-Screen-Resolution", "Sec-CH-UA", "X-Color-Depth"}
 	r.Use(cors.New(config))
+	r.Use(Middlewares.Registered()...)
 
 	// Apply error middleware globally
 	r.Use(Middlewares.ErrorMiddleware())

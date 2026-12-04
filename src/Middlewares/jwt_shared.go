@@ -1,39 +1,37 @@
 package Middlewares
 
 import (
-	"fmt"
-	"os"
+	"cuento-backend/src/Services"
+	"errors"
 
+	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
-
-// minJWTSecretLength is the shortest JWT_SECRET accepted: 32 bytes matches the HS256 key size.
-const minJWTSecretLength = 32
-
-// JwtKey signs and verifies JWT tokens. LoadJwtKey sets it from JWT_SECRET at startup.
-var JwtKey []byte
-
-// LoadJwtKey reads JWT_SECRET into JwtKey. Anyone who knows the key can sign a token for any
-// user, so there is no default: the backend must not start without a real secret.
-func LoadJwtKey() error {
-	key, err := parseJwtSecret(os.Getenv("JWT_SECRET"))
-	if err != nil {
-		return err
-	}
-	JwtKey = key
-	return nil
-}
-
-func parseJwtSecret(value string) ([]byte, error) {
-	if len(value) < minJWTSecretLength {
-		return nil, fmt.Errorf("JWT_SECRET must be set to at least %d characters (got %d)", minJWTSecretLength, len(value))
-	}
-	return []byte(value), nil
-}
 
 // Claims defines the structure of the JWT claims.
 type Claims struct {
 	Username string `json:"username"`
 	UserID   int    `json:"user_id"`
 	jwt.RegisteredClaims
+}
+
+// SignToken signs claims with the key of the forum the request is for.
+func SignToken(c *gin.Context, claims *Claims) (string, error) {
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(Services.SiteFrom(c).JWTKey)
+}
+
+// ParseToken verifies a token with the key of the forum the request is for, so a token signed by
+// another forum is rejected.
+func ParseToken(c *gin.Context, tokenString string) (*Claims, error) {
+	claims := &Claims{}
+	token, err := jwt.ParseWithClaims(tokenString, claims, func(*jwt.Token) (interface{}, error) {
+		return Services.SiteFrom(c).JWTKey, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !token.Valid {
+		return nil, errors.New("invalid token")
+	}
+	return claims, nil
 }
