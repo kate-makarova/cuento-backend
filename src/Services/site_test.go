@@ -2,7 +2,6 @@ package Services
 
 import (
 	"context"
-	"cuento-backend/config"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -31,13 +30,7 @@ func TestSiteConfigFromEnv(t *testing.T) {
 			t.Setenv("PUBLIC_DIR", tt.publicDir)
 			t.Setenv("LOCAL_IMAGE_DIR", tt.imageDir)
 			t.Setenv("SUPERUSER_ID", tt.superuser)
-			t.Setenv("JWT_SECRET", testJWTSecret)
-			dbConfig := &config.DBConfig{Name: "cuento"}
-			cfg, err := siteConfigFromEnv(nil, dbConfig)
-			if err != nil {
-				t.Fatal(err)
-			}
-			site := NewSite(cfg)
+			site := NewSite(siteConfigFromEnv(nil))
 			if site.PublicDir != tt.wantPublicDir {
 				t.Errorf("PublicDir = %q, want %q", site.PublicDir, tt.wantPublicDir)
 			}
@@ -46,12 +39,6 @@ func TestSiteConfigFromEnv(t *testing.T) {
 			}
 			if site.SuperuserID != tt.wantSuperuser {
 				t.Errorf("SuperuserID = %d, want %d", site.SuperuserID, tt.wantSuperuser)
-			}
-			if string(site.JWTKey) != testJWTSecret {
-				t.Errorf("JWTKey = %q, want JWT_SECRET", site.JWTKey)
-			}
-			if site.DBConfig != dbConfig {
-				t.Error("DBConfig is not the config the database was opened with")
 			}
 			if site.SonicCollection != "cuento" {
 				t.Errorf("SonicCollection = %q, want cuento", site.SonicCollection)
@@ -85,6 +72,22 @@ func TestParseJWTSecret(t *testing.T) {
 		if err != nil || string(key) != tt.value {
 			t.Errorf("%s: ParseJWTSecret(%q) = %q, %v", tt.name, tt.value, key, err)
 		}
+	}
+}
+
+// Login tokens are signed with JWT_SECRET, and backups use the DB_* connection settings.
+func TestUseSingleSite_TokenKeyAndDatabaseConfig(t *testing.T) {
+	t.Setenv("JWT_SECRET", testJWTSecret)
+	t.Setenv("DB_NAME", "forum_db")
+	t.Setenv("DB_USER", "forum_user")
+	if err := UseSingleSite(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(TokenKey(nil)); got != testJWTSecret {
+		t.Errorf("TokenKey = %q, want JWT_SECRET", got)
+	}
+	if cfg := DatabaseConfig(nil); cfg == nil || cfg.Name != "forum_db" || cfg.User != "forum_user" {
+		t.Errorf("DatabaseConfig = %+v, want name forum_db, user forum_user", cfg)
 	}
 }
 

@@ -317,7 +317,7 @@ func signToken(t *testing.T, userID int) string {
 		UserID:           userID,
 		RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))},
 	}
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(Services.SiteFor(testDB).JWTKey)
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(Services.TokenKey(testDB))
 	if err != nil {
 		t.Fatalf("signing token: %v", err)
 	}

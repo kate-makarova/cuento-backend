@@ -13,7 +13,11 @@ import (
 
 const defaultPublicDir = "../frontend"
 
-var theSite *Site
+var (
+	theSite    *Site
+	jwtKey     []byte
+	siteDBConf *config.DBConfig
+)
 
 // InitSites connects to the forum's database and creates its site. Call Start on each of
 // AllSites before serving.
@@ -28,19 +32,17 @@ func UseSingleSite(db *sql.DB) error {
 }
 
 func initSingleSite(db *sql.DB, dbConfig *config.DBConfig) error {
-	cfg, err := siteConfigFromEnv(db, dbConfig)
+	key, err := ParseJWTSecret(os.Getenv("JWT_SECRET"))
 	if err != nil {
 		return err
 	}
-	theSite = NewSite(cfg)
+	theSite = NewSite(siteConfigFromEnv(db))
+	jwtKey = key
+	siteDBConf = dbConfig
 	return nil
 }
 
-func siteConfigFromEnv(db *sql.DB, dbConfig *config.DBConfig) (SiteConfig, error) {
-	jwtKey, err := ParseJWTSecret(os.Getenv("JWT_SECRET"))
-	if err != nil {
-		return SiteConfig{}, err
-	}
+func siteConfigFromEnv(db *sql.DB) SiteConfig {
 	publicDir := strings.TrimRight(os.Getenv("PUBLIC_DIR"), "/")
 	if publicDir == "" {
 		publicDir = defaultPublicDir
@@ -52,9 +54,7 @@ func siteConfigFromEnv(db *sql.DB, dbConfig *config.DBConfig) (SiteConfig, error
 		AvatarDir:       strings.TrimRight(os.Getenv("LOCAL_IMAGE_DIR"), "/"),
 		SonicCollection: "cuento",
 		SuperuserID:     superuserID,
-		JWTKey:          jwtKey,
-		DBConfig:        dbConfig,
-	}, nil
+	}
 }
 
 // ResolveSite returns the site a request is for, or nil if this server has none for it.
@@ -70,4 +70,14 @@ func SiteFor(db *sql.DB) *Site {
 // AllSites returns every site this server serves.
 func AllSites() []*Site {
 	return []*Site{theSite}
+}
+
+// TokenKey returns the key that signs and verifies login tokens (JWT_SECRET).
+func TokenKey(db *sql.DB) []byte {
+	return jwtKey
+}
+
+// DatabaseConfig returns the connection settings of db, for backups and restores.
+func DatabaseConfig(db *sql.DB) *config.DBConfig {
+	return siteDBConf
 }

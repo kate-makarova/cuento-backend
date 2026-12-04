@@ -27,10 +27,16 @@ func signTestToken(t *testing.T, key []byte, userID int) string {
 	return token
 }
 
-// routerForSite serves /protected (AuthMiddleware) and /login (SignToken) as the given site.
-func routerForSite(site *Services.Site) *gin.Engine {
+// tokenRouter serves /protected (AuthMiddleware) and /login (SignToken) for a forum whose
+// JWT_SECRET is testJWTSecret.
+func tokenRouter(t *testing.T) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	t.Setenv("JWT_SECRET", testJWTSecret)
+	if err := Services.UseSingleSite(nil); err != nil {
+		t.Fatal(err)
+	}
 	r := gin.New()
-	r.Use(func(c *gin.Context) { Services.SetSite(c, site) })
 	r.GET("/protected", AuthMiddleware(), func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"user_id": c.GetInt("user_id")})
 	})
@@ -57,8 +63,7 @@ func getWithToken(r *gin.Engine, token string) *httptest.ResponseRecorder {
 }
 
 func TestAuthMiddleware_TokenSigningKey(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	r := routerForSite(Services.NewSite(Services.SiteConfig{JWTKey: []byte(testJWTSecret)}))
+	r := tokenRouter(t)
 
 	tests := []struct {
 		name       string
@@ -68,7 +73,7 @@ func TestAuthMiddleware_TokenSigningKey(t *testing.T) {
 		// The key that was hard-coded in the public repo until 2026-12: it must no longer work.
 		{"old hard-coded key is rejected", []byte("your_secret_key"), http.StatusUnauthorized},
 		{"other key is rejected", []byte(strings.Repeat("x", Services.MinJWTSecretLength)), http.StatusUnauthorized},
-		{"site's key is accepted", []byte(testJWTSecret), http.StatusOK},
+		{"JWT_SECRET is accepted", []byte(testJWTSecret), http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -79,23 +84,15 @@ func TestAuthMiddleware_TokenSigningKey(t *testing.T) {
 	}
 }
 
-// A login token issued by one forum must not authenticate on another forum.
-func TestSignToken_OnlyValidOnIssuingSite(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	siteA := routerForSite(Services.NewSite(Services.SiteConfig{JWTKey: []byte(strings.Repeat("a", 32))}))
-	siteB := routerForSite(Services.NewSite(Services.SiteConfig{JWTKey: []byte(strings.Repeat("b", 32))}))
-
+// A token from SignToken is accepted by AuthMiddleware.
+func TestSignToken_AcceptedByAuthMiddleware(t *testing.T) {
+	r := tokenRouter(t)
 	w := httptest.NewRecorder()
-	siteA.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/login", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/login", nil))
 	if w.Code != http.StatusOK {
-		t.Fatalf("login on site A: status %d, body %s", w.Code, w.Body.String())
+		t.Fatalf("login: status %d, body %s", w.Code, w.Body.String())
 	}
-	token := w.Body.String()
-
-	if w := getWithToken(siteA, token); w.Code != http.StatusOK {
-		t.Errorf("site A rejected its own token: status %d", w.Code)
-	}
-	if w := getWithToken(siteB, token); w.Code != http.StatusUnauthorized {
-		t.Errorf("site B accepted site A's token: status %d, want 401", w.Code)
+	if w := getWithToken(r, w.Body.String()); w.Code != http.StatusOK {
+		t.Errorf("AuthMiddleware rejected a token from SignToken: status %d", w.Code)
 	}
 }

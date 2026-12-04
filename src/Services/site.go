@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"sync"
 
-	"cuento-backend/config"
 	"cuento-backend/src/Websockets"
 
 	"github.com/gin-gonic/gin"
@@ -35,12 +34,6 @@ type Site struct {
 	// SuperuserID is the user who may manage AI models and backups; 0 means nobody.
 	SuperuserID int
 
-	// JWTKey signs and verifies the forum's login tokens. A token signed for one forum must not
-	// be accepted by another, so every site has its own key.
-	JWTKey []byte
-	// DBConfig is the connection the forum's DB was opened with; backups and restores use it.
-	DBConfig *config.DBConfig
-
 	embedder          embedder
 	runtimeTemplates  runtimeTemplatesCache
 	healthSubscribers healthSubscriberSet
@@ -55,8 +48,6 @@ type SiteConfig struct {
 	SonicCollection string
 	QdrantPrefix    string
 	SuperuserID     int
-	JWTKey          []byte
-	DBConfig        *config.DBConfig
 }
 
 // NewSite creates a site with empty in-memory state. Call Start before serving it.
@@ -75,8 +66,6 @@ func NewSite(cfg SiteConfig) *Site {
 		SonicCollection:   cfg.SonicCollection,
 		QdrantPrefix:      cfg.QdrantPrefix,
 		SuperuserID:       cfg.SuperuserID,
-		JWTKey:            cfg.JWTKey,
-		DBConfig:          cfg.DBConfig,
 		healthSubscribers: healthSubscriberSet{ids: map[int]bool{}},
 		aiQueueWake:       make(chan struct{}, 1),
 	}

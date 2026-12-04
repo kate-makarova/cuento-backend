@@ -2,7 +2,6 @@ package Services
 
 import (
 	"bytes"
-	"cuento-backend/config"
 	"database/sql"
 	"fmt"
 	"io"
@@ -102,7 +101,7 @@ func RunCloudBackup(db *sql.DB) error {
 
 	log.Printf("Backup scheduler: dumping database")
 	var buf bytes.Buffer
-	if err := MysqldumpToWriter(SiteFor(db).DBConfig, &buf); err != nil {
+	if err := MysqldumpToWriter(db, &buf); err != nil {
 		return fmt.Errorf("mysqldump: %w", err)
 	}
 	log.Printf("Backup scheduler: dump size %d bytes", buf.Len())
@@ -121,8 +120,9 @@ func RunCloudBackup(db *sql.DB) error {
 	return nil
 }
 
-// MysqlRestoreFromReader loads an SQL dump into the database described by cfg.
-func MysqlRestoreFromReader(cfg *config.DBConfig, r io.Reader) error {
+// MysqlRestoreFromReader loads an SQL dump into db.
+func MysqlRestoreFromReader(db *sql.DB, r io.Reader) error {
+	cfg := DatabaseConfig(db)
 	cmd := exec.Command("mysql",
 		"-h", cfg.Host,
 		"-P", cfg.Port,
@@ -139,8 +139,9 @@ func MysqlRestoreFromReader(cfg *config.DBConfig, r io.Reader) error {
 	return nil
 }
 
-// MysqldumpToWriter writes an SQL dump of the database described by cfg.
-func MysqldumpToWriter(cfg *config.DBConfig, w io.Writer) error {
+// MysqldumpToWriter writes an SQL dump of db.
+func MysqldumpToWriter(db *sql.DB, w io.Writer) error {
+	cfg := DatabaseConfig(db)
 	cmd := exec.Command("mysqldump",
 		"-h", cfg.Host,
 		"-P", cfg.Port,

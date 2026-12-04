@@ -15,17 +15,16 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-// SignToken signs claims with the key of the forum the request is for.
+// SignToken signs claims with the login token key.
 func SignToken(c *gin.Context, claims *Claims) (string, error) {
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(Services.SiteFrom(c).JWTKey)
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(Services.TokenKey(Services.SiteFrom(c).DB))
 }
 
-// ParseToken verifies a token with the key of the forum the request is for, so a token signed by
-// another forum is rejected.
+// ParseToken verifies a token with the login token key and returns its claims.
 func ParseToken(c *gin.Context, tokenString string) (*Claims, error) {
 	claims := &Claims{}
 	token, err := jwt.ParseWithClaims(tokenString, claims, func(*jwt.Token) (interface{}, error) {
-		return Services.SiteFrom(c).JWTKey, nil
+		return Services.TokenKey(Services.SiteFrom(c).DB), nil
 	})
 	if err != nil {
 		return nil, err
