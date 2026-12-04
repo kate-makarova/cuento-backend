@@ -44,7 +44,7 @@ func BulkUploadReactions(c *gin.Context, db *sql.DB) {
 	entries, _ := os.ReadDir(tmpDir)
 	total := len(entries)
 
-	publicDir := "./../frontend/reactions"
+	publicDir := filepath.Join(Services.SiteFor(db).PublicDir, "reactions")
 	os.MkdirAll(publicDir, os.ModePerm)
 
 	c.Header("Content-Type", "text/event-stream")
@@ -101,7 +101,7 @@ func CreateReaction(c *gin.Context, db *sql.DB) {
 
 	ext := filepath.Ext(header.Filename)
 	fileName := fmt.Sprintf("reaction_%d%s", time.Now().UnixNano(), ext)
-	publicDir := "./../frontend/reactions"
+	publicDir := filepath.Join(Services.SiteFor(db).PublicDir, "reactions")
 
 	if err := os.MkdirAll(publicDir, os.ModePerm); err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create directory"})

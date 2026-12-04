@@ -5,28 +5,26 @@ import (
 	"cuento-backend/src/Services"
 	"database/sql"
 	"fmt"
-	"sync"
+	"net/http"
 
 	"github.com/mark3labs/mcp-go/server"
 	"google.golang.org/genai"
 )
 
-var (
-	activePoolMu sync.RWMutex
-	activePool   ModelPool
-)
-
-func getActivePool() ModelPool {
-	activePoolMu.RLock()
-	defer activePoolMu.RUnlock()
-	return activePool
+// getActivePool returns the model pool of the site that owns db, or nil if AI is not set up.
+func getActivePool(db *sql.DB) ModelPool {
+	ai := aiFor(db)
+	ai.poolMu.RLock()
+	defer ai.poolMu.RUnlock()
+	return ai.pool
 }
 
-// SwitchPool replaces the active model pool without restarting the server.
-func SwitchPool(pool ModelPool) {
-	activePoolMu.Lock()
-	defer activePoolMu.Unlock()
-	activePool = pool
+// SwitchPool replaces the site's model pool without restarting the server.
+func SwitchPool(db *sql.DB, pool ModelPool) {
+	ai := aiFor(db)
+	ai.poolMu.Lock()
+	defer ai.poolMu.Unlock()
+	ai.pool = pool
 	fmt.Printf("MCP: switched to pool %T\n", pool)
 }
 
@@ -38,12 +36,12 @@ func InitPoolFromSettings(db *sql.DB) {
 	case "openrouter":
 		apiKey, _ := Services.GetGlobalSetting("openrouter_api_key", db)
 		freeOnly, _ := Services.GetGlobalSetting("openrouter_use_free_only", db)
-		SwitchPool(NewOpenRouterModelPool(apiKey, freeOnly != "n"))
+		SwitchPool(db, NewOpenRouterModelPool(apiKey, freeOnly != "n"))
 	case "groq":
 		apiKey, _ := Services.GetGlobalSetting("groq_api_key", db)
-		SwitchPool(NewGroqModelPool(apiKey))
+		SwitchPool(db, NewGroqModelPool(apiKey))
 	default:
-		SwitchPool(NewAIModelPool(db))
+		SwitchPool(db, NewAIModelPool(db))
 	}
 }
 
@@ -51,22 +49,29 @@ func ReinitializeAgent(db *sql.DB) {
 	InitPoolFromSettings(db)
 }
 
-func StartMCPServer(db *sql.DB, addr string) error {
+// StartSiteAI loads the site's model pool and starts its AI task queue worker.
+func StartSiteAI(db *sql.DB) {
 	InitPoolFromSettings(db)
+	StartQueueWorker(db)
+}
 
+// StartMCPServer serves the AI tools over MCP. Each request runs against the site it is for.
+func StartMCPServer(addr string) error {
 	s := server.NewMCPServer(
 		"cuento",
 		"1.0.0",
 		server.WithToolCapabilities(true),
 	)
 
-	registerLoreTools(s, db)
-	registerSearchTools(s, db)
+	registerLoreTools(s)
+	registerSearchTools(s)
 	registerCitationTools(s)
 
-	StartQueueWorker(db)
-
-	httpServer := server.NewStreamableHTTPServer(s)
+	httpServer := server.NewStreamableHTTPServer(s,
+		server.WithHTTPContextFunc(func(ctx context.Context, r *http.Request) context.Context {
+			return Services.WithSite(ctx, Services.ResolveSite(r))
+		}),
+	)
 	fmt.Printf("MCP server listening on %s/mcp\n", addr)
 	return httpServer.Start(addr)
 }

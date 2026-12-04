@@ -4,7 +4,6 @@ import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -65,13 +64,13 @@ func RegisterNotificationEventHandlers() {
 
 		notification := Entities.TypedNotification(base, dataJSON)
 
-		Websockets.MainHub.SendNotification(event.UserID, map[string]interface{}{
+		Services.SiteFor(db).Hub.SendNotification(event.UserID, map[string]interface{}{
 			"type": "notification",
 			"data": notification,
 		})
 
 		// Send push notification only if user is offline and not disabled for this type.
-		isConnected := Websockets.MainHub.IsUserConnected(event.UserID)
+		isConnected := Services.SiteFor(db).Hub.IsUserConnected(event.UserID)
 		if !isConnected {
 			var disablePush bool
 			_ = db.QueryRow(

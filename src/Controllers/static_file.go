@@ -77,7 +77,7 @@ func UploadFile(c *gin.Context, db *sql.DB) {
 
 	_ = header
 	fileName := fileType
-	publicDir := "./../frontend"
+	publicDir := Services.SiteFor(db).PublicDir
 
 	var existingCreatedDate time.Time
 	err = db.QueryRow("SELECT file_created_date FROM static_files WHERE file_name = ?", fileName).Scan(&existingCreatedDate)
@@ -230,7 +230,7 @@ func AdminRevertStaticFile(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	publicDir := "./../frontend"
+	publicDir := Services.SiteFor(db).PublicDir
 
 	var target StaticFile
 	err := db.QueryRow("SELECT file_name, file_created_date, file_type FROM static_files WHERE file_name = ?", req.FileName).
@@ -335,7 +335,7 @@ func assetList(publicDir string) ([]AssetFile, error) {
 }
 
 func GetAssetList(c *gin.Context, db *sql.DB) {
-	publicDir := "./../frontend"
+	publicDir := Services.SiteFor(db).PublicDir
 	files, err := assetList(publicDir)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to list assets: " + err.Error()})
@@ -366,7 +366,7 @@ func UploadAsset(c *gin.Context) {
 		return
 	}
 
-	publicDir := "./../frontend"
+	publicDir := Services.SiteFrom(c).PublicDir
 	assetsDir := filepath.Join(publicDir, assetsSubdir)
 
 	if err := os.MkdirAll(assetsDir, os.ModePerm); err != nil {
@@ -424,7 +424,7 @@ func DeleteAsset(c *gin.Context) {
 		return
 	}
 
-	publicDir := "./../frontend"
+	publicDir := Services.SiteFrom(c).PublicDir
 	filePath := filepath.Join(publicDir, assetsSubdir, fileName)
 
 	if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {

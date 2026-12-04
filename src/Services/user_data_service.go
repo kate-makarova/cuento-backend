@@ -69,7 +69,7 @@ func UpdateUserData(userID int, in UserDataUpdate, db *sql.DB) error {
 		return fmt.Errorf("updating user %d: %w", userID, err)
 	}
 	if in.Username != nil {
-		ActivityStorage.UpdateUsername(userID, *in.Username)
+		SiteFor(db).Activity.UpdateUsername(userID, *in.Username)
 	}
 	NotifyUserRefresh(userID, db)
 	return nil

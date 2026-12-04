@@ -3,7 +3,6 @@ package Controllers
 import (
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"net/http"
 	"time"
 
@@ -11,22 +10,6 @@ import (
 )
 
 const healthTimeLayout = "2006-01-02 15:04:05"
-
-func InitHealthBroadcaster() {
-	Services.SetWSConnectionCounter(func() int {
-		return Websockets.MainHub.ConnectionCount()
-	})
-	Services.SetHealthBroadcaster(func(update Services.HealthUpdate) {
-		subscribers := Services.GetHealthSubscribers()
-		if len(subscribers) == 0 {
-			return
-		}
-		Websockets.MainHub.BroadcastToUsers(subscribers, map[string]interface{}{
-			"type": "health_update",
-			"data": update,
-		})
-	})
-}
 
 func GetHealthData(c *gin.Context) {
 	now := time.Now()

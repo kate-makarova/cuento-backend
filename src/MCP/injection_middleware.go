@@ -3,7 +3,7 @@ package MCP
 import (
 	"bytes"
 	"cuento-backend/src/Middlewares"
-	"database/sql"
+	"cuento-backend/src/Services"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -14,8 +14,9 @@ import (
 // InjectionCheckMiddleware reads the named JSON field from the request body,
 // checks it for prompt injection, and aborts with 422 if one is detected.
 // The body is restored so downstream handlers can still read it.
-func InjectionCheckMiddleware(db *sql.DB, fieldName string) gin.HandlerFunc {
+func InjectionCheckMiddleware(fieldName string) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		db := Services.SiteFrom(c).DB
 		bodyBytes, err := io.ReadAll(c.Request.Body)
 		if err != nil {
 			c.Next()

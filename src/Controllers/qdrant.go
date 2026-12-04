@@ -62,12 +62,13 @@ func GetQdrantCursors(c *gin.Context, db *sql.DB) {
 
 // GetQdrantCollectionStatus returns the number of indexed vectors per bucket.
 func GetQdrantCollectionStatus(c *gin.Context) {
-	if !Services.QdrantAvailable() {
+	site := Services.SiteFrom(c)
+	if !Services.QdrantAvailable(site) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Qdrant is not available"})
 		return
 	}
 
-	status := Services.GetQdrantCollectionCounts()
+	status := Services.GetQdrantCollectionCounts(site)
 	c.JSON(http.StatusOK, status)
 }
 
@@ -83,7 +84,7 @@ func QdrantCatchUpBucket(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	if !Services.QdrantAvailable() {
+	if !Services.QdrantAvailable(Services.SiteFor(db)) {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusServiceUnavailable, Message: "Qdrant is not available"})
 		c.Abort()
 		return
@@ -152,7 +153,7 @@ func qdrantIngestPostBucket(bucket string, fromID int64, db *sql.DB) (lastID int
 		if err := rows.Scan(&id, &text); err != nil {
 			continue
 		}
-		if err := Services.QdrantPush(bucket, strconv.FormatInt(id, 10), text); err != nil {
+		if err := Services.QdrantPush(Services.SiteFor(db), bucket, strconv.FormatInt(id, 10), text); err != nil {
 			return lastID, count, fmt.Errorf("failed to push post %d: %w", id, err)
 		}
 		if id > lastID {
@@ -190,7 +191,7 @@ func qdrantIngestFlattenedBucket(bucket, entityName string, fromID int64, db *sq
 		if err != nil || doc == "" {
 			continue
 		}
-		if err := Services.QdrantPush(bucket, strconv.FormatInt(id, 10), doc); err != nil {
+		if err := Services.QdrantPush(Services.SiteFor(db), bucket, strconv.FormatInt(id, 10), doc); err != nil {
 			return lastID, count, fmt.Errorf("failed to push %s %d: %w", entityName, id, err)
 		}
 		if id > lastID {

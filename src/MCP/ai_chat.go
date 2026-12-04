@@ -4,7 +4,6 @@ import (
 	"context"
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -54,9 +53,10 @@ func chatSystemInstruction(userID int) string {
 
 // executeChatTask runs the AI chat pipeline for one queued task and delivers the result.
 func executeChatTask(db *sql.DB, taskID, userID int) {
-	ctx := context.Background()
+	// AI tools read the database of the site in ctx.
+	ctx := Services.WithSite(context.Background(), Services.SiteFor(db))
 
-	client, err := getActivePool().ClientForMinSizeAndProtocol(Entities.AIModelSizeSmall, Entities.AIModelTypeText, Entities.AIModelProtocolOpenAI)
+	client, err := getActivePool(db).ClientForMinSizeAndProtocol(Entities.AIModelSizeSmall, Entities.AIModelTypeText, Entities.AIModelProtocolOpenAI)
 	if err != nil {
 		markFailed(db, taskID, userID, "no AI model available: "+err.Error())
 		return
@@ -90,7 +90,7 @@ func executeChatTask(db *sql.DB, taskID, userID int) {
 	var sources []ChatSource
 
 	err = withModelRetry(
-		getActivePool(),
+		getActivePool(db),
 		Entities.AIModelSizeSmall, Entities.AIModelTypeText,
 		client,
 		func(c AIClient) error {
@@ -165,7 +165,7 @@ func executeChatTask(db *sql.DB, taskID, userID int) {
 	wasSubscriber := notifySubscribersOnCompletion(db, taskID, userID, msg)
 
 	if !wasSubscriber {
-		Websockets.MainHub.SendNotification(userID, map[string]interface{}{
+		Services.SiteFor(db).Hub.SendNotification(userID, map[string]interface{}{
 			"type": "ai_message",
 			"data": msg,
 		})

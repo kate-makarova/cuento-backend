@@ -43,6 +43,12 @@ var (
 
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
+	if err := os.Setenv("JWT_SECRET", "test-secret-0123456789abcdef0123456789"); err != nil {
+		log.Fatalf("setting JWT_SECRET: %v", err)
+	}
+	if err := Middlewares.LoadJwtKey(); err != nil {
+		log.Fatalf("loading JWT secret: %v", err)
+	}
 	if err := Services.InitI18n("../locales"); err != nil {
 		log.Fatalf("loading locales: %v", err)
 	}
@@ -50,7 +56,7 @@ func TestMain(m *testing.M) {
 	if testDBError != nil {
 		log.Printf("WARNING: database tests will be skipped: %v", testDBError)
 	}
-	Services.DB = testDB
+	Services.InitSites(testDB)
 
 	code := m.Run()
 
@@ -324,7 +330,7 @@ func signToken(t *testing.T, userID int) string {
 func newTestRouter(db *sql.DB) *gin.Engine {
 	r := gin.New()
 	r.Use(Middlewares.ErrorMiddleware())
-	r.Use(Middlewares.FeatureFlagsMiddleware(db))
+	r.Use(Middlewares.FeatureFlagsMiddleware())
 
 	public := r.Group("/")
 	public.POST("/register", func(c *gin.Context) { Controllers.Register(c, db) })
@@ -332,7 +338,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	public.GET("/frontend-templates/runtime.js", func(c *gin.Context) { Controllers.GetRuntimeTemplatesScript(c, db) })
 
 	optional := r.Group("/")
-	optional.Use(Middlewares.OptionalAuthMiddleware(), Middlewares.UserLocaleMiddleware(db))
+	optional.Use(Middlewares.OptionalAuthMiddleware(), Middlewares.UserLocaleMiddleware())
 	optional.GET("/topic/get/:id", func(c *gin.Context) { Controllers.GetTopic(c, db) })
 	optional.GET("/character/get/:id", func(c *gin.Context) { Controllers.GetCharacter(c, db) })
 	optional.GET("/character-list", func(c *gin.Context) { Controllers.GetCharacterList(c, db) })
@@ -341,7 +347,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	optional.POST("/post/create", func(c *gin.Context) { Controllers.CreatePost(c, db) })
 
 	protected := r.Group("/")
-	protected.Use(Middlewares.AuthMiddleware(), Middlewares.PermissionsMiddleware(db), Middlewares.UserLocaleMiddleware(db))
+	protected.Use(Middlewares.AuthMiddleware(), Middlewares.PermissionsMiddleware(), Middlewares.UserLocaleMiddleware())
 	protected.POST("/character/create", func(c *gin.Context) { Controllers.CreateCharacter(c, db) })
 	protected.POST("/episode/create", func(c *gin.Context) { Controllers.CreateEpisode(c, db) })
 	protected.POST("/faction/create", func(c *gin.Context) { Controllers.CreateFaction(c, db) })

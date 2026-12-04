@@ -67,8 +67,6 @@ type Hub struct {
 	userBuffer map[int][]*BufferedMessage
 }
 
-var MainHub = NewHub()
-
 func NewHub() *Hub {
 	return &Hub{
 		clients:    make(map[int]map[*Client]bool),

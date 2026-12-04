@@ -42,7 +42,7 @@ func registerCitationTools(s *server.MCPServer) {
 	)
 }
 
-func registerSearchTools(s *server.MCPServer, db *sql.DB) {
+func registerSearchTools(s *server.MCPServer) {
 	bucketsDesc := "Available buckets: " + strings.Join(Services.AllSonicBuckets, ", ")
 
 	registerTool(s,
@@ -104,9 +104,7 @@ func registerSearchTools(s *server.MCPServer, db *sql.DB) {
 					"faction_id":  schemaInteger("Optional. Restrict characters and episodes to those belonging to this faction ID."),
 				},
 			),
-			Execute: func(ctx context.Context, args map[string]any) (string, error) {
-				return executeSearchContent(ctx, args, db)
-			},
+			Execute: withSiteDB(executeSearchContent),
 		},
 	)
 }
@@ -150,7 +148,7 @@ func executeSearchContent(ctx context.Context, args map[string]any, db *sql.DB) 
 	for _, bucket := range buckets {
 		var items []Services.SearchResultItem
 		var err error
-		if Services.QdrantAvailable() {
+		if Services.QdrantAvailable(Services.SiteFor(db)) {
 			items, err = Services.QdrantSearchInBucket(bucket, query, limit, filterSubforum, filterTopicType, filterFaction, visibleSet, db)
 		} else {
 			items, err = Services.SearchInBucket(bucket, query, limit, filterSubforum, filterTopicType, filterFaction, visibleSet, db)

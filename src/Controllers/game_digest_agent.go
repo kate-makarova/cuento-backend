@@ -1,7 +1,7 @@
 package Controllers
 
 import (
-	"cuento-backend/src/MCP"
+	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/json"
 )
@@ -27,7 +27,7 @@ func GameDigest(implementationID int, db *sql.DB) (interface{}, error) {
 		taskID,
 	).Scan(&position)
 
-	MCP.NotifyWorker()
+	Services.SiteFor(db).WakeAIQueue()
 
 	return map[string]interface{}{
 		"task_id":        taskID,

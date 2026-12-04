@@ -10,21 +10,19 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 )
 
-var DB *sql.DB
-
-func InitDB() {
+// OpenDB connects to the database configured by the DB_* environment variables.
+func OpenDB() *sql.DB {
 	cfg := config.LoadDBConfig()
 	dsn := cfg.DSN()
 
-	var err error
-	DB, err = sql.Open("mysql", dsn)
+	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		log.Fatalf("Error opening database: %v", err)
 	}
 
 	// Retry connection for Docker startup timing
 	for i := 0; i < 10; i++ {
-		err = DB.Ping()
+		err = db.Ping()
 		if err == nil {
 			break
 		}
@@ -37,4 +35,5 @@ func InitDB() {
 	}
 
 	log.Println("Successfully connected to the database")
+	return db
 }

@@ -17,7 +17,7 @@ type loreTopicResult struct {
 	SubforumID int    `json:"subforum_id"`
 }
 
-func registerLoreTools(s *server.MCPServer, db *sql.DB) {
+func registerLoreTools(s *server.MCPServer) {
 	registerTool(s,
 		mcp.NewTool("get_lore_topics",
 			mcp.WithDescription("Returns a list of all lore topics with their ID, name, status, and subforum ID."),
@@ -25,9 +25,9 @@ func registerLoreTools(s *server.MCPServer, db *sql.DB) {
 		ToolDefinition{
 			Name:        "get_lore_topics",
 			Description: "Returns a list of all lore topics with their ID, name, status, and subforum ID.",
-			Execute: func(ctx context.Context, args map[string]any) (string, error) {
+			Execute: withSiteDB(func(ctx context.Context, _ map[string]any, db *sql.DB) (string, error) {
 				return executGetLoreTopics(ctx, db)
-			},
+			}),
 		},
 	)
 
@@ -38,9 +38,9 @@ func registerLoreTools(s *server.MCPServer, db *sql.DB) {
 		ToolDefinition{
 			Name:        "get_factions",
 			Description: "Returns the list of all active factions with their ID and name.",
-			Execute: func(ctx context.Context, args map[string]any) (string, error) {
+			Execute: withSiteDB(func(ctx context.Context, _ map[string]any, db *sql.DB) (string, error) {
 				return executeGetFactions(ctx, db)
-			},
+			}),
 		},
 	)
 }

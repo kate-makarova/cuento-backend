@@ -26,7 +26,7 @@ const (
 func newTemplateFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
-	Services.InvalidateRuntimeTemplatesScript()
+	Services.InvalidateRuntimeTemplatesScript(f.db)
 	return f
 }
 

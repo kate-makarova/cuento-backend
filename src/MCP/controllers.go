@@ -31,7 +31,7 @@ func SendMessage(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	if getActivePool() == nil {
+	if getActivePool(db) == nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusServiceUnavailable, Message: "AI is not configured"})
 		c.Abort()
 		return
@@ -74,10 +74,10 @@ func SendMessage(c *gin.Context, db *sql.DB) {
 	).Scan(&position)
 
 	if position > 0 {
-		AddAISubscriber(userID, int(taskID))
+		AddAISubscriber(db, userID, int(taskID))
 	}
 
-	notifyWorker()
+	Services.SiteFor(db).WakeAIQueue()
 
 	c.JSON(http.StatusOK, gin.H{"message": "ok", "queue_position": position, "date": Services.LocalizeTime(c, time.Now())})
 }

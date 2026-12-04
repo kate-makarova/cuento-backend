@@ -3,7 +3,7 @@ package EventHandlers
 import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
-	"cuento-backend/src/Websockets"
+	"cuento-backend/src/Services"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -35,7 +35,7 @@ func RegisterReactionEventHandlers() {
 		// 2. Broadcast reaction_created to everyone on this topic page.
 		// Use per-connection hub tracking so multi-tab users aren't missed.
 		topicIDStr := strconv.FormatInt(event.TopicID, 10)
-		userIDs := Websockets.MainHub.GetUserIDsOnPage("topic", topicIDStr)
+		userIDs := Services.SiteFor(db).Hub.GetUserIDsOnPage("topic", topicIDStr)
 		payload := map[string]interface{}{
 			"type": "reaction_created",
 			"data": map[string]interface{}{
@@ -47,7 +47,7 @@ func RegisterReactionEventHandlers() {
 			},
 		}
 		for _, uid := range userIDs {
-			Websockets.MainHub.SendNotification(uid, payload)
+			Services.SiteFor(db).Hub.SendNotification(uid, payload)
 		}
 	})
 }

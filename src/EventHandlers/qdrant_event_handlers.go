@@ -50,7 +50,7 @@ func RegisterQdrantEventHandlers() {
 		if !ok {
 			return
 		}
-		if !Services.QdrantAvailable() {
+		if !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 
@@ -83,7 +83,7 @@ func RegisterQdrantEventHandlers() {
 			}
 
 		case "post_deleted":
-			if err := Services.QdrantDelete(bucket, strconv.Itoa(event.Post.Id)); err != nil {
+			if err := Services.QdrantDelete(Services.SiteFor(db), bucket, strconv.Itoa(event.Post.Id)); err != nil {
 				fmt.Printf("Error deleting post %d from Qdrant: %v\n", event.Post.Id, err)
 			}
 		}
@@ -93,7 +93,7 @@ func RegisterQdrantEventHandlers() {
 
 	Events.Subscribe(Events.CharacterAccepted, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.CharacterAcceptedEvent)
-		if !ok || !Services.QdrantAvailable() {
+		if !ok || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 		if !isVectorEnabled(event.SubforumID, Services.SonicBucketCharacters, db) {
@@ -108,17 +108,17 @@ func RegisterQdrantEventHandlers() {
 
 	Events.Subscribe(Events.CharacterDeactivated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.CharacterDeactivatedEvent)
-		if !ok || !Services.QdrantAvailable() {
+		if !ok || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
-		if err := Services.QdrantDelete(Services.SonicBucketCharacters, strconv.Itoa(event.CharacterID)); err != nil {
+		if err := Services.QdrantDelete(Services.SiteFor(db), Services.SonicBucketCharacters, strconv.Itoa(event.CharacterID)); err != nil {
 			fmt.Printf("Error removing character %d from Qdrant: %v\n", event.CharacterID, err)
 		}
 	})
 
 	Events.Subscribe(Events.CharacterUpdated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.CharacterUpdatedEvent)
-		if !ok || !Services.QdrantAvailable() {
+		if !ok || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 		if !isVectorEnabled(event.SubforumID, Services.SonicBucketCharacters, db) {
@@ -133,7 +133,7 @@ func RegisterQdrantEventHandlers() {
 
 	Events.Subscribe(Events.EpisodeCreated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.EpisodeCreatedEvent)
-		if !ok || !Services.QdrantAvailable() {
+		if !ok || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 		if !isVectorEnabled(event.SubforumID, Services.SonicBucketEpisodes, db) {
@@ -148,7 +148,7 @@ func RegisterQdrantEventHandlers() {
 
 	Events.Subscribe(Events.EpisodeUpdated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.EpisodeUpdatedEvent)
-		if !ok || !Services.QdrantAvailable() {
+		if !ok || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 		if !isVectorEnabled(event.SubforumID, Services.SonicBucketEpisodes, db) {
@@ -163,7 +163,7 @@ func RegisterQdrantEventHandlers() {
 
 	Events.Subscribe(Events.WantedCharacterCreated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.WantedCharacterCreatedEvent)
-		if !ok || !Services.QdrantAvailable() {
+		if !ok || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 		if !isVectorEnabled(event.SubforumID, Services.SonicBucketWantedPosts, db) {
@@ -178,7 +178,7 @@ func RegisterQdrantEventHandlers() {
 
 	Events.Subscribe(Events.WantedCharacterUpdated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.WantedCharacterUpdatedEvent)
-		if !ok || !Services.QdrantAvailable() {
+		if !ok || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 		if !isVectorEnabled(event.SubforumID, Services.SonicBucketWantedPosts, db) {
@@ -194,7 +194,7 @@ func RegisterQdrantEventHandlers() {
 	// When topics are deleted, remove all associated posts and entity vectors.
 	Events.Subscribe(Events.TopicsDeleted, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.TopicsDeletedEvent)
-		if !ok || len(event.TopicIDs) == 0 || !Services.QdrantAvailable() {
+		if !ok || len(event.TopicIDs) == 0 || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 
@@ -227,7 +227,7 @@ func RegisterQdrantEventHandlers() {
 			}
 		}
 		for bucket, ids := range postIDs {
-			if err := Services.QdrantDeleteBatch(bucket, ids); err != nil {
+			if err := Services.QdrantDeleteBatch(Services.SiteFor(db), bucket, ids); err != nil {
 				fmt.Printf("Error deleting posts from Qdrant bucket %s on topic delete: %v\n", bucket, err)
 			}
 		}
@@ -240,7 +240,7 @@ func RegisterQdrantEventHandlers() {
 			for charRows.Next() {
 				var id int64
 				if charRows.Scan(&id) == nil {
-					_ = Services.QdrantDelete(Services.SonicBucketCharacters, strconv.FormatInt(id, 10))
+					_ = Services.QdrantDelete(Services.SiteFor(db), Services.SonicBucketCharacters, strconv.FormatInt(id, 10))
 				}
 			}
 		}
@@ -253,7 +253,7 @@ func RegisterQdrantEventHandlers() {
 			for wantedRows.Next() {
 				var id int64
 				if wantedRows.Scan(&id) == nil {
-					_ = Services.QdrantDelete(Services.SonicBucketWantedPosts, strconv.FormatInt(id, 10))
+					_ = Services.QdrantDelete(Services.SiteFor(db), Services.SonicBucketWantedPosts, strconv.FormatInt(id, 10))
 				}
 			}
 		}
@@ -262,14 +262,14 @@ func RegisterQdrantEventHandlers() {
 	// When episode topics are deleted, remove their vectors.
 	Events.Subscribe(Events.EpisodeTopicsDeleted, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.EpisodeTopicsDeletedEvent)
-		if !ok || len(event.EpisodeIDs) == 0 || !Services.QdrantAvailable() {
+		if !ok || len(event.EpisodeIDs) == 0 || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 		ids := make([]string, len(event.EpisodeIDs))
 		for i, id := range event.EpisodeIDs {
 			ids[i] = strconv.Itoa(id)
 		}
-		if err := Services.QdrantDeleteBatch(Services.SonicBucketEpisodes, ids); err != nil {
+		if err := Services.QdrantDeleteBatch(Services.SiteFor(db), Services.SonicBucketEpisodes, ids); err != nil {
 			fmt.Printf("Error deleting episodes from Qdrant: %v\n", err)
 		}
 	})
@@ -277,14 +277,14 @@ func RegisterQdrantEventHandlers() {
 	// When a topic batch of general posts is deleted, remove them from Qdrant.
 	Events.Subscribe(Events.GeneralPostsDeleted, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.GeneralPostsDeletedEvent)
-		if !ok || len(event.PostIDs) == 0 || !Services.QdrantAvailable() {
+		if !ok || len(event.PostIDs) == 0 || !Services.QdrantAvailable(Services.SiteFor(db)) {
 			return
 		}
 		ids := make([]string, len(event.PostIDs))
 		for i, id := range event.PostIDs {
 			ids[i] = strconv.Itoa(id)
 		}
-		if err := Services.QdrantDeleteBatch(Services.SonicBucketGeneralPosts, ids); err != nil {
+		if err := Services.QdrantDeleteBatch(Services.SiteFor(db), Services.SonicBucketGeneralPosts, ids); err != nil {
 			fmt.Printf("Error deleting general posts from Qdrant: %v\n", err)
 		}
 	})

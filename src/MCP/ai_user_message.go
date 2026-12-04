@@ -4,7 +4,6 @@ import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Services"
-	"cuento-backend/src/Websockets"
 	"database/sql"
 	"fmt"
 	"time"
@@ -28,7 +27,7 @@ func SendAIMessageToUser(db *sql.DB, userID int, markdown string) (int64, error)
 	}
 
 	locale := Services.GetUserLocale(userID, db)
-	Websockets.MainHub.SendNotification(userID, map[string]interface{}{
+	Services.SiteFor(db).Hub.SendNotification(userID, map[string]interface{}{
 		"type": "ai_message",
 		"data": Entities.AIChatMessage{
 			Id:      int(messageID),

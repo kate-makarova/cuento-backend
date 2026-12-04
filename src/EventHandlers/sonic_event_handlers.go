@@ -48,7 +48,7 @@ func RegisterSonicEventHandlers() {
 		}
 
 		objectID := strconv.Itoa(event.Post.Id)
-		if err := Services.SonicPush(Services.SonicCollection, bucket, objectID, event.Post.Content, sonic.LangAutoDetect); err != nil {
+		if err := Services.SonicPush(Services.SiteFor(db).SonicCollection, bucket, objectID, event.Post.Content, sonic.LangAutoDetect); err != nil {
 			fmt.Printf("Error pushing post %s to Sonic: %v\n", objectID, err)
 		} else {
 			updateSonicCursor(bucket, int64(event.Post.Id), db)
@@ -75,7 +75,7 @@ func RegisterSonicEventHandlers() {
 		if !ok || !Services.SonicAvailable() {
 			return
 		}
-		if err := Services.SonicDelete(Services.SonicCollection, Services.SonicBucketCharacters, strconv.Itoa(event.CharacterID)); err != nil {
+		if err := Services.SonicDelete(Services.SiteFor(db).SonicCollection, Services.SonicBucketCharacters, strconv.Itoa(event.CharacterID)); err != nil {
 			fmt.Printf("Error removing character %d from Sonic: %v\n", event.CharacterID, err)
 		}
 	})
@@ -137,7 +137,7 @@ func RegisterSonicEventHandlers() {
 			return
 		}
 
-		if err := Services.SonicDelete(Services.SonicCollection, bucket, strconv.Itoa(event.Post.Id)); err != nil {
+		if err := Services.SonicDelete(Services.SiteFor(db).SonicCollection, bucket, strconv.Itoa(event.Post.Id)); err != nil {
 			fmt.Printf("Error deleting post %d from Sonic: %v\n", event.Post.Id, err)
 		}
 	})
@@ -192,7 +192,7 @@ func RegisterSonicEventHandlers() {
 			}
 		}
 		for bucket, ids := range postIDs {
-			if err := Services.SonicDeleteBatch(Services.SonicCollection, bucket, ids); err != nil {
+			if err := Services.SonicDeleteBatch(Services.SiteFor(db).SonicCollection, bucket, ids); err != nil {
 				fmt.Printf("Error deleting posts from Sonic bucket %s on topic delete: %v\n", bucket, err)
 			}
 		}
@@ -207,7 +207,7 @@ func RegisterSonicEventHandlers() {
 			for charRows.Next() {
 				var charID int64
 				if charRows.Scan(&charID) == nil {
-					_ = Services.SonicDelete(Services.SonicCollection, Services.SonicBucketCharacters, strconv.FormatInt(charID, 10))
+					_ = Services.SonicDelete(Services.SiteFor(db).SonicCollection, Services.SonicBucketCharacters, strconv.FormatInt(charID, 10))
 				}
 			}
 		}
@@ -222,7 +222,7 @@ func RegisterSonicEventHandlers() {
 			for wantedRows.Next() {
 				var wcID int64
 				if wantedRows.Scan(&wcID) == nil {
-					_ = Services.SonicDelete(Services.SonicCollection, Services.SonicBucketWantedPosts, strconv.FormatInt(wcID, 10))
+					_ = Services.SonicDelete(Services.SiteFor(db).SonicCollection, Services.SonicBucketWantedPosts, strconv.FormatInt(wcID, 10))
 				}
 			}
 		}
@@ -242,7 +242,7 @@ func RegisterSonicEventHandlers() {
 		for i, id := range event.PostIDs {
 			ids[i] = strconv.Itoa(id)
 		}
-		if err := Services.SonicDeleteBatch(Services.SonicCollection, Services.SonicBucketGeneralPosts, ids); err != nil {
+		if err := Services.SonicDeleteBatch(Services.SiteFor(db).SonicCollection, Services.SonicBucketGeneralPosts, ids); err != nil {
 			fmt.Printf("Error deleting general posts from Sonic: %v\n", err)
 		}
 	})
@@ -258,7 +258,7 @@ func RegisterSonicEventHandlers() {
 		}
 
 		for _, id := range event.EpisodeIDs {
-			if err := Services.SonicDelete(Services.SonicCollection, Services.SonicBucketEpisodes, strconv.Itoa(id)); err != nil {
+			if err := Services.SonicDelete(Services.SiteFor(db).SonicCollection, Services.SonicBucketEpisodes, strconv.Itoa(id)); err != nil {
 				fmt.Printf("Error deleting episode %d from Sonic: %v\n", id, err)
 			}
 		}

@@ -25,18 +25,8 @@ var upgrader = websocket.Upgrader{
 	},
 }
 
-func InitUserRefreshCallbacks() {
-	Services.SetUserRefreshSender(func(userID int) {
-		Websockets.MainHub.SendNotification(userID, map[string]interface{}{
-			"type": "user_refresh_required",
-		})
-	})
-	Services.SetUserConnectedChecker(func(userID int) bool {
-		return Websockets.MainHub.IsUserConnected(userID)
-	})
-}
-
 func HandleWebSocket(c *gin.Context, db *sql.DB) {
+	site := Services.SiteFor(db)
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
@@ -62,21 +52,21 @@ func HandleWebSocket(c *gin.Context, db *sql.DB) {
 	}
 
 	client := &Websockets.Client{
-		Hub:    Websockets.MainHub,
+		Hub:    site.Hub,
 		Conn:   conn,
 		Send:   make(chan interface{}, 256),
 		UserID: userID,
 	}
 
-	Websockets.MainHub.Register(client)
-	Services.ActivityStorage.AddUser(userID, username)
+	site.Hub.Register(client)
+	site.Activity.AddUser(userID, username)
 	Events.Publish(db, Events.UserActivityChanged, Events.UserActivityChangedEvent{UserID: userID})
 	Services.DrainUserRefreshQueue(userID, db)
 
 	// Replay missed messages if the client provides last_message_id as a query param.
 	if lastMsgIDStr := c.Query("last_message_id"); lastMsgIDStr != "" {
 		if lastMsgID, parseErr := strconv.ParseInt(lastMsgIDStr, 10, 64); parseErr == nil {
-			for _, m := range Websockets.MainHub.GetMissedMessages(userID, lastMsgID) {
+			for _, m := range site.Hub.GetMissedMessages(userID, lastMsgID) {
 				select {
 				case client.Send <- m:
 				default:
@@ -88,15 +78,15 @@ func HandleWebSocket(c *gin.Context, db *sql.DB) {
 	// Read loop to keep connection alive and detect disconnects
 	go func() {
 		defer func() {
-			removed := Services.ActivityStorage.RemoveUser(userID)
+			removed := site.Activity.RemoveUser(userID)
 			if removed {
 				Events.Publish(db, Events.UserActivityChanged, Events.UserActivityChangedEvent{UserID: userID})
-				BroadcastActiveUsersToHome()
+				BroadcastActiveUsersToHome(site)
 				go BroadcastActiveUserActivity(db)
 			}
-			Services.UnsubscribeHealth(userID)
+			site.UnsubscribeHealth(userID)
 			Services.UnsubscribeClientFromAllDrafts(client)
-			Websockets.MainHub.Unregister(client)
+			site.Hub.Unregister(client)
 			conn.Close()
 		}()
 
@@ -143,10 +133,10 @@ func HandleWebSocket(c *gin.Context, db *sql.DB) {
 					case int:
 						pageIdStr = fmt.Sprintf("%d", v)
 					}
-					Websockets.MainHub.UpdateClientPage(client, msg.PageType, pageIdStr)
-					Services.ActivityStorage.UpdateUserLocation(db, userID, msg.PageType, pageIdStr)
+					site.Hub.UpdateClientPage(client, msg.PageType, pageIdStr)
+					site.Activity.UpdateUserLocation(db, userID, msg.PageType, pageIdStr)
 					if msg.PageType == "home" {
-						BroadcastActiveUsersToHome()
+						BroadcastActiveUsersToHome(site)
 					}
 					go BroadcastActiveUserActivity(db)
 				} else if msg.Type == "topic_view" && msg.TopicId != nil && msg.PostId != nil {
@@ -162,10 +152,10 @@ func HandleWebSocket(c *gin.Context, db *sql.DB) {
 						topicID = int64(v)
 					}
 					if topicID > 0 {
-						_ = Services.ActivityStorage.UpdateTopicView(db, userID, topicID, msg.PostId)
+						_ = site.Activity.UpdateTopicView(db, userID, topicID, msg.PostId)
 					}
 				} else if msg.Type == "panel_reload" && msg.PanelName != "" {
-					Websockets.MainHub.Broadcast(map[string]interface{}{
+					site.Hub.Broadcast(map[string]interface{}{
 						"type":       "panel_reload",
 						"panel_name": msg.PanelName,
 					})
@@ -175,13 +165,13 @@ func HandleWebSocket(c *gin.Context, db *sql.DB) {
 						msg.LastViewedMessageId, msg.ChatId, userID,
 					)
 				} else if msg.Type == "health_subscribe" {
-					Services.SubscribeHealth(userID)
+					site.SubscribeHealth(userID)
 				} else if msg.Type == "health_unsubscribe" {
-					Services.UnsubscribeHealth(userID)
+					site.UnsubscribeHealth(userID)
 				} else if msg.Type == "draft_mode" && msg.DraftId != "" {
 					Services.SubscribeDraft(msg.DraftId, client)
 				} else if msg.Type == "replay" && msg.LastMessageId != nil {
-					for _, m := range Websockets.MainHub.GetMissedMessages(userID, *msg.LastMessageId) {
+					for _, m := range site.Hub.GetMissedMessages(userID, *msg.LastMessageId) {
 						select {
 						case client.Send <- m:
 						default:
@@ -194,19 +184,20 @@ func HandleWebSocket(c *gin.Context, db *sql.DB) {
 }
 
 func GetActiveUsers(c *gin.Context) {
-	activeUsers := Services.ActivityStorage.GetActiveUsers()
+	site := Services.SiteFrom(c)
+	activeUsers := site.Activity.GetActiveUsers()
 	shortUsers := make([]Entities.ShortUser, 0, len(activeUsers))
 	for _, u := range activeUsers {
 		shortUsers = append(shortUsers, Entities.ShortUser{Id: u.UserID, Username: u.Username})
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"guests": Services.GuestActivity.Count(),
+		"guests": site.Guests.Count(),
 		"users":  shortUsers,
 	})
 }
 
-func BroadcastActiveUsersToHome() {
-	activeUsers := Services.ActivityStorage.GetActiveUsers()
+func BroadcastActiveUsersToHome(site *Services.Site) {
+	activeUsers := site.Activity.GetActiveUsers()
 	shortUsers := make([]Entities.ShortUser, 0, len(activeUsers))
 	for _, u := range activeUsers {
 		shortUsers = append(shortUsers, Entities.ShortUser{Id: u.UserID, Username: u.Username})
@@ -215,9 +206,9 @@ func BroadcastActiveUsersToHome() {
 		"type": "active_users_update",
 		"data": shortUsers,
 	}
-	for _, u := range Services.ActivityStorage.GetActiveUsers() {
+	for _, u := range site.Activity.GetActiveUsers() {
 		if u.CurrentPageType == "home" {
-			Websockets.MainHub.SendNotification(u.UserID, msg)
+			site.Hub.SendNotification(u.UserID, msg)
 		}
 	}
 }
