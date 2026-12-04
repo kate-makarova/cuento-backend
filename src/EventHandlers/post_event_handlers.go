@@ -419,7 +419,9 @@ func RegisterPostEventHandlers() {
 				JOIN character_profile_base cpb ON cpb.id = p.character_profile_id
 				WHERE p.id = ?`, event.Post.Id).Scan(&characterID)
 			if err == nil && characterID > 0 {
-				_, _ = db.Exec("UPDATE character_base SET total_posts = GREATEST(total_posts - 1, 0) WHERE id = ?", characterID)
+				if err := DecrementCharacterPostStats(db, characterID); err != nil {
+					fmt.Printf("Error updating character stats on post delete: %v\n", err)
+				}
 			}
 		}
 	})
@@ -662,10 +664,9 @@ func RegisterPostEventHandlers() {
 		}
 
 		if event.OldCharacterID != nil {
-			_, _ = db.Exec(
-				"UPDATE character_base SET total_posts = GREATEST(total_posts - 1, 0), date_last_post = (SELECT MAX(p.date_created) FROM posts p JOIN character_profile_base cpb ON cpb.id = p.character_profile_id WHERE cpb.character_id = ? AND COALESCE(p.is_deleted, 0) != 1) WHERE id = ?",
-				*event.OldCharacterID, *event.OldCharacterID,
-			)
+			if err := DecrementCharacterPostStats(db, int64(*event.OldCharacterID)); err != nil {
+				fmt.Printf("Error updating old character stats on profile change: %v\n", err)
+			}
 		}
 
 		if event.NewCharacterID != nil {
@@ -676,4 +677,20 @@ func RegisterPostEventHandlers() {
 		}
 	})
 
+}
+
+// DecrementCharacterPostStats lowers a character's post count by one after one of its posts was
+// deleted or given to another character, and recomputes date_last_post from the posts it still has.
+func DecrementCharacterPostStats(db *sql.DB, characterID int64) error {
+	_, err := db.Exec(`
+		UPDATE character_base SET
+			total_posts    = GREATEST(total_posts - 1, 0),
+			date_last_post = (SELECT MAX(p.date_created) FROM posts p
+			                  JOIN character_profile_base cpb ON cpb.id = p.character_profile_id
+			                  WHERE cpb.character_id = ? AND COALESCE(p.is_deleted, 0) != 1)
+		WHERE id = ?`, characterID, characterID)
+	if err != nil {
+		return fmt.Errorf("decrementing post stats of character %d: %w", characterID, err)
+	}
+	return nil
 }
