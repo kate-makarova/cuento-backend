@@ -2,7 +2,6 @@ package Controllers
 
 import (
 	"cuento-backend/src/Entities"
-	"cuento-backend/src/Events"
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
 	"database/sql"
@@ -110,17 +109,8 @@ func ExternalAppPost(c *gin.Context, db *sql.DB) {
 	}
 	postId, _ := res.LastInsertId()
 
-	fullPost, postErr := Services.GetPostById(int(postId), db, Services.IsFeatureEnabled("currency", c))
-	if postErr != nil {
-		fmt.Printf("Error getting post details for event publishing: %v\n", postErr)
-	} else {
-		Events.Publish(db, Events.PostCreated, Events.PostCreatedEvent{
-			Type:       "post_created",
-			TopicID:    int64(req.TopicId),
-			SubforumID: subforumId,
-			Post:       *fullPost,
-		})
-	}
+	notifyMentionedUsers(db, userId, nil, int(postId), req.TopicId, req.Content)
+	publishPostCreated(c, db, int(postId), int64(req.TopicId), subforumId)
 
 	c.JSON(http.StatusCreated, gin.H{"post_id": postId})
 }

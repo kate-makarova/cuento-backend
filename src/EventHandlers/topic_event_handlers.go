@@ -62,36 +62,16 @@ func refreshSubforumStats(db *sql.DB, subforumID int) {
 }
 
 func RegisterTopicEventHandlers() {
-	// Subscriber 1: Update Global Stats
-	Events.Subscribe(Events.TopicCreated, func(db *sql.DB, data Events.EventData) {
-		_, ok := data.(Events.TopicCreatedEvent)
-		if !ok {
-			return
-		}
-
-		_, err := db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_post_number'")
-		if err != nil {
-			fmt.Printf("Error updating global post stats: %v\n", err)
-		}
-		_, err = db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_topic_number'")
-		if err != nil {
-			fmt.Printf("Error updating global topic stats: %v\n", err)
-		}
-	})
-
-	// Subscriber 2: Update Subforum Stats
+	// Subscriber: Count the new topic. Its opening post is counted by the PostCreated handlers.
 	Events.Subscribe(Events.TopicCreated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.TopicCreatedEvent)
 		if !ok {
 			return
 		}
-
-		_, err := db.Exec("UPDATE subforums SET topic_number = COALESCE(topic_number, 0) + 1, post_number = COALESCE(post_number, 0) + 1, last_post_topic_id = ?, last_post_topic_name = ?, last_post_id = ?, date_last_post = NOW(), last_post_author_user_name = ? WHERE id = ?",
-			event.TopicID, event.Title, event.PostID, event.Username, event.SubforumID)
-		if err != nil {
-			fmt.Printf("Error updating subforum stats: %v\n", err)
+		if err := CountCreatedTopic(db, event); err != nil {
+			fmt.Printf("Error counting created topic %d: %v\n", event.TopicID, err)
+			return
 		}
-
 		Events.Publish(db, Events.SubforumUpdated, Events.SubforumUpdatedEvent{SubforumID: event.SubforumID})
 	})
 
@@ -209,4 +189,16 @@ func RegisterTopicEventHandlers() {
 			"triggered_by_post_date": event.TriggeredByPostDate,
 		})
 	})
+}
+
+// CountCreatedTopic adds the topic to the forum and subforum topic counts. Post counts are left to
+// the opening post's PostCreated event, so the post is counted once.
+func CountCreatedTopic(db *sql.DB, event Events.TopicCreatedEvent) error {
+	if _, err := db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_topic_number'"); err != nil {
+		return fmt.Errorf("updating global topic count: %w", err)
+	}
+	if _, err := db.Exec("UPDATE subforums SET topic_number = COALESCE(topic_number, 0) + 1 WHERE id = ?", event.SubforumID); err != nil {
+		return fmt.Errorf("updating topic count of subforum %d: %w", event.SubforumID, err)
+	}
+	return nil
 }

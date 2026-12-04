@@ -194,12 +194,6 @@ func CreateLoreTopic(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var username string
-	if err := db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&username); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get user details: " + err.Error()})
-		return
-	}
-
 	tx, err := db.Begin()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to start transaction"})
@@ -208,7 +202,7 @@ func CreateLoreTopic(c *gin.Context, db *sql.DB) {
 	defer tx.Rollback()
 
 	res, err := tx.Exec(
-		"INSERT INTO topics (subforum_id, name, author_user_id, date_created, date_last_post, status, type, post_number, last_post_author_user_id, is_sticky_first_post) VALUES (?, ?, ?, NOW(), NOW(), 0, 4, 1, ?, ?)",
+		"INSERT INTO topics (subforum_id, name, author_user_id, date_created, date_last_post, status, type, post_number, last_post_author_user_id, is_sticky_first_post) VALUES (?, ?, ?, NOW(), NOW(), 0, 4, 0, ?, ?)",
 		req.SubforumId, req.Title, userID, userID, req.IsStickyFirstPost,
 	)
 	if err != nil {
@@ -248,15 +242,14 @@ func CreateLoreTopic(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	// The topic counts itself; the opening post is counted like any other post (post_number starts at 0).
 	Events.Publish(db, Events.TopicCreated, Events.TopicCreatedEvent{
 		Type:       "topic_created",
 		TopicID:    topicID,
 		SubforumID: req.SubforumId,
-		Title:      req.Title,
-		PostID:     postID,
-		UserID:     userID,
-		Username:   username,
 	})
+	notifyMentionedUsers(db, userID, nil, int(postID), int(topicID), req.Content)
+	publishPostCreated(c, db, int(postID), topicID, req.SubforumId)
 
 	c.JSON(http.StatusCreated, gin.H{"message": "Lore topic created successfully", "topic_id": topicID})
 }
