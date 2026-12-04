@@ -71,78 +71,13 @@ func RegisterPostEventHandlers() {
 		}
 	})
 
-	// Subscriber 6: Update Stats on Post Created
+	// Subscriber 6: Update Stats on Post Created (also for a topic's opening post)
 	Events.Subscribe(Events.PostCreated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.PostCreatedEvent)
 		if !ok || event.Type != "post_created" {
 			return
 		}
-
-		// 1. Update Global Stats
-		_, err := db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_post_number'")
-		if err != nil {
-			fmt.Printf("Error updating global post stats: %v\n", err)
-		}
-
-		// Check if topic is an episode
-		var topicType Entities.TopicType
-		err = db.QueryRow("SELECT type FROM topics WHERE id = ?", event.TopicID).Scan(&topicType)
-		if err == nil && topicType == Entities.EpisodeTopic {
-			_, err = db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_episode_post_number'")
-			if err != nil {
-				fmt.Printf("Error updating global episode post stats: %v\n", err)
-			}
-		}
-
-		// 2. Update Topic Stats — also set status to Full when the post cap is reached
-		_, err = db.Exec(`
-			UPDATE topics
-			SET post_number = post_number + 1,
-			    date_last_post = NOW(),
-			    last_post_author_user_id = ?,
-			    status = CASE WHEN post_number + 1 >= ? THEN ? ELSE status END
-			WHERE id = ?`,
-			event.Post.AuthorUserId, Entities.TopicPostCap, Entities.FullTopic, event.TopicID)
-		if err != nil {
-			fmt.Printf("Error updating topic stats: %v\n", err)
-		}
-
-		var newPostNumber int
-		var topicName string
-		if err := db.QueryRow("SELECT post_number, name FROM topics WHERE id = ?", event.TopicID).Scan(&newPostNumber, &topicName); err == nil {
-			if newPostNumber == Entities.TopicPostCap {
-				Events.Publish(db, Events.TopicFull, Events.TopicFullEvent{
-					TopicID:             event.TopicID,
-					SubforumID:          event.SubforumID,
-					TopicName:           topicName,
-					TriggeredByUser:     event.Post.AuthorUserId,
-					TriggeredByPostDate: event.Post.DateCreated,
-				})
-			}
-		}
-
-		// 3. Update Subforum Stats
-		var username string
-		err = db.QueryRow("SELECT username FROM users WHERE id = ?", event.Post.AuthorUserId).Scan(&username)
-		if err != nil {
-			fmt.Printf("Error fetching username for stats: %v\n", err)
-			return
-		}
-
-		var topicTitle string
-		err = db.QueryRow("SELECT name FROM topics WHERE id = ?", event.TopicID).Scan(&topicTitle)
-		if err != nil {
-			fmt.Printf("Error fetching topic title for stats: %v\n", err)
-			return
-		}
-
-		_, err = db.Exec("UPDATE subforums SET post_number = COALESCE(post_number, 0) + 1, last_post_topic_id = ?, last_post_topic_name = ?, last_post_id = ?, date_last_post = NOW(), last_post_author_user_name = ?, show_last_topic = false WHERE id = ?",
-			event.TopicID, topicTitle, event.Post.Id, username, event.SubforumID)
-		if err != nil {
-			fmt.Printf("Error updating subforum stats: %v\n", err)
-		}
-
-		Events.Publish(db, Events.SubforumUpdated, Events.SubforumUpdatedEvent{SubforumID: event.SubforumID})
+		CountCreatedPost(db, event)
 	})
 
 	// Subscriber: Update character stats on episode post created
@@ -171,34 +106,17 @@ func RegisterPostEventHandlers() {
 		}
 	})
 
-	// Subscriber: Update user post counts on post created
-	// Subscriber: Increment post count, then emit PostCountUpdated.
+	// Subscriber: Increment the author's post count (also for a topic's opening post), then emit PostCountUpdated.
 	Events.Subscribe(Events.PostCreated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.PostCreatedEvent)
 		if !ok || event.Type != "post_created" || event.Post.AuthorUserId == 0 {
 			return
 		}
 
-		var topicType Entities.TopicType
-		if err := db.QueryRow("SELECT type FROM topics WHERE id = ?", event.TopicID).Scan(&topicType); err != nil {
-			fmt.Printf("Error fetching topic type for user post count: %v\n", err)
+		postCount, isGame, err := IncrementUserPostCount(db, event)
+		if err != nil {
+			fmt.Printf("Error updating user post count: %v\n", err)
 			return
-		}
-
-		var postCount int
-		isGame := topicType == Entities.EpisodeTopic
-		if isGame {
-			if _, err := db.Exec("UPDATE users SET total_posts = total_posts + 1 WHERE id = ?", event.Post.AuthorUserId); err != nil {
-				fmt.Printf("Error updating user post count: %v\n", err)
-				return
-			}
-			_ = db.QueryRow("SELECT total_posts FROM users WHERE id = ?", event.Post.AuthorUserId).Scan(&postCount)
-		} else {
-			if _, err := db.Exec("UPDATE users SET total_general_posts = total_general_posts + 1 WHERE id = ?", event.Post.AuthorUserId); err != nil {
-				fmt.Printf("Error updating user post count: %v\n", err)
-				return
-			}
-			_ = db.QueryRow("SELECT total_general_posts FROM users WHERE id = ?", event.Post.AuthorUserId).Scan(&postCount)
 		}
 
 		Events.Publish(db, Events.PostCountUpdated, Events.PostCountUpdatedEvent{
@@ -468,11 +386,7 @@ func RegisterPostEventHandlers() {
 			fmt.Printf("Error updating mask stats: %v\n", err)
 		}
 
-		_, err = db.Exec("UPDATE users SET total_posts = total_posts + 1 WHERE id = ?", event.Post.AuthorUserId)
-		if err != nil {
-			fmt.Printf("Error updating user total_posts: %v\n", err)
-		}
-
+		// The author's total_posts is incremented by the user post count subscriber, for masks too.
 		if !Features.IsCurrencyActive(db) {
 			return
 		}
@@ -678,4 +592,96 @@ func DecrementCharacterPostStats(db *sql.DB, characterID int64) error {
 		return fmt.Errorf("decrementing post stats of character %d: %w", characterID, err)
 	}
 	return nil
+}
+
+// CountCreatedPost adds a new post to the forum, topic and subforum post counts and last-post fields,
+// and publishes TopicFull when the post reaches the cap and SubforumUpdated.
+func CountCreatedPost(db *sql.DB, event Events.PostCreatedEvent) {
+	// 1. Update Global Stats
+	_, err := db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_post_number'")
+	if err != nil {
+		fmt.Printf("Error updating global post stats: %v\n", err)
+	}
+
+	// Check if topic is an episode
+	var topicType Entities.TopicType
+	err = db.QueryRow("SELECT type FROM topics WHERE id = ?", event.TopicID).Scan(&topicType)
+	if err == nil && topicType == Entities.EpisodeTopic {
+		_, err = db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_episode_post_number'")
+		if err != nil {
+			fmt.Printf("Error updating global episode post stats: %v\n", err)
+		}
+	}
+
+	// 2. Update Topic Stats — also set status to Full when the post cap is reached
+	_, err = db.Exec(`
+		UPDATE topics
+		SET post_number = post_number + 1,
+		    date_last_post = NOW(),
+		    last_post_author_user_id = ?,
+		    status = CASE WHEN post_number + 1 >= ? THEN ? ELSE status END
+		WHERE id = ?`,
+		event.Post.AuthorUserId, Entities.TopicPostCap, Entities.FullTopic, event.TopicID)
+	if err != nil {
+		fmt.Printf("Error updating topic stats: %v\n", err)
+	}
+
+	var newPostNumber int
+	var topicName string
+	if err := db.QueryRow("SELECT post_number, name FROM topics WHERE id = ?", event.TopicID).Scan(&newPostNumber, &topicName); err == nil {
+		if newPostNumber == Entities.TopicPostCap {
+			Events.Publish(db, Events.TopicFull, Events.TopicFullEvent{
+				TopicID:             event.TopicID,
+				SubforumID:          event.SubforumID,
+				TopicName:           topicName,
+				TriggeredByUser:     event.Post.AuthorUserId,
+				TriggeredByPostDate: event.Post.DateCreated,
+			})
+		}
+	}
+
+	// 3. Update Subforum Stats
+	var username string
+	err = db.QueryRow("SELECT username FROM users WHERE id = ?", event.Post.AuthorUserId).Scan(&username)
+	if err != nil {
+		fmt.Printf("Error fetching username for stats: %v\n", err)
+		return
+	}
+
+	var topicTitle string
+	err = db.QueryRow("SELECT name FROM topics WHERE id = ?", event.TopicID).Scan(&topicTitle)
+	if err != nil {
+		fmt.Printf("Error fetching topic title for stats: %v\n", err)
+		return
+	}
+
+	_, err = db.Exec("UPDATE subforums SET post_number = COALESCE(post_number, 0) + 1, last_post_topic_id = ?, last_post_topic_name = ?, last_post_id = ?, date_last_post = NOW(), last_post_author_user_name = ?, show_last_topic = false WHERE id = ?",
+		event.TopicID, topicTitle, event.Post.Id, username, event.SubforumID)
+	if err != nil {
+		fmt.Printf("Error updating subforum stats: %v\n", err)
+	}
+
+	Events.Publish(db, Events.SubforumUpdated, Events.SubforumUpdatedEvent{SubforumID: event.SubforumID})
+}
+
+// IncrementUserPostCount adds the post to its author's game post count (episode topics) or general
+// post count (every other topic) and returns the new count.
+func IncrementUserPostCount(db *sql.DB, event Events.PostCreatedEvent) (postCount int, isGame bool, err error) {
+	var topicType Entities.TopicType
+	if err := db.QueryRow("SELECT type FROM topics WHERE id = ?", event.TopicID).Scan(&topicType); err != nil {
+		return 0, false, fmt.Errorf("loading type of topic %d: %w", event.TopicID, err)
+	}
+	isGame = topicType == Entities.EpisodeTopic
+	column := "total_general_posts"
+	if isGame {
+		column = "total_posts"
+	}
+	// column is one of two constants above, never user input.
+	if _, err := db.Exec("UPDATE users SET "+column+" = "+column+" + 1 WHERE id = ?", event.Post.AuthorUserId); err != nil {
+		return 0, isGame, fmt.Errorf("incrementing %s of user %d: %w", column, event.Post.AuthorUserId, err)
+	}
+	if err := db.QueryRow("SELECT "+column+" FROM users WHERE id = ?", event.Post.AuthorUserId).Scan(&postCount); err != nil {
+		return 0, isGame, fmt.Errorf("reading %s of user %d: %w", column, event.Post.AuthorUserId, err)
+	}
+	return postCount, isGame, nil
 }
