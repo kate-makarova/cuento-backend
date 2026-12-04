@@ -2,6 +2,7 @@ package Services
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"fmt"
 	"io"
@@ -38,14 +39,10 @@ func resolveBackupProvider(db *sql.DB) BackupStorageProvider {
 }
 
 func StartBackupScheduler(db *sql.DB) {
-	go func() {
+	SiteFor(db).Go(func(ctx context.Context) {
 		runScheduledBackupIfDue(db)
-		ticker := time.NewTicker(1 * time.Hour)
-		defer ticker.Stop()
-		for range ticker.C {
-			runScheduledBackupIfDue(db)
-		}
-	}()
+		runEvery(ctx, time.Hour, func() { runScheduledBackupIfDue(db) })
+	})
 }
 
 func runScheduledBackupIfDue(db *sql.DB) {

@@ -37,8 +37,8 @@ func TestSiteConfigFromEnv(t *testing.T) {
 			if site.AvatarDir != tt.wantAvatarDir {
 				t.Errorf("AvatarDir = %q, want %q", site.AvatarDir, tt.wantAvatarDir)
 			}
-			if site.SuperuserID != tt.wantSuperuser {
-				t.Errorf("SuperuserID = %d, want %d", site.SuperuserID, tt.wantSuperuser)
+			if site.SuperuserID() != tt.wantSuperuser {
+				t.Errorf("SuperuserID = %d, want %d", site.SuperuserID(), tt.wantSuperuser)
 			}
 			if site.SonicCollection != "cuento" {
 				t.Errorf("SonicCollection = %q, want cuento", site.SonicCollection)

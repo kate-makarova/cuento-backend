@@ -1,6 +1,7 @@
 package MCP
 
 import (
+	"context"
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Services"
 	"database/sql"
@@ -16,8 +17,9 @@ import (
 // It resets any tasks stuck in 'processing' from a previous run, then
 // enters a loop driven by the site's WakeAIQueue signals and a periodic fallback ticker.
 func StartQueueWorker(db *sql.DB) {
-	wakeups := Services.SiteFor(db).AIQueueWakeups()
-	go func() {
+	site := Services.SiteFor(db)
+	wakeups := site.AIQueueWakeups()
+	site.Go(func(ctx context.Context) {
 		// Reset tasks that were left in 'processing' by a previous crash.
 		if _, err := db.Exec(
 			`UPDATE ai_task_queue SET status = 'pending', date_started = NULL WHERE status = 'processing'`,
@@ -33,13 +35,15 @@ func StartQueueWorker(db *sql.DB) {
 
 		for {
 			select {
+			case <-ctx.Done():
+				return
 			case <-wakeups:
 				processAllPending(db)
 			case <-ticker.C:
 				processAllPending(db)
 			}
 		}
-	}()
+	})
 }
 
 // processAllPending drains the pending queue one task at a time.

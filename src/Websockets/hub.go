@@ -1,6 +1,7 @@
 package Websockets
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 	"sync/atomic"
@@ -34,11 +35,13 @@ func (c *Client) writePump() {
 		// Close the connection so the read goroutine's ReadMessage returns
 		// an error and its cleanup defer runs (RemoveUser, broadcast, etc.).
 		c.Conn.Close()
-		c.Hub.unregister <- c
+		c.Hub.Unregister(c)
 	}()
 
 	for {
 		select {
+		case <-c.Hub.done:
+			return
 		case message, ok := <-c.Send:
 			c.Conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			if !ok {
@@ -61,7 +64,9 @@ type Hub struct {
 	clients    map[int]map[*Client]bool
 	register   chan *Client
 	unregister chan *Client
-	mu         sync.RWMutex
+	// done is closed when Run returns, so that nothing waits for the hub any more.
+	done chan struct{}
+	mu   sync.RWMutex
 
 	bufferMu   sync.Mutex
 	userBuffer map[int][]*BufferedMessage
@@ -72,16 +77,21 @@ func NewHub() *Hub {
 		clients:    make(map[int]map[*Client]bool),
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
+		done:       make(chan struct{}),
 		userBuffer: make(map[int][]*BufferedMessage),
 	}
 }
 
-func (h *Hub) Run() {
+// Run serves the hub until ctx is cancelled, then closes every connection.
+func (h *Hub) Run(ctx context.Context) {
 	cleanupTicker := time.NewTicker(10 * time.Second)
 	defer cleanupTicker.Stop()
 
 	for {
 		select {
+		case <-ctx.Done():
+			h.shutdown()
+			return
 		case client := <-h.register:
 			h.mu.Lock()
 			if h.clients[client.UserID] == nil {
@@ -107,6 +117,23 @@ func (h *Hub) Run() {
 		case <-cleanupTicker.C:
 			h.cleanupBuffer()
 		}
+	}
+}
+
+// shutdown releases everything waiting for the hub and closes the connections. Each read loop
+// then sees its connection fail and runs its own cleanup.
+func (h *Hub) shutdown() {
+	close(h.done)
+	h.mu.RLock()
+	var conns []*Client
+	for _, userClients := range h.clients {
+		for c := range userClients {
+			conns = append(conns, c)
+		}
+	}
+	h.mu.RUnlock()
+	for _, c := range conns {
+		c.Conn.Close()
 	}
 }
 
@@ -170,12 +197,21 @@ func (h *Hub) GetMissedMessages(userID int, afterID int64) []map[string]interfac
 	return result
 }
 
+// Register adds a connection. After the hub has stopped it closes the connection instead.
 func (h *Hub) Register(client *Client) {
-	h.register <- client
+	select {
+	case h.register <- client:
+	case <-h.done:
+		client.Conn.Close()
+	}
 }
 
+// Unregister removes a connection; after the hub has stopped there is nothing to remove.
 func (h *Hub) Unregister(client *Client) {
-	h.unregister <- client
+	select {
+	case h.unregister <- client:
+	case <-h.done:
+	}
 }
 
 func (h *Hub) ConnectionCount() int {

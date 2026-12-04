@@ -1,6 +1,7 @@
 package Services
 
 import (
+	"context"
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
 	"database/sql"
@@ -56,7 +57,7 @@ const absenceRecalculationLookbackDays = 7
 // StartArchivingNotifier runs the daily jobs once at startup, so a restart catches up on a
 // missed run, and then every day at 09:00 UTC. Every job is safe to repeat on the same day.
 func StartArchivingNotifier(db *sql.DB) {
-	go func() {
+	SiteFor(db).Go(func(ctx context.Context) {
 		RunDailyArchivingJobs(db)
 
 		now := time.Now().UTC()
@@ -65,15 +66,12 @@ func StartArchivingNotifier(db *sql.DB) {
 			next = next.Add(24 * time.Hour)
 		}
 
-		time.Sleep(time.Until(next))
-		RunDailyArchivingJobs(db)
-
-		ticker := time.NewTicker(24 * time.Hour)
-		defer ticker.Stop()
-		for range ticker.C {
-			RunDailyArchivingJobs(db)
+		if !sleepCtx(ctx, time.Until(next)) {
+			return
 		}
-	}()
+		RunDailyArchivingJobs(db)
+		runEvery(ctx, 24*time.Hour, func() { RunDailyArchivingJobs(db) })
+	})
 }
 
 // RunDailyArchivingJobs recalculates absence credit before anything reads it, then archives,
