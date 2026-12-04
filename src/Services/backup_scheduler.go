@@ -2,12 +2,17 @@ package Services
 
 import (
 	"bytes"
+	"context"
+	"cuento-backend/config"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -38,14 +43,10 @@ func resolveBackupProvider(db *sql.DB) BackupStorageProvider {
 }
 
 func StartBackupScheduler(db *sql.DB) {
-	go func() {
+	SiteFor(db).Go(func(ctx context.Context) {
 		runScheduledBackupIfDue(db)
-		ticker := time.NewTicker(1 * time.Hour)
-		defer ticker.Stop()
-		for range ticker.C {
-			runScheduledBackupIfDue(db)
-		}
-	}()
+		runEvery(ctx, time.Hour, func() { runScheduledBackupIfDue(db) })
+	})
 }
 
 func runScheduledBackupIfDue(db *sql.DB) {
@@ -123,14 +124,43 @@ func RunCloudBackup(db *sql.DB) error {
 // MysqlRestoreFromReader loads an SQL dump into db.
 func MysqlRestoreFromReader(db *sql.DB, r io.Reader) error {
 	cfg := DatabaseConfig(db)
-	cmd := exec.Command("mysql",
-		"-h", cfg.Host,
-		"-P", cfg.Port,
-		"-u", cfg.User,
-		"-p"+cfg.Password,
-		cfg.Name,
-	)
-	cmd.Stdin = r
+	if cfg == nil {
+		return errUnknownDatabase
+	}
+	return runMysqlClient(cfg, "mysql", []string{cfg.Name}, r, nil)
+}
+
+// MysqldumpToWriter writes an SQL dump of db.
+func MysqldumpToWriter(db *sql.DB, w io.Writer) error {
+	cfg := DatabaseConfig(db)
+	if cfg == nil {
+		return errUnknownDatabase
+	}
+	return MysqldumpConfig(cfg, w)
+}
+
+// MysqldumpConfig writes an SQL dump of the database cfg connects to, for databases the server
+// has not opened.
+func MysqldumpConfig(cfg *config.DBConfig, w io.Writer) error {
+	return runMysqlClient(cfg, "mysqldump", []string{"--single-transaction", "--routines", "--triggers", cfg.Name}, nil, w)
+}
+
+var errUnknownDatabase = errors.New("no connection settings for this database")
+
+// runMysqlClient runs a MariaDB client program for cfg. The password goes in a temporary option
+// file only this process can read, not in the arguments, which every user on the server can
+// see with ps. (MYSQL_PWD would hide it too, but then the client stops verifying the server's
+// certificate.)
+func runMysqlClient(cfg *config.DBConfig, name string, args []string, stdin io.Reader, stdout io.Writer) error {
+	optionFile, err := writeClientOptionFile(cfg.Password)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(optionFile)
+
+	cmd := exec.Command(name, mysqlClientArgs(cfg, optionFile, args)...)
+	cmd.Stdin = stdin
+	cmd.Stdout = stdout
 	var stderrBuf bytes.Buffer
 	cmd.Stderr = &stderrBuf
 	if err := cmd.Run(); err != nil {
@@ -139,24 +169,28 @@ func MysqlRestoreFromReader(db *sql.DB, r io.Reader) error {
 	return nil
 }
 
-// MysqldumpToWriter writes an SQL dump of db.
-func MysqldumpToWriter(db *sql.DB, w io.Writer) error {
-	cfg := DatabaseConfig(db)
-	cmd := exec.Command("mysqldump",
-		"-h", cfg.Host,
-		"-P", cfg.Port,
-		"-u", cfg.User,
-		"-p"+cfg.Password,
-		"--single-transaction",
-		"--routines",
-		"--triggers",
-		cfg.Name,
-	)
-	cmd.Stdout = w
-	var stderrBuf bytes.Buffer
-	cmd.Stderr = &stderrBuf
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s: %w", stderrBuf.String(), err)
+// mysqlClientArgs lists a client's arguments; --defaults-extra-file must come first.
+func mysqlClientArgs(cfg *config.DBConfig, optionFile string, args []string) []string {
+	return append([]string{"--defaults-extra-file=" + optionFile, "-h", cfg.Host, "-P", cfg.Port, "-u", cfg.User}, args...)
+}
+
+// writeClientOptionFile writes a [client] option file holding password, readable by this user
+// only, and returns its path. The caller removes it.
+func writeClientOptionFile(password string) (string, error) {
+	f, err := os.CreateTemp("", "cuento-mysql-*.cnf") // created with mode 0600
+	if err != nil {
+		return "", fmt.Errorf("creating MariaDB option file: %w", err)
 	}
-	return nil
+	defer f.Close()
+	if _, err := f.WriteString(clientOptions(password)); err != nil {
+		os.Remove(f.Name())
+		return "", fmt.Errorf("writing MariaDB option file: %w", err)
+	}
+	return f.Name(), nil
+}
+
+// clientOptions is the option file text; the quoted value keeps any character of the password.
+func clientOptions(password string) string {
+	escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(password)
+	return "[client]\npassword=\"" + escaped + "\"\n"
 }

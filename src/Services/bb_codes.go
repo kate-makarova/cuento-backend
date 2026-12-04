@@ -76,23 +76,45 @@ func LinkifyURLs(input, domain string, db *sql.DB) string {
 		return key
 	})
 
+	// Matches arrive in document order, so this tracks whether the text is already a link's
+	// label ([url]http://…[/url]); linkifying it would nest one <a> inside another.
+	inLink := false
 	result := autoLinkRe.ReplaceAllStringFunc(input, func(match string) string {
 		if match[0] == '<' {
+			inLink = opensOrClosesLink(match, inLink)
+			return match
+		}
+		if inLink {
 			return match
 		}
 		trimmed := strings.TrimRight(match, ".,;:!?)]}")
 		suffix := match[len(trimmed):]
-		label := resolveInternalLinkLabel(trimmed, domain, db)
+		// The input is HTML, so the URL text is already escaped (& is &amp;): unescape it
+		// before escaping it into the attribute, or query strings end up as &amp;amp;.
+		rawURL := html.UnescapeString(trimmed)
+		label := resolveInternalLinkLabel(rawURL, domain, db)
 		if label == "" {
-			label = trimmed
+			label = rawURL
 		}
-		return `<a href="` + html.EscapeString(trimmed) + `">` + html.EscapeString(label) + `</a>` + suffix
+		return `<a href="` + html.EscapeString(rawURL) + `">` + html.EscapeString(label) + `</a>` + suffix
 	})
 
 	for key, block := range placeholders {
 		result = strings.ReplaceAll(result, key, block)
 	}
 	return result
+}
+
+// opensOrClosesLink returns whether the text after tag is inside an <a> element.
+func opensOrClosesLink(tag string, inLink bool) bool {
+	lower := strings.ToLower(tag)
+	switch {
+	case strings.HasPrefix(lower, "<a ") || lower == "<a>":
+		return true
+	case strings.HasPrefix(lower, "</a>") || strings.HasPrefix(lower, "</a "):
+		return false
+	}
+	return inLink
 }
 var audioExtRegexp = regexp.MustCompile(`(?i)\.(mp3|ogg|wav|flac|aac|m4a|opus|webm)(\?.*)?$`)
 var cssDimensionRe = regexp.MustCompile(`^[a-zA-Z0-9.%\-]+$`)

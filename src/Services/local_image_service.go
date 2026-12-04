@@ -2,7 +2,9 @@ package Services
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image/jpeg"
@@ -101,7 +103,14 @@ func saveAvatar(avatarDir string, data []byte, subdir string, id int, width, hei
 		_ = err
 	}
 
-	return "/avatars/" + subdir + "/" + filename, nil
+	return avatarURL(subdir, filename, buf.Bytes()), nil
+}
+
+// avatarURL returns the public URL of a saved avatar. The file name never changes, so the
+// URL carries a hash of the image: a new upload gets a new URL and browsers drop the cached copy.
+func avatarURL(subdir, filename string, image []byte) string {
+	sum := sha256.Sum256(image)
+	return "/avatars/" + subdir + "/" + filename + "?v=" + hex.EncodeToString(sum[:6])
 }
 
 func chownWwwData(path string) error {
