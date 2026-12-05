@@ -379,7 +379,8 @@ func GetPostsByTopic(c *gin.Context, db *sql.DB) {
 			u.signature as user_signature,
 			t.subforum_id, t.type as topic_type,
 			ec.custom_avatar as episode_custom_avatar,
-			p.is_gm_post
+			p.is_gm_post,
+			%s as is_opening_post
 			%s
 		FROM posts p
 		JOIN topics t ON p.topic_id = t.id
@@ -391,7 +392,7 @@ func GetPostsByTopic(c *gin.Context, db *sql.DB) {
 		LEFT JOIN episode_character ec ON ec.episode_id = eb.id AND ec.character_id = cb.id
 		%s
 		WHERE p.topic_id = ? AND (p.is_deleted IS NULL OR p.is_deleted <> 1)
-	`, colsSelect, currencyJoin)
+	`, Services.OpeningPostSQL, colsSelect, currencyJoin)
 
 	var query string
 	var queryArgs []interface{}
@@ -498,21 +499,7 @@ func GetPostsByTopic(c *gin.Context, db *sql.DB) {
 		}
 		post.CanEdit = &canEdit
 
-		// Check CanDelete
-		canDelete := false
-		if currentUserID != 0 {
-			if currentUserID == post.AuthorUserId {
-				permission := fmt.Sprintf("subforum_delete_own_post:%d", subforumID)
-				if hasPerm, err := Services.HasPermission(currentUserID, permission, db); err == nil && hasPerm {
-					canDelete = true
-				}
-			} else {
-				permission := fmt.Sprintf("subforum_delete_others_post:%d", subforumID)
-				if hasPerm, err := Services.HasPermission(currentUserID, permission, db); err == nil && hasPerm {
-					canDelete = true
-				}
-			}
-		}
+		canDelete := Services.CanDeletePost(currentUserID, post.AuthorUserId, subforumID, rowMap["is_opening_post"] == "1", db)
 		post.CanDelete = &canDelete
 
 		if post.UseCharacterProfile {
@@ -753,6 +740,9 @@ func GetTopic(c *gin.Context, db *sql.DB) {
 	}
 
 	topic.CanEdit = &canEdit
+
+	canDelete := Services.CanDeleteTopic(currentUserID, topic.AuthorUserId, topic.SubforumId, db)
+	topic.CanDelete = &canDelete
 
 	if currentUserID != 0 {
 		var subCount int
@@ -1465,12 +1455,13 @@ func DeletePost(c *gin.Context, db *sql.DB) {
 	var authorUserID int
 	var subforumID int
 	var topicID int64
+	var isOpeningPost bool
 	err = db.QueryRow(`
-		SELECT p.author_user_id, t.subforum_id, p.topic_id
+		SELECT p.author_user_id, t.subforum_id, p.topic_id, `+Services.OpeningPostSQL+`
 		FROM posts p
 		JOIN topics t ON p.topic_id = t.id
 		WHERE p.id = ? AND (p.is_deleted IS NULL OR p.is_deleted <> 1)
-	`, postID).Scan(&authorUserID, &subforumID, &topicID)
+	`, postID).Scan(&authorUserID, &subforumID, &topicID, &isOpeningPost)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Post not found"})
@@ -1482,20 +1473,12 @@ func DeletePost(c *gin.Context, db *sql.DB) {
 	}
 
 	// 2. Check permissions
-	canDelete := false
-	if userID == authorUserID {
-		permission := fmt.Sprintf("subforum_delete_own_post:%d", subforumID)
-		if hasPerm, err := Services.HasPermission(userID, permission, db); err == nil && hasPerm {
-			canDelete = true
-		}
-	} else {
-		permission := fmt.Sprintf("subforum_delete_others_post:%d", subforumID)
-		if hasPerm, err := Services.HasPermission(userID, permission, db); err == nil && hasPerm {
-			canDelete = true
-		}
+	if isOpeningPost {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "The first post of a topic cannot be deleted; delete the topic instead"})
+		c.Abort()
+		return
 	}
-
-	if !canDelete {
+	if !Services.CanDeletePost(userID, authorUserID, subforumID, false, db) {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to delete this post"})
 		c.Abort()
 		return
@@ -2230,67 +2213,58 @@ func BatchDeleteTopics(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	placeholders := strings.Repeat("?,", len(req.TopicIDs)-1) + "?"
-	idArgs := make([]interface{}, len(req.TopicIDs))
-	for i, id := range req.TopicIDs {
-		idArgs[i] = id
-	}
-
-	// Collect subforum IDs and episode IDs before deleting for stats and character update
-	sourceRows, err := db.Query(
-		fmt.Sprintf("SELECT DISTINCT subforum_id FROM topics WHERE id IN (%s)", placeholders),
-		idArgs...,
-	)
-	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch topic subforums: " + err.Error()})
-		c.Abort()
-		return
-	}
-	var subforumIDs []int
-	for sourceRows.Next() {
-		var sfID int
-		if sourceRows.Scan(&sfID) == nil {
-			subforumIDs = append(subforumIDs, sfID)
-		}
-	}
-	sourceRows.Close()
-
-	episodeArgs := append(append([]interface{}{}, idArgs...), Entities.EpisodeTopic)
-	epRows, _ := db.Query(
-		fmt.Sprintf("SELECT e.id FROM episode_base e JOIN topics t ON t.id = e.topic_id WHERE t.id IN (%s) AND t.type = ?", placeholders),
-		episodeArgs...,
-	)
-	var episodeIDs []int
-	if epRows != nil {
-		for epRows.Next() {
-			var epID int
-			if epRows.Scan(&epID) == nil {
-				episodeIDs = append(episodeIDs, epID)
-			}
-		}
-		epRows.Close()
-	}
-
-	deleteArgs := append([]interface{}{Entities.DeletedTopic}, idArgs...)
-	result, err := db.Exec(
-		fmt.Sprintf("UPDATE topics SET status = ?, subforum_id = NULL WHERE id IN (%s)", placeholders),
-		deleteArgs...,
-	)
+	deleted, err := Services.DeleteTopics(db, req.TopicIDs)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete topics: " + err.Error()})
 		c.Abort()
 		return
 	}
-
-	deleted, _ := result.RowsAffected()
 	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+}
 
-	if len(subforumIDs) > 0 {
-		Events.Publish(db, Events.TopicsDeleted, Events.TopicsDeletedEvent{TopicIDs: req.TopicIDs, SubforumIDs: subforumIDs})
+// DeleteTopic soft-deletes a single topic for its author (subforum_delete_topic) or a
+// moderator (subforum_delete_others_topic).
+func DeleteTopic(c *gin.Context, db *sql.DB) {
+	topicID, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid topic ID"})
+		c.Abort()
+		return
 	}
-	if len(episodeIDs) > 0 {
-		Events.Publish(db, Events.EpisodeTopicsDeleted, Events.EpisodeTopicsDeletedEvent{EpisodeIDs: episodeIDs})
+
+	userID := Services.GetUserIdFromContext(c)
+	if userID == 0 {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		c.Abort()
+		return
 	}
+
+	var authorUserID, subforumID int
+	err = db.QueryRow("SELECT author_user_id, subforum_id FROM topics WHERE id = ? AND status != ?", topicID, Entities.DeletedTopic).
+		Scan(&authorUserID, &subforumID)
+	if err == sql.ErrNoRows {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Topic not found"})
+		c.Abort()
+		return
+	}
+	if err != nil {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch topic: " + err.Error()})
+		c.Abort()
+		return
+	}
+
+	if !Services.CanDeleteTopic(userID, authorUserID, subforumID, db) {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to delete this topic"})
+		c.Abort()
+		return
+	}
+
+	if _, err := Services.DeleteTopics(db, []int{topicID}); err != nil {
+		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete topic: " + err.Error()})
+		c.Abort()
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"subforum_id": subforumID})
 }
 
 func GetPostById(c *gin.Context, db *sql.DB) {

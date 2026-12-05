@@ -43,6 +43,7 @@ type Topic struct {
 	Character             *Character           `json:"character"`
 	WantedCharacter       *WantedCharacter     `json:"wanted_character"`
 	CanEdit               *bool                `json:"can_edit,omitempty" db:"-"`
+	CanDelete             *bool                `json:"can_delete,omitempty" db:"-"`
 	Permissions           *SubforumPermissions `json:"permissions,omitempty" db:"-"`
 	IsSubscribed          bool                 `json:"is_subscribed" db:"-"`
 }

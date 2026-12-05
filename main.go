@@ -491,6 +491,9 @@ func main() {
 	protectedRouter.POST("/post/delete/:id", "Soft-delete a post by ID", func(c *gin.Context) {
 		Controllers.DeletePost(c, Services.SiteFrom(c).DB)
 	})
+	protectedRouter.POST("/topic/delete/:id", "Soft-delete a topic by ID", func(c *gin.Context) {
+		Controllers.DeleteTopic(c, Services.SiteFrom(c).DB)
+	})
 	protectedRouter.GET("/post-draft/topic/:topic_id/latest", "Get the latest unpublished draft for a topic", func(c *gin.Context) {
 		Controllers.GetLatestPostDraft(c, Services.SiteFrom(c).DB)
 	})
