@@ -100,7 +100,8 @@ func GetPostsByUser(c *gin.Context, db *sql.DB) {
 			u.signature as user_signature,
 			t.subforum_id, t.type as topic_type, t.name as topic_name,
 			ec.custom_avatar as episode_custom_avatar,
-			p.is_gm_post
+			p.is_gm_post,
+			`+Services.OpeningPostSQL+` as is_opening_post
 			%s
 		FROM posts p
 		JOIN topics t ON p.topic_id = t.id
@@ -202,18 +203,7 @@ func GetPostsByUser(c *gin.Context, db *sql.DB) {
 		}
 		post.CanEdit = &canEdit
 
-		canDelete := false
-		if currentUserID != 0 {
-			if currentUserID == post.AuthorUserId {
-				if hasPerm, err := Services.HasPermission(currentUserID, fmt.Sprintf("subforum_delete_own_post:%d", subforumID), db); err == nil && hasPerm {
-					canDelete = true
-				}
-			} else {
-				if hasPerm, err := Services.HasPermission(currentUserID, fmt.Sprintf("subforum_delete_others_post:%d", subforumID), db); err == nil && hasPerm {
-					canDelete = true
-				}
-			}
-		}
+		canDelete := Services.CanDeletePost(currentUserID, post.AuthorUserId, subforumID, rowMap["is_opening_post"] == "1", db)
 		post.CanDelete = &canDelete
 
 		if post.UseCharacterProfile {
