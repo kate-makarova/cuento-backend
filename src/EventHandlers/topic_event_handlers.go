@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -61,7 +62,42 @@ func refreshSubforumStats(db *sql.DB, subforumID int) {
 	}
 }
 
+// MarkTopicPostsDeleted sets is_deleted on every post of the given topics, so queries that
+// filter posts only by is_deleted also skip posts of deleted topics. Only topics still in
+// DeletedTopic status are touched; returns the number of posts marked.
+func MarkTopicPostsDeleted(db *sql.DB, topicIDs []int) (int64, error) {
+	if len(topicIDs) == 0 {
+		return 0, nil
+	}
+	placeholders := strings.Repeat("?,", len(topicIDs)-1) + "?"
+	args := make([]interface{}, 0, len(topicIDs)+1)
+	args = append(args, Entities.DeletedTopic)
+	for _, id := range topicIDs {
+		args = append(args, id)
+	}
+	result, err := db.Exec(fmt.Sprintf(`
+		UPDATE posts p
+		JOIN topics t ON t.id = p.topic_id
+		SET p.is_deleted = 1
+		WHERE t.status = ? AND t.id IN (%s) AND COALESCE(p.is_deleted, 0) != 1`, placeholders), args...)
+	if err != nil {
+		return 0, fmt.Errorf("marking posts of topics %v deleted: %w", topicIDs, err)
+	}
+	return result.RowsAffected()
+}
+
 func RegisterTopicEventHandlers() {
+	// Subscriber: Soft-delete the posts of deleted topics
+	Events.Subscribe(Events.TopicsDeleted, func(db *sql.DB, data Events.EventData) {
+		event, ok := data.(Events.TopicsDeletedEvent)
+		if !ok {
+			return
+		}
+		if _, err := MarkTopicPostsDeleted(db, event.TopicIDs); err != nil {
+			fmt.Printf("Error soft-deleting posts of deleted topics: %v\n", err)
+		}
+	})
+
 	// Subscriber: Count the new topic. Its opening post is counted by the PostCreated handlers.
 	Events.Subscribe(Events.TopicCreated, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.TopicCreatedEvent)

@@ -209,3 +209,24 @@ func GetPostByIdForUser(id int, userID int, db *sql.DB, currencyActive bool) (*E
 
 	return &post, nil
 }
+
+// OpeningPostSQL is a SELECT expression (posts alias p, topics alias t) that is 1 when p is
+// the opening post of a general or lore topic. Opening posts are deleted only with their topic.
+var OpeningPostSQL = fmt.Sprintf(
+	"(t.type IN (%d, %d) AND p.id = (SELECT MIN(op.id) FROM posts op WHERE op.topic_id = p.topic_id AND COALESCE(op.is_deleted, 0) != 1))",
+	Entities.GeneralTopic, Entities.LoreTopic,
+)
+
+// CanDeletePost reports whether userID may delete a post by authorID in subforumID.
+// Opening posts are never deletable on their own.
+func CanDeletePost(userID, authorID, subforumID int, isOpeningPost bool, db *sql.DB) bool {
+	if userID == 0 || isOpeningPost {
+		return false
+	}
+	permission := fmt.Sprintf("subforum_delete_others_post:%d", subforumID)
+	if userID == authorID {
+		permission = fmt.Sprintf("subforum_delete_own_post:%d", subforumID)
+	}
+	ok, err := HasPermission(userID, permission, db)
+	return err == nil && ok
+}
