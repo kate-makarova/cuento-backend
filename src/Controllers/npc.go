@@ -30,7 +30,7 @@ type UpdateNPCRequest struct {
 func GetArcNPCs(c *gin.Context, db *sql.DB) {
 	arcID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid arc ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid arc ID")
 		c.Abort()
 		return
 	}
@@ -53,7 +53,7 @@ func GetArcNPCs(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch NPCs: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch NPCs: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -64,7 +64,7 @@ func GetArcNPCs(c *gin.Context, db *sql.DB) {
 		var n Entities.NPC
 		var avatar, description sql.NullString
 		if err := rows.Scan(&n.ID, &n.Name, &avatar, &description, &n.DisplayOrder); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan NPC: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan NPC: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -83,7 +83,7 @@ func GetArcNPCs(c *gin.Context, db *sql.DB) {
 func GetNPC(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid NPC ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid NPC ID")
 		c.Abort()
 		return
 	}
@@ -94,12 +94,12 @@ func GetNPC(c *gin.Context, db *sql.DB) {
 		"SELECT id, name, avatar, description, display_order FROM npc WHERE id = ?", id,
 	).Scan(&n.ID, &n.Name, &avatar, &description, &n.DisplayOrder)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "NPC not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "NPC not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch NPC: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch NPC: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -128,7 +128,7 @@ func GetNPC(c *gin.Context, db *sql.DB) {
 func SearchNPCs(c *gin.Context, db *sql.DB) {
 	arcID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid arc ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid arc ID")
 		c.Abort()
 		return
 	}
@@ -144,7 +144,7 @@ func SearchNPCs(c *gin.Context, db *sql.DB) {
 		arcID, "%"+name+"%",
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to search NPCs: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to search NPCs: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -155,7 +155,7 @@ func SearchNPCs(c *gin.Context, db *sql.DB) {
 		var n Entities.NPC
 		var avatar, description sql.NullString
 		if err := rows.Scan(&n.ID, &n.Name, &avatar, &description, &n.DisplayOrder); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan NPC: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan NPC: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -174,14 +174,14 @@ func SearchNPCs(c *gin.Context, db *sql.DB) {
 func CreateNPC(c *gin.Context, db *sql.DB) {
 	var req CreateNPCRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if !canEditArc(userID, req.ArcID, db) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this arc"})
+		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this arc")
 		c.Abort()
 		return
 	}
@@ -191,7 +191,7 @@ func CreateNPC(c *gin.Context, db *sql.DB) {
 		req.Name, req.Avatar, req.Description, req.DisplayOrder,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create NPC: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create NPC: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -207,14 +207,14 @@ func CreateNPC(c *gin.Context, db *sql.DB) {
 func UpdateNPC(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid NPC ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid NPC ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateNPCRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -222,9 +222,9 @@ func UpdateNPC(c *gin.Context, db *sql.DB) {
 	var arcID int
 	if err := db.QueryRow("SELECT arc_id FROM npc_arc WHERE npc_id = ?", id).Scan(&arcID); err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "NPC not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "NPC not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch NPC: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch NPC: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -232,7 +232,7 @@ func UpdateNPC(c *gin.Context, db *sql.DB) {
 
 	userID := Services.GetUserIdFromContext(c)
 	if !canEditArc(userID, arcID, db) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this arc"})
+		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this arc")
 		c.Abort()
 		return
 	}
@@ -263,7 +263,7 @@ func UpdateNPC(c *gin.Context, db *sql.DB) {
 
 	args = append(args, id)
 	if _, err := db.Exec("UPDATE npc SET "+strings.Join(setClauses, ", ")+" WHERE id = ?", args...); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update NPC: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update NPC: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -274,7 +274,7 @@ func UpdateNPC(c *gin.Context, db *sql.DB) {
 func DeleteNPC(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid NPC ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid NPC ID")
 		c.Abort()
 		return
 	}
@@ -282,9 +282,9 @@ func DeleteNPC(c *gin.Context, db *sql.DB) {
 	var arcID int
 	if err := db.QueryRow("SELECT arc_id FROM npc_arc WHERE npc_id = ?", id).Scan(&arcID); err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "NPC not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "NPC not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch NPC: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch NPC: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -292,20 +292,20 @@ func DeleteNPC(c *gin.Context, db *sql.DB) {
 
 	userID := Services.GetUserIdFromContext(c)
 	if !canEditArc(userID, arcID, db) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this arc"})
+		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this arc")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("DELETE FROM npc WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete NPC: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete NPC: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "NPC not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "NPC not found")
 		c.Abort()
 		return
 	}
@@ -322,7 +322,7 @@ type NpcTopicItem struct {
 func GetNPCTopics(c *gin.Context, db *sql.DB) {
 	npcID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid NPC ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid NPC ID")
 		c.Abort()
 		return
 	}
@@ -335,7 +335,7 @@ func GetNPCTopics(c *gin.Context, db *sql.DB) {
 		WHERE np.npc_id = ?
 		ORDER BY t.id, p.id`, npcID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch NPC topics: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch NPC topics: "+err.Error())
 		c.Abort()
 		return
 	}

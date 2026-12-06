@@ -29,7 +29,7 @@ func HandleWebSocket(c *gin.Context, db *sql.DB) {
 	site := Services.SiteFor(db)
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -41,7 +41,7 @@ func HandleWebSocket(c *gin.Context, db *sql.DB) {
 		// If user not found or db error, maybe abort?
 		// For now, let's proceed but maybe log it?
 		// Or just return error.
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get user details"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get user details")
 		c.Abort()
 		return
 	}

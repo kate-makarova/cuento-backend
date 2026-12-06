@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"cuento-backend/src/Services"
 	"github.com/gin-gonic/gin"
+	"cuento-backend/src/Services"
 )
 
 // parseDateRange parses date_from, date_to (YYYY-MM-DD) and optional tz_offset
@@ -25,13 +25,13 @@ func parseDateRange(c *gin.Context) (dateFrom, dateTo time.Time, ok bool) {
 	var err error
 	dateFrom, err = time.Parse("2006-01-02", c.Query("date_from"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid date_from: expected YYYY-MM-DD"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid date_from: expected YYYY-MM-DD")
 		c.Abort()
 		return
 	}
 	dateTo, err = time.Parse("2006-01-02", c.Query("date_to"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid date_to: expected YYYY-MM-DD"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid date_to: expected YYYY-MM-DD")
 		c.Abort()
 		return
 	}
@@ -170,7 +170,7 @@ func GetWritingActivity(c *gin.Context, db *sql.DB) {
 		ORDER BY day
 	`, -tzOffset, dateFrom, dateToInclusive)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query writing activity"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query writing activity")
 		c.Abort()
 		return
 	}
@@ -213,7 +213,7 @@ func GetTopWriters(c *gin.Context, db *sql.DB) {
 		LIMIT 10
 	`, dateFrom, dateToInclusive)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query top writers"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query top writers")
 		c.Abort()
 		return
 	}
@@ -259,7 +259,7 @@ func GetTopCharacters(c *gin.Context, db *sql.DB) {
 		LIMIT 10
 	`, dateFrom, dateToInclusive)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query top characters"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query top characters")
 		c.Abort()
 		return
 	}
@@ -340,7 +340,7 @@ func GetEpisodesByFaction(c *gin.Context, db *sql.DB) {
 		int(Entities.InactiveEpisode), dateFrom, dateTo,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query episodes by faction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query episodes by faction")
 		c.Abort()
 		return
 	}
@@ -378,7 +378,7 @@ func GetPostsByFaction(c *gin.Context, db *sql.DB) {
 		ORDER BY post_count DESC
 	`, dateFrom, dateTo)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query posts by faction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query posts by faction")
 		c.Abort()
 		return
 	}

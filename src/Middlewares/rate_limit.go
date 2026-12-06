@@ -44,7 +44,7 @@ func (rl *RateLimiter) Middleware() gin.HandlerFunc {
 		entry.count++
 		if entry.count > rl.max {
 			rl.mu.Unlock()
-			_ = c.Error(&AppError{Code: http.StatusTooManyRequests, Message: "Too many requests, please try again later"})
+			Fail(c, http.StatusTooManyRequests, "Too many requests, please try again later")
 			c.Abort()
 			return
 		}

@@ -21,7 +21,7 @@ func GetPostsByCharacter(c *gin.Context, db *sql.DB) {
 
 	characterID, err := strconv.Atoi(characterIDStr)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid character ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid character ID")
 		c.Abort()
 		return
 	}
@@ -66,13 +66,13 @@ func GetPostsByCharacter(c *gin.Context, db *sql.DB) {
 
 	var configJSON string
 	if err := db.QueryRow("SELECT config FROM custom_field_config WHERE entity_type = 'character_profile'").Scan(&configJSON); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get character profile config: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get character profile config: "+err.Error())
 		c.Abort()
 		return
 	}
 	var customConfig []Entities.CustomFieldConfig
 	if err := json.Unmarshal([]byte(configJSON), &customConfig); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to parse character profile config: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to parse character profile config: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -121,7 +121,7 @@ func GetPostsByCharacter(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, mainArgs...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get posts: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get posts: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -149,7 +149,7 @@ func GetPostsByCharacter(c *gin.Context, db *sql.DB) {
 			}
 		}
 		if err := rows.Scan(values...); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan post data: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan post data: "+err.Error())
 			c.Abort()
 			return
 		}

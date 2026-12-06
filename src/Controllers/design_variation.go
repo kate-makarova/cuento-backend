@@ -19,7 +19,7 @@ type DesignVariationUpdateRequest struct {
 func CreateDesignVariation(c *gin.Context, db *sql.DB) {
 	var req Entities.DesignVariation
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -29,7 +29,7 @@ func CreateDesignVariation(c *gin.Context, db *sql.DB) {
 		req.ClassName, req.Name,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create design variation: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create design variation: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -42,21 +42,21 @@ func CreateDesignVariation(c *gin.Context, db *sql.DB) {
 func DeleteDesignVariation(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	res, err := db.Exec("DELETE FROM design_variations WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete design variation: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete design variation: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rows, _ := res.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Design variation not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Design variation not found")
 		c.Abort()
 		return
 	}
@@ -67,7 +67,7 @@ func DeleteDesignVariation(c *gin.Context, db *sql.DB) {
 func GetDesignVariationList(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, class_name, name FROM design_variations")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get design variations: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get design variations: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -77,7 +77,7 @@ func GetDesignVariationList(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var v Entities.DesignVariation
 		if err := rows.Scan(&v.Id, &v.ClassName, &v.Name); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan design variation: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan design variation: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -94,14 +94,14 @@ func GetDesignVariationList(c *gin.Context, db *sql.DB) {
 func UpdateDesignVariation(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	var req DesignVariationUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -127,14 +127,14 @@ func UpdateDesignVariation(c *gin.Context, db *sql.DB) {
 	query := "UPDATE design_variations SET " + strings.Join(setClauses, ", ") + " WHERE id = ?"
 	res, err := db.Exec(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update design variation: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update design variation: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rows, _ := res.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Design variation not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Design variation not found")
 		c.Abort()
 		return
 	}

@@ -16,14 +16,14 @@ func ProofreadText(c *gin.Context, db *sql.DB) {
 		Text string `json:"text" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "text is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "text is required")
 		c.Abort()
 		return
 	}
 
 	result, err := MCP.ProofreadText(req.Text, db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnprocessableEntity, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusUnprocessableEntity, err.Error())
 		c.Abort()
 		return
 	}
@@ -36,7 +36,7 @@ func ProofreadStream(c *gin.Context, db *sql.DB) {
 		Text string `json:"text" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "text is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "text is required")
 		c.Abort()
 		return
 	}

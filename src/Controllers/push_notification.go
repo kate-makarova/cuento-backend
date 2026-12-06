@@ -22,7 +22,7 @@ type pushUnsubscribeRequest struct {
 func GetVAPIDPublicKey(c *gin.Context, db *sql.DB) {
 	public, _, err := Services.GetOrCreateVAPIDKeys(db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get VAPID key: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get VAPID key: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -32,14 +32,14 @@ func GetVAPIDPublicKey(c *gin.Context, db *sql.DB) {
 func SubscribePushNotifications(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req pushSubscribeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -50,7 +50,7 @@ func SubscribePushNotifications(c *gin.Context, db *sql.DB) {
 		req.P256dh, req.Auth, userID, req.Endpoint,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save subscription: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save subscription: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -60,7 +60,7 @@ func SubscribePushNotifications(c *gin.Context, db *sql.DB) {
 			"INSERT INTO user_push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)",
 			userID, req.Endpoint, req.P256dh, req.Auth,
 		); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save subscription: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save subscription: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -72,14 +72,14 @@ func SubscribePushNotifications(c *gin.Context, db *sql.DB) {
 func UnsubscribePushNotifications(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req pushUnsubscribeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}

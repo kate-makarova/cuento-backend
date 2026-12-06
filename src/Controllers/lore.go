@@ -49,7 +49,7 @@ type LorePage struct {
 func GetLorePagesByTopic(c *gin.Context, db *sql.DB) {
 	topicID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid topic ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid topic ID")
 		c.Abort()
 		return
 	}
@@ -59,7 +59,7 @@ func GetLorePagesByTopic(c *gin.Context, db *sql.DB) {
 		topicID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get lore pages: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get lore pages: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -71,7 +71,7 @@ func GetLorePagesByTopic(c *gin.Context, db *sql.DB) {
 		var isExternalLink sql.NullBool
 		var externalLink sql.NullString
 		if err := rows.Scan(&p.Id, &p.PostId, &p.Name, &p.IsHidden, &p.Order, &isExternalLink, &externalLink); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan lore page: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan lore page: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -102,7 +102,7 @@ type LoreTopicPostRow struct {
 func GetLoreTopicPosts(c *gin.Context, db *sql.DB) {
 	topicID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid topic ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid topic ID")
 		c.Abort()
 		return
 	}
@@ -110,15 +110,15 @@ func GetLoreTopicPosts(c *gin.Context, db *sql.DB) {
 	var topicType Entities.TopicType
 	if err := db.QueryRow("SELECT type FROM topics WHERE id = ?", topicID).Scan(&topicType); err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Topic not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Topic not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch topic: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch topic: "+err.Error())
 		}
 		c.Abort()
 		return
 	}
 	if topicType != Entities.LoreTopic {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Topic is not a lore topic"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Topic is not a lore topic")
 		c.Abort()
 		return
 	}
@@ -130,7 +130,7 @@ func GetLoreTopicPosts(c *gin.Context, db *sql.DB) {
 		WHERE p.topic_id = ? AND (p.is_deleted IS NULL OR p.is_deleted = 0)
 		ORDER BY p.date_created ASC`, topicID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get posts: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get posts: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -145,7 +145,7 @@ func GetLoreTopicPosts(c *gin.Context, db *sql.DB) {
 		var lpIsExternalLink sql.NullBool
 		var lpExternalLink sql.NullString
 		if err := rows.Scan(&row.Id, &row.DateCreated, &lpName, &lpIsHidden, &lpOrder, &lpIsExternalLink, &lpExternalLink); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan row: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan row: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -256,21 +256,21 @@ func CreateLoreTopic(c *gin.Context, db *sql.DB) {
 func UpdateLoreTopic(c *gin.Context, db *sql.DB) {
 	topicID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid topic ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid topic ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateLoreTopicRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -280,9 +280,9 @@ func UpdateLoreTopic(c *gin.Context, db *sql.DB) {
 	var topicType Entities.TopicType
 	if err := db.QueryRow("SELECT author_user_id, subforum_id, type FROM topics WHERE id = ?", topicID).Scan(&authorUserID, &subforumID, &topicType); err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Topic not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Topic not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch topic details: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch topic details: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -291,14 +291,14 @@ func UpdateLoreTopic(c *gin.Context, db *sql.DB) {
 	var currentStatus Entities.TopicStatus
 	if err := db.QueryRow("SELECT status FROM topics WHERE id = ?", topicID).Scan(&currentStatus); err == nil {
 		if currentStatus == Entities.FullTopic {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Cannot update a full topic"})
+			Middlewares.Fail(c, http.StatusForbidden, "Cannot update a full topic")
 			c.Abort()
 			return
 		}
 	}
 
 	if topicType != Entities.LoreTopic {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Only lore topics can be updated via this endpoint"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Only lore topics can be updated via this endpoint")
 		c.Abort()
 		return
 	}
@@ -317,13 +317,13 @@ func UpdateLoreTopic(c *gin.Context, db *sql.DB) {
 	}
 
 	if !canEdit {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this topic"})
+		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this topic")
 		c.Abort()
 		return
 	}
 
 	if req.Status != nil && *req.Status == Entities.FullTopic {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "FullTopic status cannot be set manually"})
+		Middlewares.Fail(c, http.StatusForbidden, "FullTopic status cannot be set manually")
 		c.Abort()
 		return
 	}
@@ -351,7 +351,7 @@ func UpdateLoreTopic(c *gin.Context, db *sql.DB) {
 
 	args = append(args, topicID)
 	if _, err := db.Exec("UPDATE topics SET "+strings.Join(setClauses, ", ")+" WHERE id = ?", args...); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update topic: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update topic: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -399,7 +399,7 @@ type UpdateLorePageRequest struct {
 func CreateLorePage(c *gin.Context, db *sql.DB) {
 	var req CreateLorePageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -407,13 +407,13 @@ func CreateLorePage(c *gin.Context, db *sql.DB) {
 	isExternal := req.IsExternalLink != nil && *req.IsExternalLink
 	if isExternal {
 		if req.ExternalLink == nil || *req.ExternalLink == "" {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "external_link is required for external link pages"})
+			Middlewares.Fail(c, http.StatusBadRequest, "external_link is required for external link pages")
 			c.Abort()
 			return
 		}
 	} else {
 		if req.PostId == nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "post_id is required for non-external pages"})
+			Middlewares.Fail(c, http.StatusBadRequest, "post_id is required for non-external pages")
 			c.Abort()
 			return
 		}
@@ -424,7 +424,7 @@ func CreateLorePage(c *gin.Context, db *sql.DB) {
 		req.TopicId, req.PostId, req.Name, req.IsHidden, req.Order, req.IsExternalLink, req.ExternalLink,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create lore page: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create lore page: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -456,26 +456,26 @@ func isFirstLorePage(db *sql.DB, pageID int64) (bool, error) {
 func UpdateLorePage(c *gin.Context, db *sql.DB) {
 	pageID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid lore page ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid lore page ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateLorePageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	isFirst, err := isFirstLorePage(db, pageID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check page position: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check page position: "+err.Error())
 		c.Abort()
 		return
 	}
 	if isFirst && req.IsHidden {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "The index lore page cannot be hidden"})
+		Middlewares.Fail(c, http.StatusForbidden, "The index lore page cannot be hidden")
 		c.Abort()
 		return
 	}
@@ -493,13 +493,13 @@ func UpdateLorePage(c *gin.Context, db *sql.DB) {
 		)
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update lore page: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update lore page: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Lore page not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Lore page not found")
 		c.Abort()
 		return
 	}
@@ -526,32 +526,32 @@ func UpdateLorePage(c *gin.Context, db *sql.DB) {
 func DeleteLorePage(c *gin.Context, db *sql.DB) {
 	pageID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid lore page ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid lore page ID")
 		c.Abort()
 		return
 	}
 
 	isFirst, err := isFirstLorePage(db, pageID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check page position: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check page position: "+err.Error())
 		c.Abort()
 		return
 	}
 	if isFirst {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "The index lore page cannot be deleted"})
+		Middlewares.Fail(c, http.StatusForbidden, "The index lore page cannot be deleted")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("DELETE FROM lore_pages WHERE id = ?", pageID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete lore page: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete lore page: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Lore page not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Lore page not found")
 		c.Abort()
 		return
 	}

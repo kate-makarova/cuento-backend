@@ -84,7 +84,7 @@ type PublishUserDataProcessingRequest struct {
 func GetUserDataProcessingList(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -100,7 +100,7 @@ func GetUserDataProcessingList(c *gin.Context, db *sql.DB) {
 		userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch processing list: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch processing list: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -117,7 +117,7 @@ func GetUserDataProcessingList(c *gin.Context, db *sql.DB) {
 			&r.OriginalPostCount, &r.ParsedPostCount,
 			&r.ForumDomain, &urlsJSON, &charMapJSON,
 		); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan processing row: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan processing row: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -126,7 +126,7 @@ func GetUserDataProcessingList(c *gin.Context, db *sql.DB) {
 		}
 		r.UserCharacterMap, err = DecodeUserCharacterMap(charMapJSON)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: fmt.Sprintf("Failed to decode character map of processing %d: %s", r.Id, err.Error())})
+			Middlewares.Fail(c, http.StatusInternalServerError, fmt.Sprintf("Failed to decode character map of processing %d: %s", r.Id, err.Error()))
 			c.Abort()
 			return
 		}
@@ -140,7 +140,7 @@ func GetUserDataProcessingList(c *gin.Context, db *sql.DB) {
 func GetUserDataProcessing(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -163,17 +163,17 @@ func GetUserDataProcessing(c *gin.Context, db *sql.DB) {
 		&r.ForumDomain, &urlsJSON, &charMapJSON,
 	)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Processing record not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Processing record not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch processing: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch processing: "+err.Error())
 		c.Abort()
 		return
 	}
 	if r.UserId != userID {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Access denied"})
+		Middlewares.Fail(c, http.StatusForbidden, "Access denied")
 		c.Abort()
 		return
 	}
@@ -182,7 +182,7 @@ func GetUserDataProcessing(c *gin.Context, db *sql.DB) {
 	}
 	r.UserCharacterMap, err = DecodeUserCharacterMap(charMapJSON)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to decode character map: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to decode character map: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -194,14 +194,14 @@ func GetUserDataProcessing(c *gin.Context, db *sql.DB) {
 func CreateUserDataProcessing(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req CreateUserDataProcessingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -210,7 +210,7 @@ func CreateUserDataProcessing(c *gin.Context, db *sql.DB) {
 	urls := generateExtractionUrls(req.ForumDomain, req.OriginalTopicId, req.OriginalPostCount)
 	urlsJSON, err := json.Marshal(urls)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to encode URLs: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to encode URLs: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -220,14 +220,14 @@ func CreateUserDataProcessing(c *gin.Context, db *sql.DB) {
 		now, userID, UserDataProcessingStatusPending, req.OriginalTopicId, req.OriginalPostCount, req.ForumDomain, urlsJSON,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create processing: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create processing: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	id, err := res.LastInsertId()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get processing ID: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get processing ID: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -247,14 +247,14 @@ func CreateUserDataProcessing(c *gin.Context, db *sql.DB) {
 func ProcessMybbTopicJson(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req ProcessMybbTopicRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -264,17 +264,17 @@ func ProcessMybbTopicJson(c *gin.Context, db *sql.DB) {
 	var forumDomain string
 	err := db.QueryRow("SELECT user_id, COALESCE(original_topic_id, ''), COALESCE(forum_domain, '') FROM user_data_processing WHERE id = ?", req.ProcessingId).Scan(&ownerID, &originalTopicId, &forumDomain)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Processing record not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Processing record not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to verify processing: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to verify processing: "+err.Error())
 		c.Abort()
 		return
 	}
 	if ownerID != userID {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Access denied"})
+		Middlewares.Fail(c, http.StatusForbidden, "Access denied")
 		c.Abort()
 		return
 	}
@@ -283,7 +283,7 @@ func ProcessMybbTopicJson(c *gin.Context, db *sql.DB) {
 		Response []MybbPostEntry `json:"response"`
 	}
 	if err := json.Unmarshal([]byte(req.JsonBlob), &apiResponse); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid JSON blob: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid JSON blob: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -324,7 +324,7 @@ func ProcessMybbTopicJson(c *gin.Context, db *sql.DB) {
 			now, req.ProcessingId,
 		)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save post " + post.Id + ": " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save post "+post.Id+": "+err.Error())
 			c.Abort()
 			return
 		}
@@ -344,7 +344,7 @@ func ProcessMybbTopicJson(c *gin.Context, db *sql.DB) {
 	}
 	charMap, err := DecodeUserCharacterMap(existingMapJSON)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to decode character map: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to decode character map: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -389,14 +389,14 @@ func ProcessMybbTopicJson(c *gin.Context, db *sql.DB) {
 func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req PublishUserDataProcessingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -405,17 +405,17 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 	var ownerID int
 	err := db.QueryRow("SELECT user_id FROM user_data_processing WHERE id = ?", req.ProcessingId).Scan(&ownerID)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Processing record not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Processing record not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to verify processing: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to verify processing: "+err.Error())
 		c.Abort()
 		return
 	}
 	if ownerID != userID {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Access denied"})
+		Middlewares.Fail(c, http.StatusForbidden, "Access denied")
 		c.Abort()
 		return
 	}
@@ -426,12 +426,12 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 	var topicName string
 	err = db.QueryRow("SELECT COALESCE(subforum_id, 0), type, name FROM topics WHERE id = ?", req.TopicId).Scan(&subforumID, &topicType, &topicName)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Target topic not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Target topic not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to verify topic: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to verify topic: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -460,7 +460,7 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 		Services.LogDBError(db, "querying topics", err)
 	}
 	if userParticipates == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not participating in this topic"})
+		Middlewares.Fail(c, http.StatusForbidden, "You are not participating in this topic")
 		c.Abort()
 		return
 	}
@@ -477,7 +477,7 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 			Services.LogDBError(db, "querying episode_character", err)
 		}
 		if charParticipates == 0 {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: fmt.Sprintf("Character %d is not participating in this topic", charID)})
+			Middlewares.Fail(c, http.StatusBadRequest, fmt.Sprintf("Character %d is not participating in this topic", charID))
 			c.Abort()
 			return
 		}
@@ -495,12 +495,12 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 		var charUserID int
 		err := db.QueryRow("SELECT user_id FROM character_base WHERE id = ?", charID).Scan(&charUserID)
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: fmt.Sprintf("Character %d not found", charID)})
+			Middlewares.Fail(c, http.StatusNotFound, fmt.Sprintf("Character %d not found", charID))
 			c.Abort()
 			return
 		}
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: fmt.Sprintf("Failed to resolve character %d: %s", charID, err.Error())})
+			Middlewares.Fail(c, http.StatusInternalServerError, fmt.Sprintf("Failed to resolve character %d: %s", charID, err.Error()))
 			c.Abort()
 			return
 		}
@@ -523,7 +523,7 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 		req.ProcessingId,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch migration rows: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch migration rows: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -540,7 +540,7 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 		var r pendingRow
 		if err := rows.Scan(&r.migrationId, &r.originalPostId, &r.originalUserId, &r.originalName, &r.content); err != nil {
 			rows.Close()
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan migration row: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan migration row: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -567,7 +567,7 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 
 		tx, err := db.Begin()
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -585,7 +585,7 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 		)
 		if err != nil {
 			tx.Rollback()
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to insert post: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to insert post: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -593,7 +593,7 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 		postID, err := res.LastInsertId()
 		if err != nil {
 			tx.Rollback()
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get post ID: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get post ID: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -606,13 +606,13 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 		)
 		if err != nil {
 			tx.Rollback()
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update migration record: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update migration record: "+err.Error())
 			c.Abort()
 			return
 		}
 
 		if err := tx.Commit(); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -705,14 +705,14 @@ type UpdateUserCharacterMapRequest struct {
 func UpdateUserCharacterMap(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req UpdateUserCharacterMapRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -720,17 +720,17 @@ func UpdateUserCharacterMap(c *gin.Context, db *sql.DB) {
 	var ownerID int
 	err := db.QueryRow("SELECT user_id FROM user_data_processing WHERE id = ?", req.ProcessingId).Scan(&ownerID)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Processing record not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Processing record not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to verify processing: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to verify processing: "+err.Error())
 		c.Abort()
 		return
 	}
 	if ownerID != userID {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Access denied"})
+		Middlewares.Fail(c, http.StatusForbidden, "Access denied")
 		c.Abort()
 		return
 	}
@@ -741,7 +741,7 @@ func UpdateUserCharacterMap(c *gin.Context, db *sql.DB) {
 	}
 	charMap, err := DecodeUserCharacterMap(existingMapJSON)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to decode character map: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to decode character map: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -749,7 +749,7 @@ func UpdateUserCharacterMap(c *gin.Context, db *sql.DB) {
 	for key, charID := range req.UserMap {
 		existing, known := charMap[key]
 		if !known {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: fmt.Sprintf("Unknown original user %q", key)})
+			Middlewares.Fail(c, http.StatusBadRequest, fmt.Sprintf("Unknown original user %q", key))
 			c.Abort()
 			return
 		}
@@ -757,12 +757,12 @@ func UpdateUserCharacterMap(c *gin.Context, db *sql.DB) {
 		var charUserID int
 		err := db.QueryRow("SELECT name, user_id FROM character_base WHERE id = ?", charID).Scan(&charName, &charUserID)
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: fmt.Sprintf("Character %d not found", charID)})
+			Middlewares.Fail(c, http.StatusNotFound, fmt.Sprintf("Character %d not found", charID))
 			c.Abort()
 			return
 		}
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: fmt.Sprintf("Failed to resolve character %d: %s", charID, err.Error())})
+			Middlewares.Fail(c, http.StatusInternalServerError, fmt.Sprintf("Failed to resolve character %d: %s", charID, err.Error()))
 			c.Abort()
 			return
 		}
@@ -780,7 +780,7 @@ func UpdateUserCharacterMap(c *gin.Context, db *sql.DB) {
 	charMapJSON, _ := json.Marshal(charMap)
 	_, err = db.Exec("UPDATE user_data_processing SET user_character_map = ? WHERE id = ?", charMapJSON, req.ProcessingId)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update character map: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update character map: "+err.Error())
 		c.Abort()
 		return
 	}

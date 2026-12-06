@@ -34,7 +34,7 @@ func scanWorkflow(row *sql.Row) (*Entities.Workflow, error) {
 func AdminListWorkflows(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query(workflowSelectQuery)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to list workflows: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to list workflows: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -46,7 +46,7 @@ func AdminListWorkflows(c *gin.Context, db *sql.DB) {
 		var config []byte
 		var eventConfig []byte
 		if err := rows.Scan(&w.Id, &w.EventName, &w.SubforumIds, &w.HandlerFunction, &config, &eventConfig); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan workflow: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan workflow: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -72,7 +72,7 @@ func AdminCreateWorkflow(c *gin.Context, db *sql.DB) {
 		EventConfig     *json.RawMessage `json:"event_config"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -87,7 +87,7 @@ func AdminCreateWorkflow(c *gin.Context, db *sql.DB) {
 		req.EventName, req.SubforumIds, req.HandlerFunction, []byte(req.Config), eventConfigArg,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create workflow: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create workflow: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -96,7 +96,7 @@ func AdminCreateWorkflow(c *gin.Context, db *sql.DB) {
 	row := db.QueryRow(workflowSelectQuery+" WHERE id = ?", id)
 	workflow, err := scanWorkflow(row)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch workflow: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch workflow: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -107,7 +107,7 @@ func AdminCreateWorkflow(c *gin.Context, db *sql.DB) {
 func AdminUpdateWorkflow(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
@@ -120,14 +120,14 @@ func AdminUpdateWorkflow(c *gin.Context, db *sql.DB) {
 		EventConfig     *json.RawMessage `json:"event_config"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	var exists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM workflows WHERE id = ?)", id).Scan(&exists); err != nil || !exists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Workflow not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Workflow not found")
 		c.Abort()
 		return
 	}
@@ -160,7 +160,7 @@ func AdminUpdateWorkflow(c *gin.Context, db *sql.DB) {
 		args = append(args, id)
 		query := "UPDATE workflows SET " + strings.Join(setClauses, ", ") + " WHERE id = ?"
 		if _, err := db.Exec(query, args...); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update workflow: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update workflow: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -169,7 +169,7 @@ func AdminUpdateWorkflow(c *gin.Context, db *sql.DB) {
 	row := db.QueryRow(workflowSelectQuery+" WHERE id = ?", id)
 	workflow, err := scanWorkflow(row)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch workflow: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch workflow: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -180,21 +180,21 @@ func AdminUpdateWorkflow(c *gin.Context, db *sql.DB) {
 func AdminDeleteWorkflow(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	res, err := db.Exec("DELETE FROM workflows WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete workflow: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete workflow: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rows, _ := res.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Workflow not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Workflow not found")
 		c.Abort()
 		return
 	}

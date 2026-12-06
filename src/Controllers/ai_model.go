@@ -54,7 +54,7 @@ func scanAIModel(row *sql.Row) (AIModelResponse, error) {
 
 func AdminListAIModels(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Superuser access required"})
+		Middlewares.Fail(c, http.StatusForbidden, "Superuser access required")
 		c.Abort()
 		return
 	}
@@ -63,7 +63,7 @@ func AdminListAIModels(c *gin.Context, db *sql.DB) {
 		`SELECT id, name, size, api_address, api_key, machine_name, is_active, protocol_type, model_type
 		 FROM ai_models ORDER BY size ASC, id ASC`)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get AI models: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get AI models: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -82,14 +82,14 @@ func AdminListAIModels(c *gin.Context, db *sql.DB) {
 
 func AdminGetAIModel(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Superuser access required"})
+		Middlewares.Fail(c, http.StatusForbidden, "Superuser access required")
 		c.Abort()
 		return
 	}
 
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid model ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid model ID")
 		c.Abort()
 		return
 	}
@@ -98,7 +98,7 @@ func AdminGetAIModel(c *gin.Context, db *sql.DB) {
 		`SELECT id, name, size, api_address, api_key, machine_name, is_active, protocol_type, model_type
 		 FROM ai_models WHERE id = ?`, id))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "AI model not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "AI model not found")
 		c.Abort()
 		return
 	}
@@ -107,14 +107,14 @@ func AdminGetAIModel(c *gin.Context, db *sql.DB) {
 
 func AdminCreateAIModel(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Superuser access required"})
+		Middlewares.Fail(c, http.StatusForbidden, "Superuser access required")
 		c.Abort()
 		return
 	}
 
 	var req CreateAIModelRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -125,7 +125,7 @@ func AdminCreateAIModel(c *gin.Context, db *sql.DB) {
 		req.Name, req.Size, req.ApiAddress, req.ApiKey, req.MachineName, req.IsActive, req.ProtocolType, req.ModelType,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create AI model: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create AI model: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -135,7 +135,7 @@ func AdminCreateAIModel(c *gin.Context, db *sql.DB) {
 		`SELECT id, name, size, api_address, api_key, machine_name, is_active, protocol_type, model_type
 		 FROM ai_models WHERE id = ?`, newID))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch created AI model"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch created AI model")
 		c.Abort()
 		return
 	}
@@ -144,21 +144,21 @@ func AdminCreateAIModel(c *gin.Context, db *sql.DB) {
 
 func AdminUpdateAIModel(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Superuser access required"})
+		Middlewares.Fail(c, http.StatusForbidden, "Superuser access required")
 		c.Abort()
 		return
 	}
 
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid model ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid model ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateAIModelRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -208,7 +208,7 @@ func AdminUpdateAIModel(c *gin.Context, db *sql.DB) {
 		`SELECT id, name, size, api_address, api_key, machine_name, is_active, protocol_type, model_type
 		 FROM ai_models WHERE id = ?`, id))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "AI model not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "AI model not found")
 		c.Abort()
 		return
 	}
@@ -219,7 +219,7 @@ func AdminUpdateAIModel(c *gin.Context, db *sql.DB) {
 // Accepts {"source": "db"} or {"source": "openrouter", "api_key": "sk-..."}.
 func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Superuser access required"})
+		Middlewares.Fail(c, http.StatusForbidden, "Superuser access required")
 		c.Abort()
 		return
 	}
@@ -230,7 +230,7 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 		FreeOnly *bool  `json:"free_only"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -243,7 +243,7 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 		MCP.SwitchPool(db, MCP.NewAIModelPool(db))
 	case "openrouter":
 		if req.APIKey == "" {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "api_key is required for openrouter"})
+			Middlewares.Fail(c, http.StatusBadRequest, "api_key is required for openrouter")
 			c.Abort()
 			return
 		}
@@ -267,7 +267,7 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 		MCP.SwitchPool(db, MCP.NewOpenRouterModelPool(req.APIKey, freeOnlyStr != "n"))
 	case "groq":
 		if req.APIKey == "" {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "api_key is required for groq"})
+			Middlewares.Fail(c, http.StatusBadRequest, "api_key is required for groq")
 			c.Abort()
 			return
 		}
@@ -279,7 +279,7 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 		}
 		MCP.SwitchPool(db, MCP.NewGroqModelPool(req.APIKey))
 	default:
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "unknown source: " + req.Source})
+		Middlewares.Fail(c, http.StatusBadRequest, "unknown source: "+req.Source)
 		c.Abort()
 		return
 	}
@@ -289,7 +289,7 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 
 func AdminGetPoolStatus(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Superuser access required"})
+		Middlewares.Fail(c, http.StatusForbidden, "Superuser access required")
 		c.Abort()
 		return
 	}
@@ -308,7 +308,7 @@ func AdminGetPoolStatus(c *gin.Context, db *sql.DB) {
 
 func AdminListAvailablePoolModels(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Superuser access required"})
+		Middlewares.Fail(c, http.StatusForbidden, "Superuser access required")
 		c.Abort()
 		return
 	}
@@ -318,13 +318,13 @@ func AdminListAvailablePoolModels(c *gin.Context, db *sql.DB) {
 	case "openrouter":
 		apiKey, _ := Services.GetGlobalSetting("openrouter_api_key", db)
 		if apiKey == "" {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "OpenRouter API key is not configured"})
+			Middlewares.Fail(c, http.StatusBadRequest, "OpenRouter API key is not configured")
 			c.Abort()
 			return
 		}
 		models, err := MCP.FetchOpenRouterModels(apiKey)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadGateway, Message: "Failed to fetch models from OpenRouter: " + err.Error()})
+			Middlewares.Fail(c, http.StatusBadGateway, "Failed to fetch models from OpenRouter: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -332,13 +332,13 @@ func AdminListAvailablePoolModels(c *gin.Context, db *sql.DB) {
 	case "groq":
 		apiKey, _ := Services.GetGlobalSetting("groq_api_key", db)
 		if apiKey == "" {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Groq API key is not configured"})
+			Middlewares.Fail(c, http.StatusBadRequest, "Groq API key is not configured")
 			c.Abort()
 			return
 		}
 		models, err := MCP.FetchGroqModels(apiKey)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadGateway, Message: "Failed to fetch models from Groq: " + err.Error()})
+			Middlewares.Fail(c, http.StatusBadGateway, "Failed to fetch models from Groq: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -350,26 +350,26 @@ func AdminListAvailablePoolModels(c *gin.Context, db *sql.DB) {
 
 func AdminDeleteAIModel(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Superuser access required"})
+		Middlewares.Fail(c, http.StatusForbidden, "Superuser access required")
 		c.Abort()
 		return
 	}
 
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid model ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid model ID")
 		c.Abort()
 		return
 	}
 
 	res, err := db.Exec("DELETE FROM ai_models WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete AI model: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete AI model: "+err.Error())
 		c.Abort()
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "AI model not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "AI model not found")
 		c.Abort()
 		return
 	}

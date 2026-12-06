@@ -60,7 +60,7 @@ type UpdateArcRequest struct {
 func GetArcList(c *gin.Context, db *sql.DB) {
 	var req GetArcListRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -105,7 +105,7 @@ func GetArcList(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch arcs: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch arcs: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -118,7 +118,7 @@ func GetArcList(c *gin.Context, db *sql.DB) {
 		var creatorID sql.NullInt64
 		var imageURL sql.NullString
 		if err := rows.Scan(&a.ID, &a.Title, &a.IsPublic, &a.Status, &imageURL, &creatorID); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan arc: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan arc: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -206,7 +206,7 @@ func GetArcList(c *gin.Context, db *sql.DB) {
 func GetArc(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid arc ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid arc ID")
 		c.Abort()
 		return
 	}
@@ -219,19 +219,19 @@ func GetArc(c *gin.Context, db *sql.DB) {
 	err = db.QueryRow("SELECT id, title, description, is_public, status, image_url, creator_id, subforum_id FROM arcs WHERE id = ?", id).
 		Scan(&a.ID, &a.Title, &description, &a.IsPublic, &a.Status, &imageURL, &creatorID, &subforumID)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Arc not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Arc not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch arc: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch arc: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if !a.IsPublic && userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "This arc is not public"})
+		Middlewares.Fail(c, http.StatusForbidden, "This arc is not public")
 		c.Abort()
 		return
 	}
@@ -310,7 +310,7 @@ func GetArc(c *gin.Context, db *sql.DB) {
 func CreateArc(c *gin.Context, db *sql.DB) {
 	var req CreateArcRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -319,7 +319,7 @@ func CreateArc(c *gin.Context, db *sql.DB) {
 
 	canCreate, _ := Services.HasPermission(userID, "/arc/create", db)
 	if !canCreate {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to create arcs"})
+		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to create arcs")
 		c.Abort()
 		return
 	}
@@ -329,7 +329,7 @@ func CreateArc(c *gin.Context, db *sql.DB) {
 		req.Title, req.Description, req.IsPublic, req.Status, req.ImageURL, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create arc: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create arc: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -375,14 +375,14 @@ func CreateArc(c *gin.Context, db *sql.DB) {
 func UpdateArc(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid arc ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid arc ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateArcRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -397,9 +397,9 @@ func UpdateArc(c *gin.Context, db *sql.DB) {
 	var creatorID sql.NullInt64
 	if err := db.QueryRow("SELECT creator_id FROM arcs WHERE id = ?", id).Scan(&creatorID); err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Arc not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Arc not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch arc: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch arc: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -418,7 +418,7 @@ func UpdateArc(c *gin.Context, db *sql.DB) {
 	if !isCreator && !isGM {
 		hasPerm, _ := Services.HasPermission(userID, "/arc/update/:id", db)
 		if !hasPerm {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this arc"})
+			Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this arc")
 			c.Abort()
 			return
 		}
@@ -451,7 +451,7 @@ func UpdateArc(c *gin.Context, db *sql.DB) {
 		query := "UPDATE arcs SET " + strings.Join(setClauses, ", ") + " WHERE id = ?"
 		args = append(args, id)
 		if _, err := db.Exec(query, args...); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update arc: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update arc: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -516,7 +516,7 @@ func UpdateArc(c *gin.Context, db *sql.DB) {
 func DeleteArc(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid arc ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid arc ID")
 		c.Abort()
 		return
 	}
@@ -524,20 +524,20 @@ func DeleteArc(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	hasPerm, _ := Services.HasPermission(userID, "/arc/delete/:id", db)
 	if !hasPerm {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to delete arcs"})
+		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to delete arcs")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("DELETE FROM arcs WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete arc: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete arc: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Arc not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Arc not found")
 		c.Abort()
 		return
 	}
@@ -579,7 +579,7 @@ type ArcEpisodeListItem struct {
 func GetArcEpisodes(c *gin.Context, db *sql.DB) {
 	arcID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid arc ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid arc ID")
 		c.Abort()
 		return
 	}
@@ -589,19 +589,19 @@ func GetArcEpisodes(c *gin.Context, db *sql.DB) {
 	// Check arc visibility for guests
 	var isPublic bool
 	if err := db.QueryRow("SELECT is_public FROM arcs WHERE id = ?", arcID).Scan(&isPublic); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Arc not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Arc not found")
 		c.Abort()
 		return
 	}
 	if userID == 0 && !isPublic {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "This arc is not public"})
+		Middlewares.Fail(c, http.StatusForbidden, "This arc is not public")
 		c.Abort()
 		return
 	}
 
 	visibleSubforumIDs, err := Services.GetVisibleSubforums(userID, "subforum_read", db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to determine visible subforums: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to determine visible subforums: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -631,7 +631,7 @@ func GetArcEpisodes(c *gin.Context, db *sql.DB) {
 		subforumArgs...,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch episodes: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch episodes: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -645,7 +645,7 @@ func GetArcEpisodes(c *gin.Context, db *sql.DB) {
 		var authorID sql.NullInt64
 		var authorUsername sql.NullString
 		if err := rows.Scan(&ep.ID, &ep.TopicID, &ep.Title, &ep.Status, &lastPostDate, &authorID, &authorUsername); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan episode: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan episode: "+err.Error())
 			c.Abort()
 			return
 		}

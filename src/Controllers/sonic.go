@@ -35,7 +35,7 @@ func GetSonicBuckets(c *gin.Context) {
 func GetSonicCursors(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT bucket, last_id, date_ingested FROM sonic_ingest_cursor")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch cursors: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch cursors: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -71,7 +71,7 @@ func CatchUpSonicBucket(c *gin.Context, db *sql.DB) {
 	bucket := c.Param("bucket")
 
 	if !isKnownBucket(bucket) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Unknown bucket: " + bucket})
+		Middlewares.Fail(c, http.StatusBadRequest, "Unknown bucket: "+bucket)
 		c.Abort()
 		return
 	}
@@ -92,7 +92,7 @@ func CatchUpSonicBucket(c *gin.Context, db *sql.DB) {
 	}
 
 	if ingestErr != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: ingestErr.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, ingestErr.Error())
 		c.Abort()
 		return
 	}
@@ -104,7 +104,7 @@ func CatchUpSonicBucket(c *gin.Context, db *sql.DB) {
 			bucket, lastId, time.Now(),
 		)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update cursor: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update cursor: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -311,7 +311,7 @@ type SearchResultItem struct {
 func parseSearchParams(c *gin.Context, db *sql.DB) (term string, buckets []string, filterSubforum, filterAuthor int, visibleSet map[int]bool, ok bool) {
 	term = strings.TrimSpace(c.Query("q"))
 	if term == "" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Missing search query"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Missing search query")
 		c.Abort()
 		return
 	}
@@ -324,7 +324,7 @@ func parseSearchParams(c *gin.Context, db *sql.DB) (term string, buckets []strin
 			}
 		}
 		if len(buckets) == 0 {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "No valid buckets specified"})
+			Middlewares.Fail(c, http.StatusBadRequest, "No valid buckets specified")
 			c.Abort()
 			return
 		}

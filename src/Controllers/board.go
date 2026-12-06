@@ -51,7 +51,7 @@ func GetBoard(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query("SELECT setting_name, setting_value FROM global_settings WHERE setting_name IN ('site_name', 'domain', 'posts_per_page', 'visual_navlinks_after_header_panel', 'auto_archiving_show_page_link', 'auto_archiving_enabled', 'auto_archiving_days', 'show_content_warnings', 'use_rating_system', 'site_max_rating', 'blur_content_starting_from_rate', 'use_image_uploading', 'user_avatar_width', 'user_avatar_height', 'user_avatar_less', 'character_avatar_width', 'character_avatar_height')")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get global settings: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get global settings: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -61,7 +61,7 @@ func GetBoard(c *gin.Context, db *sql.DB) {
 		var name string
 		var nullValue sql.NullString
 		if err := rows.Scan(&name, &nullValue); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan settings: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan settings: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -108,7 +108,7 @@ func GetBoard(c *gin.Context, db *sql.DB) {
 
 	rows, err = db.Query("SELECT stat_name, stat_value, stat_secondary FROM global_stats WHERE stat_name IN ('total_user_number', 'total_active_character_number', 'total_episode_number', 'total_topic_number', 'total_post_number', 'total_episode_post_number', 'last_user')")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get global stats: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get global stats: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -119,7 +119,7 @@ func GetBoard(c *gin.Context, db *sql.DB) {
 		var value sql.NullInt64
 		var secondary sql.NullString
 		if err := rows.Scan(&name, &value, &secondary); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan stats: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan stats: "+err.Error())
 			c.Abort()
 			return
 		}

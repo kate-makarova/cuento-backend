@@ -18,7 +18,7 @@ import (
 func authenticateExternalApp(c *gin.Context, db *sql.DB) (int, bool) {
 	apiKey := c.GetHeader("X-Api-Key")
 	if apiKey == "" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Missing API key"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Missing API key")
 		c.Abort()
 		return 0, false
 	}
@@ -28,17 +28,17 @@ func authenticateExternalApp(c *gin.Context, db *sql.DB) (int, bool) {
 	err := db.QueryRow("SELECT id, status FROM external_apps WHERE api_key = ?", apiKey).
 		Scan(&appId, &appStatus)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Invalid API key"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Invalid API key")
 		c.Abort()
 		return 0, false
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to authenticate"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to authenticate")
 		c.Abort()
 		return 0, false
 	}
 	if !appStatus {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "External app is inactive"})
+		Middlewares.Fail(c, http.StatusForbidden, "External app is inactive")
 		c.Abort()
 		return 0, false
 	}
@@ -54,7 +54,7 @@ func ExternalAppPost(c *gin.Context, db *sql.DB) {
 
 	var appUserId sql.NullInt64
 	if err := db.QueryRow("SELECT user_id FROM external_apps WHERE id = ?", appId).Scan(&appUserId); err != nil || !appUserId.Valid {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "External app has no associated user"})
+		Middlewares.Fail(c, http.StatusForbidden, "External app has no associated user")
 		c.Abort()
 		return
 	}
@@ -65,7 +65,7 @@ func ExternalAppPost(c *gin.Context, db *sql.DB) {
 		Content string `json:"content" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -75,15 +75,15 @@ func ExternalAppPost(c *gin.Context, db *sql.DB) {
 	if err := db.QueryRow("SELECT COALESCE(subforum_id, 0), status FROM topics WHERE id = ?", req.TopicId).
 		Scan(&subforumId, &topicStatus); err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Topic not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Topic not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check topic"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check topic")
 		}
 		c.Abort()
 		return
 	}
 	if topicStatus == Entities.FullTopic {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Topic has reached its post limit"})
+		Middlewares.Fail(c, http.StatusForbidden, "Topic has reached its post limit")
 		c.Abort()
 		return
 	}
@@ -93,7 +93,7 @@ func ExternalAppPost(c *gin.Context, db *sql.DB) {
 		"SELECT EXISTS(SELECT 1 FROM external_app_permissions WHERE external_app_id = ? AND subforum_id = ? AND permission = ?)",
 		appId, subforumId, string(Entities.ExternalAppPermissionPost),
 	).Scan(&hasPermission); err != nil || !hasPermission {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "External app does not have post permission for this subforum"})
+		Middlewares.Fail(c, http.StatusForbidden, "External app does not have post permission for this subforum")
 		c.Abort()
 		return
 	}
@@ -103,7 +103,7 @@ func ExternalAppPost(c *gin.Context, db *sql.DB) {
 		req.TopicId, userId, req.Content,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create post: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create post: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -123,7 +123,7 @@ func ExternalAppGetPost(c *gin.Context, db *sql.DB) {
 
 	postId, err := strconv.Atoi(c.Param("id"))
 	if err != nil || postId <= 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid post id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid post id")
 		c.Abort()
 		return
 	}
@@ -138,12 +138,12 @@ func ExternalAppGetPost(c *gin.Context, db *sql.DB) {
 		WHERE p.id = ? AND (p.is_deleted IS NULL OR p.is_deleted = 0)
 	`, postId).Scan(&subforumId, &content, &authorUserId)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Post not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Post not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get post"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get post")
 		c.Abort()
 		return
 	}
@@ -153,7 +153,7 @@ func ExternalAppGetPost(c *gin.Context, db *sql.DB) {
 		"SELECT EXISTS(SELECT 1 FROM external_app_permissions WHERE external_app_id = ? AND subforum_id = ? AND permission = ?)",
 		appId, subforumId, string(Entities.ExternalAppPermissionGetPost),
 	).Scan(&hasPermission); err != nil || !hasPermission {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "External app does not have get_post permission for this subforum"})
+		Middlewares.Fail(c, http.StatusForbidden, "External app does not have get_post permission for this subforum")
 		c.Abort()
 		return
 	}
@@ -173,14 +173,14 @@ func ExternalAppUpdatePost(c *gin.Context, db *sql.DB) {
 
 	var appUserId sql.NullInt64
 	if err := db.QueryRow("SELECT user_id FROM external_apps WHERE id = ?", appId).Scan(&appUserId); err != nil || !appUserId.Valid {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "External app has no associated user"})
+		Middlewares.Fail(c, http.StatusForbidden, "External app has no associated user")
 		c.Abort()
 		return
 	}
 
 	postId, err := strconv.Atoi(c.Param("id"))
 	if err != nil || postId <= 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid post id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid post id")
 		c.Abort()
 		return
 	}
@@ -189,7 +189,7 @@ func ExternalAppUpdatePost(c *gin.Context, db *sql.DB) {
 		Content string `json:"content" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -203,18 +203,18 @@ func ExternalAppUpdatePost(c *gin.Context, db *sql.DB) {
 		WHERE p.id = ? AND (p.is_deleted IS NULL OR p.is_deleted = 0)
 	`, postId).Scan(&subforumId, &authorUserId)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Post not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Post not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get post"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get post")
 		c.Abort()
 		return
 	}
 
 	if authorUserId != int(appUserId.Int64) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Post does not belong to this app's user"})
+		Middlewares.Fail(c, http.StatusForbidden, "Post does not belong to this app's user")
 		c.Abort()
 		return
 	}
@@ -224,13 +224,13 @@ func ExternalAppUpdatePost(c *gin.Context, db *sql.DB) {
 		"SELECT EXISTS(SELECT 1 FROM external_app_permissions WHERE external_app_id = ? AND subforum_id = ? AND permission = ?)",
 		appId, subforumId, string(Entities.ExternalAppPermissionUpdatePost),
 	).Scan(&hasPermission); err != nil || !hasPermission {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "External app does not have update_post permission for this subforum"})
+		Middlewares.Fail(c, http.StatusForbidden, "External app does not have update_post permission for this subforum")
 		c.Abort()
 		return
 	}
 
 	if _, err := db.Exec("UPDATE posts SET content = ? WHERE id = ?", req.Content, postId); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update post"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update post")
 		c.Abort()
 		return
 	}
@@ -246,7 +246,7 @@ func ExternalAppGetTopicFirstPost(c *gin.Context, db *sql.DB) {
 
 	topicId, err := strconv.Atoi(c.Query("topic_id"))
 	if err != nil || topicId <= 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid topic_id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid topic_id")
 		c.Abort()
 		return
 	}
@@ -254,9 +254,9 @@ func ExternalAppGetTopicFirstPost(c *gin.Context, db *sql.DB) {
 	var subforumId sql.NullInt64
 	if err := db.QueryRow("SELECT subforum_id FROM topics WHERE id = ?", topicId).Scan(&subforumId); err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Topic not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Topic not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check topic"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check topic")
 		}
 		c.Abort()
 		return
@@ -267,7 +267,7 @@ func ExternalAppGetTopicFirstPost(c *gin.Context, db *sql.DB) {
 		"SELECT EXISTS(SELECT 1 FROM external_app_permissions WHERE external_app_id = ? AND subforum_id = ? AND permission = ?)",
 		appId, subforumId, string(Entities.ExternalAppPermissionGetFirstPost),
 	).Scan(&hasPermission); err != nil || !hasPermission {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "External app does not have get_first_post permission for this subforum"})
+		Middlewares.Fail(c, http.StatusForbidden, "External app does not have get_first_post permission for this subforum")
 		c.Abort()
 		return
 	}
@@ -279,12 +279,12 @@ func ExternalAppGetTopicFirstPost(c *gin.Context, db *sql.DB) {
 		topicId,
 	).Scan(&postId, &content)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "No posts found for topic"})
+		Middlewares.Fail(c, http.StatusNotFound, "No posts found for topic")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get first post"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get first post")
 		c.Abort()
 		return
 	}
@@ -304,7 +304,7 @@ func ExternalAppGetActiveTopics(c *gin.Context, db *sql.DB) {
 		appId, string(Entities.ExternalAppPermissionGetActiveTopics),
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to load permissions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load permissions: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -374,7 +374,7 @@ func ExternalAppGetActiveTopics(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get active topics: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get active topics: "+err.Error())
 		c.Abort()
 		return
 	}

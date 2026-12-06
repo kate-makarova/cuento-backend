@@ -40,20 +40,20 @@ type SaveKeysRequest struct {
 func SaveKeys(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req SaveKeysRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if len(req.Codes) != len(req.RecoveryPrivateKeys) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "codes and recovery_private_keys must have the same length"})
+		Middlewares.Fail(c, http.StatusBadRequest, "codes and recovery_private_keys must have the same length")
 		c.Abort()
 		return
 	}
@@ -63,7 +63,7 @@ func SaveKeys(c *gin.Context, db *sql.DB) {
 		userID, req.PrivateKey.PrivateKey, req.PrivateKey.Salt, req.PrivateKey.IV,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save private key: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save private key: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -77,14 +77,14 @@ func SaveKeys(c *gin.Context, db *sql.DB) {
 			userID, hashHex,
 		)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save recovery code: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save recovery code: "+err.Error())
 			c.Abort()
 			return
 		}
 
 		codeID, err := res.LastInsertId()
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get recovery code ID: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get recovery code ID: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -95,7 +95,7 @@ func SaveKeys(c *gin.Context, db *sql.DB) {
 			userID, pk.PrivateKey, pk.Salt, pk.IV, codeID,
 		)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save recovery private key: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save recovery private key: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -106,7 +106,7 @@ func SaveKeys(c *gin.Context, db *sql.DB) {
 		userID, req.PublicKey.PublicKey,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save public key: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save public key: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -119,7 +119,7 @@ func SaveKeys(c *gin.Context, db *sql.DB) {
 func GetPrivateKey(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -134,9 +134,9 @@ func GetPrivateKey(c *gin.Context, db *sql.DB) {
 	`, userID).Scan(&privateKey, &salt, &iv, &publicKeyId)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "No active private key found"})
+			Middlewares.Fail(c, http.StatusNotFound, "No active private key found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get private key: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get private key: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -150,7 +150,7 @@ func GetPrivateKey(c *gin.Context, db *sql.DB) {
 func GetPublicKeyByUserId(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("userID"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
@@ -162,9 +162,9 @@ func GetPublicKeyByUserId(c *gin.Context, db *sql.DB) {
 	).Scan(&pk.Id, &pk.UserId, &pk.PublicKey)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "No public key found for user"})
+			Middlewares.Fail(c, http.StatusNotFound, "No public key found for user")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get public key: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get public key: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -192,20 +192,20 @@ type SaveRecoveryKeysRequest struct {
 func SaveRecoveryKeys(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req SaveRecoveryKeysRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if len(req.Codes) != len(req.PrivateKeys) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "codes and private_keys must have the same length"})
+		Middlewares.Fail(c, http.StatusBadRequest, "codes and private_keys must have the same length")
 		c.Abort()
 		return
 	}
@@ -219,14 +219,14 @@ func SaveRecoveryKeys(c *gin.Context, db *sql.DB) {
 			userID, hashHex,
 		)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save recovery code: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save recovery code: "+err.Error())
 			c.Abort()
 			return
 		}
 
 		codeID, err := res.LastInsertId()
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get recovery code ID: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get recovery code ID: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -237,7 +237,7 @@ func SaveRecoveryKeys(c *gin.Context, db *sql.DB) {
 			userID, pk.PrivateKey, pk.Salt, pk.IV, codeID,
 		)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save recovery key: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save recovery key: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -265,7 +265,7 @@ type UpdatePasswordRequest struct {
 func UpdatePassword(c *gin.Context, db *sql.DB) {
 	var req UpdatePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -277,9 +277,9 @@ func UpdatePassword(c *gin.Context, db *sql.DB) {
 	).Scan(&userID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Invalid security code"})
+			Middlewares.Fail(c, http.StatusNotFound, "Invalid security code")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to validate security code: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to validate security code: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -287,14 +287,14 @@ func UpdatePassword(c *gin.Context, db *sql.DB) {
 
 	dummyUser := Entities.User{}
 	if err := dummyUser.HashPassword(req.Password); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to hash password: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to hash password: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	_, err = db.Exec("UPDATE users SET password = ? WHERE id = ?", dummyUser.Password, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update password: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update password: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -304,7 +304,7 @@ func UpdatePassword(c *gin.Context, db *sql.DB) {
 		req.PrivateKey, req.IV, req.Salt, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update private key: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update private key: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -322,7 +322,7 @@ func UpdatePassword(c *gin.Context, db *sql.DB) {
 func Recovery(c *gin.Context, db *sql.DB) {
 	var req RecoveryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -337,9 +337,9 @@ func Recovery(c *gin.Context, db *sql.DB) {
 	).Scan(&recoveryCodeID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Recovery code not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Recovery code not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to look up recovery code: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to look up recovery code: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -352,9 +352,9 @@ func Recovery(c *gin.Context, db *sql.DB) {
 	).Scan(&pk.UserId, &pk.PrivateKey, &pk.Salt, &pk.IV, &pk.RecoveryKeyId)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "No private key found for this recovery code"})
+			Middlewares.Fail(c, http.StatusNotFound, "No private key found for this recovery code")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get private key: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get private key: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -362,7 +362,7 @@ func Recovery(c *gin.Context, db *sql.DB) {
 
 	securityCodeBytes := make([]byte, 32)
 	if _, err := rand.Read(securityCodeBytes); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate security code: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate security code: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -373,7 +373,7 @@ func Recovery(c *gin.Context, db *sql.DB) {
 		securityCode, recoveryCodeID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save security code: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save security code: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -386,7 +386,7 @@ func Recovery(c *gin.Context, db *sql.DB) {
 func PrivateKeyCheck(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -539,7 +539,7 @@ type WipeOutMyUserRequest struct {
 func WipeOutMyUser(c *gin.Context, db *sql.DB) {
 	var req WipeOutMyUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -552,34 +552,34 @@ func WipeOutMyUser(c *gin.Context, db *sql.DB) {
 		"SELECT id, user_id FROM recovery_codes WHERE recovery_code = ? AND date_used IS NULL",
 		wipeHashHex,
 	).Scan(&codeID, &userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid or already used recovery code"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid or already used recovery code")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction: "+err.Error())
 		c.Abort()
 		return
 	}
 	defer tx.Rollback()
 
 	if _, err := tx.Exec("UPDATE recovery_codes SET date_used = NOW() WHERE id = ?", codeID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to mark recovery code as used: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to mark recovery code as used: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	batches, charResults, wcResults, wipedCharCount, err := wipeUserInTx(tx, db, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
 		c.Abort()
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -610,21 +610,21 @@ func WipeOutMyUser(c *gin.Context, db *sql.DB) {
 func AdminWipeUser(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
 
 	var exists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)", userID).Scan(&exists); err != nil || !exists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "User not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "User not found")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -632,13 +632,13 @@ func AdminWipeUser(c *gin.Context, db *sql.DB) {
 
 	batches, charResults, wcResults, wipedCharCount, err := wipeUserInTx(tx, db, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
 		c.Abort()
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -674,14 +674,14 @@ type VerifyAdminResetCodeRequest struct {
 func AdminResetPassword(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
 
 	pinBytes := make([]byte, 4)
 	if _, err := rand.Read(pinBytes); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate PIN"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate PIN")
 		c.Abort()
 		return
 	}
@@ -696,24 +696,24 @@ func AdminResetPassword(c *gin.Context, db *sql.DB) {
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
 	defer tx.Rollback()
 
 	if _, err = tx.Exec("UPDATE users SET password = '' WHERE id = ?", userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to reset password"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to reset password")
 		c.Abort()
 		return
 	}
 	if _, err = tx.Exec("UPDATE private_keys SET is_active = false WHERE user_id = ?", userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to deactivate private keys"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to deactivate private keys")
 		c.Abort()
 		return
 	}
 	if _, err = tx.Exec("UPDATE public_keys SET is_active = false WHERE user_id = ?", userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to deactivate public keys"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to deactivate public keys")
 		c.Abort()
 		return
 	}
@@ -721,13 +721,13 @@ func AdminResetPassword(c *gin.Context, db *sql.DB) {
 		"INSERT INTO admin_password_resets (user_id, pin_hash) VALUES (?, ?)",
 		userID, pinHash,
 	); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to store reset record"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to store reset record")
 		c.Abort()
 		return
 	}
 
 	if err = tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -741,14 +741,14 @@ func AdminResetPassword(c *gin.Context, db *sql.DB) {
 func VerifyAdminResetCode(c *gin.Context, db *sql.DB) {
 	var req VerifyAdminResetCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	var userID int
 	if err := db.QueryRow("SELECT id FROM users WHERE username = ?", req.Username).Scan(&userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Invalid credentials"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Invalid credentials")
 		c.Abort()
 		return
 	}
@@ -761,14 +761,14 @@ func VerifyAdminResetCode(c *gin.Context, db *sql.DB) {
 		"SELECT id FROM admin_password_resets WHERE user_id = ? AND pin_hash = ? AND used_at IS NULL",
 		userID, pinHash,
 	).Scan(&resetID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Invalid or expired PIN"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Invalid or expired PIN")
 		c.Abort()
 		return
 	}
 
 	securityCodeBytes := make([]byte, 32)
 	if _, err := rand.Read(securityCodeBytes); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate security code"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate security code")
 		c.Abort()
 		return
 	}
@@ -779,13 +779,13 @@ func VerifyAdminResetCode(c *gin.Context, db *sql.DB) {
 		securityCode, resetID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to verify PIN"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to verify PIN")
 		c.Abort()
 		return
 	}
 	affected, err := res.RowsAffected()
 	if err != nil || affected != 1 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "PIN already used"})
+		Middlewares.Fail(c, http.StatusConflict, "PIN already used")
 		c.Abort()
 		return
 	}
@@ -808,13 +808,13 @@ type CompletePasswordResetRequest struct {
 func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 	var req CompletePasswordResetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if len(req.Codes) != len(req.RecoveryPrivateKeys) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "codes and recovery_private_keys must have the same length"})
+		Middlewares.Fail(c, http.StatusBadRequest, "codes and recovery_private_keys must have the same length")
 		c.Abort()
 		return
 	}
@@ -824,7 +824,7 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 		"SELECT user_id FROM admin_password_resets WHERE security_code = ? AND used_at IS NULL",
 		req.SecurityCode,
 	).Scan(&userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Invalid or expired security code"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Invalid or expired security code")
 		c.Abort()
 		return
 	}
@@ -835,7 +835,7 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 		&user.Id, &user.Username, &user.Avatar, &user.InterfaceLanguage, &user.InterfaceTimezone,
 		&user.InterfaceFontSize, &user.UserStatus, &user.InterfaceDesign, &user.Signature, &user.EditorType, &user.DoNotBlur,
 	); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to load user"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load user")
 		c.Abort()
 		return
 	}
@@ -843,21 +843,21 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 	var tempUser Entities.User
 	tempUser.Password = req.Password
 	if err := tempUser.HashPassword(req.Password); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to hash password"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to hash password")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
 	defer tx.Rollback()
 
 	if _, err = tx.Exec("UPDATE users SET password = ? WHERE id = ?", tempUser.Password, userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to set password"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to set password")
 		c.Abort()
 		return
 	}
@@ -866,7 +866,7 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 		"UPDATE admin_password_resets SET used_at = NOW() WHERE security_code = ?",
 		req.SecurityCode,
 	); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to mark reset as used"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to mark reset as used")
 		c.Abort()
 		return
 	}
@@ -875,7 +875,7 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 		"INSERT INTO private_keys (user_id, private_key, salt, iv, recovery_code_id, is_active) VALUES (?, ?, ?, ?, NULL, true)",
 		userID, req.PrivateKey.PrivateKey, req.PrivateKey.Salt, req.PrivateKey.IV,
 	); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save private key"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save private key")
 		c.Abort()
 		return
 	}
@@ -886,13 +886,13 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 
 		codeRes, err := tx.Exec("INSERT INTO recovery_codes (user_id, recovery_code) VALUES (?, ?)", userID, codeHashHex)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save recovery code"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save recovery code")
 			c.Abort()
 			return
 		}
 		codeID, err := codeRes.LastInsertId()
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get recovery code ID"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get recovery code ID")
 			c.Abort()
 			return
 		}
@@ -902,20 +902,20 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 			"INSERT INTO private_keys (user_id, private_key, salt, iv, recovery_code_id, is_active) VALUES (?, ?, ?, ?, ?, false)",
 			userID, pk.PrivateKey, pk.Salt, pk.IV, codeID,
 		); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save recovery private key"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save recovery private key")
 			c.Abort()
 			return
 		}
 	}
 
 	if _, err = tx.Exec("INSERT INTO public_keys (user_id, public_key, is_active) VALUES (?, ?, true)", userID, req.PublicKey.PublicKey); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save public key"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save public key")
 		c.Abort()
 		return
 	}
 
 	if err = tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -953,7 +953,7 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 	}
 	tokenString, err := Middlewares.SignToken(c, claims)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate token"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate token")
 		c.Abort()
 		return
 	}
@@ -969,7 +969,7 @@ func CompletePasswordReset(c *gin.Context, db *sql.DB) {
 	}
 	refreshTokenString, err := Middlewares.SignToken(c, refreshClaims)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate refresh token"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate refresh token")
 		c.Abort()
 		return
 	}

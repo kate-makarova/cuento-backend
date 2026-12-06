@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"cuento-backend/src/Services"
 	"github.com/gin-gonic/gin"
+	"cuento-backend/src/Services"
 )
 
 func nullableJSON(b []byte) interface{} {
@@ -30,7 +30,7 @@ func GetFactionSettings(c *gin.Context, db *sql.DB) {
 		ORDER BY fs.level, fs.id
 	`)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get faction settings: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get faction settings: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -46,7 +46,7 @@ func GetFactionSettings(c *gin.Context, db *sql.DB) {
 
 		if err := rows.Scan(&s.Id, &s.Level, &s.HumanName, &parentId,
 			&parentObjId, &parentName, &parentLevel); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan faction setting: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan faction setting: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -96,19 +96,19 @@ func factionSettingExists(db *sql.DB, level int, parentFactionId *int, excludeId
 func CreateFactionSetting(c *gin.Context, db *sql.DB) {
 	var req Entities.FactionSetting
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	exists, err := factionSettingExists(db, req.Level, req.ParentFactionId, nil)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check uniqueness: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check uniqueness: "+err.Error())
 		c.Abort()
 		return
 	}
 	if exists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "A faction setting with this level and parent already exists"})
+		Middlewares.Fail(c, http.StatusConflict, "A faction setting with this level and parent already exists")
 		c.Abort()
 		return
 	}
@@ -118,7 +118,7 @@ func CreateFactionSetting(c *gin.Context, db *sql.DB) {
 		req.Level, req.HumanName, req.ParentFactionId,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create faction setting: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create faction setting: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -137,14 +137,14 @@ type FactionSettingUpdateRequest struct {
 func UpdateFactionSetting(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	var req FactionSettingUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -155,9 +155,9 @@ func UpdateFactionSetting(c *gin.Context, db *sql.DB) {
 	if err := db.QueryRow("SELECT level, parent_faction_id FROM faction_settings WHERE id = ?", id).
 		Scan(&currentLevel, &currentParentId); err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Faction setting not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Faction setting not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch faction setting: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch faction setting: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -180,12 +180,12 @@ func UpdateFactionSetting(c *gin.Context, db *sql.DB) {
 	if req.Level != nil || req.ParentFactionId != nil {
 		exists, err := factionSettingExists(db, effectiveLevel, effectiveParentId, &id)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check uniqueness: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check uniqueness: "+err.Error())
 			c.Abort()
 			return
 		}
 		if exists {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "A faction setting with this level and parent already exists"})
+			Middlewares.Fail(c, http.StatusConflict, "A faction setting with this level and parent already exists")
 			c.Abort()
 			return
 		}
@@ -215,14 +215,14 @@ func UpdateFactionSetting(c *gin.Context, db *sql.DB) {
 	args = append(args, id)
 	res, err := db.Exec("UPDATE faction_settings SET "+strings.Join(setClauses, ", ")+" WHERE id = ?", args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update faction setting: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update faction setting: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rows, _ := res.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Faction setting not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Faction setting not found")
 		c.Abort()
 		return
 	}
@@ -233,7 +233,7 @@ func UpdateFactionSetting(c *gin.Context, db *sql.DB) {
 func GetFactionFreeFormatDate(c *gin.Context, db *sql.DB) {
 	factionId, err := strconv.Atoi(c.Param("faction_id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid faction id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid faction id")
 		c.Abort()
 		return
 	}
@@ -248,9 +248,9 @@ func GetFactionFreeFormatDate(c *gin.Context, db *sql.DB) {
 	`, factionId).Scan(&setting.Id, &setting.Name, &ffdJSON)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Faction not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Faction not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get faction: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get faction: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -262,7 +262,7 @@ func GetFactionFreeFormatDate(c *gin.Context, db *sql.DB) {
 	}
 
 	if err := json.Unmarshal([]byte(ffdJSON.String), &setting.FreeFormatDate); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to parse free_format_date"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to parse free_format_date")
 		c.Abort()
 		return
 	}
@@ -275,7 +275,7 @@ func GetFactionFreeFormatDateByCharacters(c *gin.Context, db *sql.DB) {
 		CharacterIds []int `json:"character_ids"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil || len(req.CharacterIds) == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "character_ids must be a non-empty array"})
+		Middlewares.Fail(c, http.StatusBadRequest, "character_ids must be a non-empty array")
 		c.Abort()
 		return
 	}
@@ -284,7 +284,7 @@ func GetFactionFreeFormatDateByCharacters(c *gin.Context, db *sql.DB) {
 	if len(req.CharacterIds) == 1 && req.CharacterIds[0] == 0 {
 		rows, err := db.Query("SELECT id, name, free_format_date FROM free_format_date_settings ORDER BY id ASC")
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query date formats: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query date formats: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -326,7 +326,7 @@ func GetFactionFreeFormatDateByCharacters(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query factions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query factions: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -338,7 +338,7 @@ func GetFactionFreeFormatDateByCharacters(c *gin.Context, db *sql.DB) {
 		var s Entities.FreeFormatDateSetting
 		var ffdJSON string
 		if err := rows.Scan(&s.Id, &s.Name, &ffdJSON); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan row: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan row: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -346,7 +346,7 @@ func GetFactionFreeFormatDateByCharacters(c *gin.Context, db *sql.DB) {
 			continue
 		}
 		if err := json.Unmarshal([]byte(ffdJSON), &s.FreeFormatDate); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to parse free_format_date"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to parse free_format_date")
 			c.Abort()
 			return
 		}
@@ -376,27 +376,27 @@ func GetFactionFreeFormatDateByCharacters(c *gin.Context, db *sql.DB) {
 func DeleteFactionSetting(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	var exists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM faction_settings WHERE id = ?)", id).Scan(&exists); err != nil || !exists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Faction setting not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Faction setting not found")
 		c.Abort()
 		return
 	}
 
 	var childCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM faction_settings WHERE parent_faction_id = ?", id).Scan(&childCount); err != nil || childCount > 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "Cannot delete a faction setting that has children"})
+		Middlewares.Fail(c, http.StatusConflict, "Cannot delete a faction setting that has children")
 		c.Abort()
 		return
 	}
 
 	if _, err := db.Exec("DELETE FROM faction_settings WHERE id = ?", id); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete faction setting: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete faction setting: "+err.Error())
 		c.Abort()
 		return
 	}

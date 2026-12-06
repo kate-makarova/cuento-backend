@@ -33,7 +33,7 @@ func GetStaticFileList(c *gin.Context, db *sql.DB) {
 		fileType,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch files: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch files: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -43,7 +43,7 @@ func GetStaticFileList(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var f StaticFile
 		if err := rows.Scan(&f.FileName, &f.FileCreatedDate); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan file: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan file: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -61,14 +61,14 @@ func GetStaticFileList(c *gin.Context, db *sql.DB) {
 func UploadFile(c *gin.Context, db *sql.DB) {
 	fileType := c.PostForm("file_type")
 	if fileType == "" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "file_type field is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "file_type field is required")
 		c.Abort()
 		return
 	}
 
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "file field is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "file field is required")
 		c.Abort()
 		return
 	}
@@ -81,7 +81,7 @@ func UploadFile(c *gin.Context, db *sql.DB) {
 	var existingCreatedDate time.Time
 	err = db.QueryRow("SELECT file_created_date FROM static_files WHERE file_name = ?", fileName).Scan(&existingCreatedDate)
 	if err != nil && err != sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "DB error: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "DB error: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -97,42 +97,42 @@ func UploadFile(c *gin.Context, db *sql.DB) {
 		newPath := filepath.Join(publicDir, renamedFileName)
 
 		if renameErr := os.Rename(oldPath, newPath); renameErr != nil && !os.IsNotExist(renameErr) {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to rename file: " + renameErr.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to rename file: "+renameErr.Error())
 			c.Abort()
 			return
 		}
 
 		_, err = db.Exec("UPDATE static_files SET file_name = ? WHERE file_name = ?", renamedFileName, fileName)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update file record: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update file record: "+err.Error())
 			c.Abort()
 			return
 		}
 	}
 
 	if err := os.MkdirAll(publicDir, os.ModePerm); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create public directory"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create public directory")
 		c.Abort()
 		return
 	}
 
 	dst, err := os.Create(filepath.Join(publicDir, fileName))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create file: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create file: "+err.Error())
 		c.Abort()
 		return
 	}
 	defer dst.Close()
 
 	if _, err := io.Copy(dst, file); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to write file: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to write file: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	err = changeToWwwData(filepath.Join(publicDir, fileName))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Permission error: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Permission error: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -143,7 +143,7 @@ func UploadFile(c *gin.Context, db *sql.DB) {
 		fileName, now, fileType,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save file record: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save file record: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -153,7 +153,7 @@ func UploadFile(c *gin.Context, db *sql.DB) {
 		fileType,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch files: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch files: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -224,7 +224,7 @@ func publishCssFile(db *sql.DB, publicDir, fileName, content string) error {
 func AdminRevertStaticFile(c *gin.Context, db *sql.DB) {
 	var req RevertFileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -235,12 +235,12 @@ func AdminRevertStaticFile(c *gin.Context, db *sql.DB) {
 	err := db.QueryRow("SELECT file_name, file_created_date, file_type FROM static_files WHERE file_name = ?", req.FileName).
 		Scan(&target.FileName, &target.FileCreatedDate, &target.FileType)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "File not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "File not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "DB error: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "DB error: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -256,7 +256,7 @@ func AdminRevertStaticFile(c *gin.Context, db *sql.DB) {
 	var activeCreatedDate time.Time
 	err = db.QueryRow("SELECT file_created_date FROM static_files WHERE file_name = ?", activeFileName).Scan(&activeCreatedDate)
 	if err != nil && err != sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "DB error: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "DB error: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -267,13 +267,13 @@ func AdminRevertStaticFile(c *gin.Context, db *sql.DB) {
 		archivedName := fmt.Sprintf("%s_%s%s", nameWithoutExt, activeCreatedDate.Format("2006-01-02_15-04-05"), ext)
 
 		if renameErr := os.Rename(filepath.Join(publicDir, activeFileName), filepath.Join(publicDir, archivedName)); renameErr != nil && !os.IsNotExist(renameErr) {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to archive active file: " + renameErr.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to archive active file: "+renameErr.Error())
 			c.Abort()
 			return
 		}
 
 		if _, err = db.Exec("UPDATE static_files SET file_name = ? WHERE file_name = ?", archivedName, activeFileName); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update active file record: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update active file record: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -281,13 +281,13 @@ func AdminRevertStaticFile(c *gin.Context, db *sql.DB) {
 
 	// Promote the target: rename on disk, update only file_name in DB (preserve original date)
 	if renameErr := os.Rename(filepath.Join(publicDir, req.FileName), filepath.Join(publicDir, activeFileName)); renameErr != nil && !os.IsNotExist(renameErr) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to promote target file: " + renameErr.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to promote target file: "+renameErr.Error())
 		c.Abort()
 		return
 	}
 
 	if _, err = db.Exec("UPDATE static_files SET file_name = ? WHERE file_name = ?", activeFileName, req.FileName); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update target file record: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update target file record: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -337,7 +337,7 @@ func GetAssetList(c *gin.Context, db *sql.DB) {
 	publicDir := Services.SiteFor(db).PublicDir
 	files, err := assetList(publicDir)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to list assets: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to list assets: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -352,7 +352,7 @@ func GetAssetList(c *gin.Context, db *sql.DB) {
 func UploadAsset(c *gin.Context) {
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "file field is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "file field is required")
 		c.Abort()
 		return
 	}
@@ -360,7 +360,7 @@ func UploadAsset(c *gin.Context) {
 
 	fileName := filepath.Base(header.Filename)
 	if fileName == "." || fileName == "/" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid file name"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid file name")
 		c.Abort()
 		return
 	}
@@ -369,34 +369,34 @@ func UploadAsset(c *gin.Context) {
 	assetsDir := filepath.Join(publicDir, assetsSubdir)
 
 	if err := os.MkdirAll(assetsDir, os.ModePerm); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create assets directory"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create assets directory")
 		c.Abort()
 		return
 	}
 
 	dst, err := os.Create(filepath.Join(assetsDir, fileName))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create file: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create file: "+err.Error())
 		c.Abort()
 		return
 	}
 	defer dst.Close()
 
 	if _, err := io.Copy(dst, file); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to write file: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to write file: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if err := changeToWwwData(filepath.Join(assetsDir, fileName)); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Permission error: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Permission error: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	files, err := assetList(publicDir)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to list assets: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to list assets: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -411,14 +411,14 @@ type DeleteAssetRequest struct {
 func DeleteAsset(c *gin.Context) {
 	var req DeleteAssetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	fileName := filepath.Base(req.Name)
 	if fileName == "." || fileName == "/" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid file name"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid file name")
 		c.Abort()
 		return
 	}
@@ -427,14 +427,14 @@ func DeleteAsset(c *gin.Context) {
 	filePath := filepath.Join(publicDir, assetsSubdir, fileName)
 
 	if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete file: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete file: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	files, err := assetList(publicDir)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to list assets: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to list assets: "+err.Error())
 		c.Abort()
 		return
 	}
