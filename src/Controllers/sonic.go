@@ -16,11 +16,11 @@ import (
 )
 
 type SonicCursorItem struct {
-	Bucket               string     `json:"bucket"`
-	LastId               *int64     `json:"last_id"`
-	DateIngested         *time.Time `json:"date_ingested"`
-	DateIngestedLocalized *string   `json:"date_ingested_localized,omitempty"`
-	CurrentMaxId         int64      `json:"current_max_id"`
+	Bucket                string     `json:"bucket"`
+	LastId                *int64     `json:"last_id"`
+	DateIngested          *time.Time `json:"date_ingested"`
+	DateIngestedLocalized *string    `json:"date_ingested_localized,omitempty"`
+	CurrentMaxId          int64      `json:"current_max_id"`
 }
 
 var allBuckets = Services.AllSonicBuckets
@@ -35,7 +35,7 @@ func GetSonicBuckets(c *gin.Context) {
 func GetSonicCursors(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT bucket, last_id, date_ingested FROM sonic_ingest_cursor")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch cursors: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch cursors: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -48,7 +48,6 @@ func GetSonicCursors(c *gin.Context, db *sql.DB) {
 			cursorMap[item.Bucket] = &item
 		}
 	}
-
 
 	result := make([]SonicCursorItem, 0, len(allBuckets))
 	for _, bucket := range allBuckets {
@@ -72,13 +71,15 @@ func CatchUpSonicBucket(c *gin.Context, db *sql.DB) {
 	bucket := c.Param("bucket")
 
 	if !isKnownBucket(bucket) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Unknown bucket: " + bucket})
+		Middlewares.Fail(c, http.StatusBadRequest, "Unknown bucket: "+bucket)
 		c.Abort()
 		return
 	}
 
 	var fromId int64
-	_ = db.QueryRow("SELECT last_id FROM sonic_ingest_cursor WHERE bucket = ?", bucket).Scan(&fromId)
+	if err := db.QueryRow("SELECT last_id FROM sonic_ingest_cursor WHERE bucket = ?", bucket).Scan(&fromId); err != nil {
+		Services.LogDBError(db, "querying sonic_ingest_cursor", err)
+	}
 
 	var lastId int64
 	var count int
@@ -91,7 +92,7 @@ func CatchUpSonicBucket(c *gin.Context, db *sql.DB) {
 	}
 
 	if ingestErr != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: ingestErr.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, ingestErr.Error())
 		c.Abort()
 		return
 	}
@@ -103,7 +104,7 @@ func CatchUpSonicBucket(c *gin.Context, db *sql.DB) {
 			bucket, lastId, time.Now(),
 		)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update cursor: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update cursor: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -266,17 +267,29 @@ func getBucketMaxId(bucket string, db *sql.DB) int64 {
 	var maxId int64
 	switch bucket {
 	case Services.SonicBucketGamePosts:
-		_ = db.QueryRow(`SELECT COALESCE(MAX(p.id), 0) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE t.type = ? AND COALESCE(p.is_deleted, 0) != 1`, Entities.EpisodeTopic).Scan(&maxId)
+		if err := db.QueryRow(`SELECT COALESCE(MAX(p.id), 0) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE t.type = ? AND COALESCE(p.is_deleted, 0) != 1`, Entities.EpisodeTopic).Scan(&maxId); err != nil {
+			Services.LogDBError(db, "querying posts", err)
+		}
 	case Services.SonicBucketGeneralPosts:
-		_ = db.QueryRow(`SELECT COALESCE(MAX(p.id), 0) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE t.type = ? AND COALESCE(p.is_deleted, 0) != 1`, Entities.GeneralTopic).Scan(&maxId)
+		if err := db.QueryRow(`SELECT COALESCE(MAX(p.id), 0) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE t.type = ? AND COALESCE(p.is_deleted, 0) != 1`, Entities.GeneralTopic).Scan(&maxId); err != nil {
+			Services.LogDBError(db, "querying posts", err)
+		}
 	case Services.SonicBucketLorePosts:
-		_ = db.QueryRow(`SELECT COALESCE(MAX(p.id), 0) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE t.type = ? AND COALESCE(p.is_deleted, 0) != 1`, Entities.LoreTopic).Scan(&maxId)
+		if err := db.QueryRow(`SELECT COALESCE(MAX(p.id), 0) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE t.type = ? AND COALESCE(p.is_deleted, 0) != 1`, Entities.LoreTopic).Scan(&maxId); err != nil {
+			Services.LogDBError(db, "querying posts", err)
+		}
 	case Services.SonicBucketCharacters:
-		_ = db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM character_base`).Scan(&maxId)
+		if err := db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM character_base`).Scan(&maxId); err != nil {
+			Services.LogDBError(db, "querying character_base", err)
+		}
 	case Services.SonicBucketWantedPosts:
-		_ = db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM wanted_character_base`).Scan(&maxId)
+		if err := db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM wanted_character_base`).Scan(&maxId); err != nil {
+			Services.LogDBError(db, "querying wanted_character_base", err)
+		}
 	case Services.SonicBucketEpisodes:
-		_ = db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM episode_base`).Scan(&maxId)
+		if err := db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM episode_base`).Scan(&maxId); err != nil {
+			Services.LogDBError(db, "querying episode_base", err)
+		}
 	}
 	return maxId
 }
@@ -298,7 +311,7 @@ type SearchResultItem struct {
 func parseSearchParams(c *gin.Context, db *sql.DB) (term string, buckets []string, filterSubforum, filterAuthor int, visibleSet map[int]bool, ok bool) {
 	term = strings.TrimSpace(c.Query("q"))
 	if term == "" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Missing search query"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Missing search query")
 		c.Abort()
 		return
 	}
@@ -311,7 +324,7 @@ func parseSearchParams(c *gin.Context, db *sql.DB) (term string, buckets []strin
 			}
 		}
 		if len(buckets) == 0 {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "No valid buckets specified"})
+			Middlewares.Fail(c, http.StatusBadRequest, "No valid buckets specified")
 			c.Abort()
 			return
 		}

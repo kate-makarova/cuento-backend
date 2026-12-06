@@ -44,7 +44,7 @@ func GetFactionChildren(c *gin.Context, db *sql.DB) {
 	} else {
 		parentID, convErr := strconv.Atoi(parentIDStr)
 		if convErr != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid parent_id"})
+			Middlewares.Fail(c, http.StatusBadRequest, "Invalid parent_id")
 			c.Abort()
 			return
 		}
@@ -53,7 +53,7 @@ func GetFactionChildren(c *gin.Context, db *sql.DB) {
 	}
 
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get factions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get factions: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -63,7 +63,7 @@ func GetFactionChildren(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var f Entities.Faction
 		if err := rows.Scan(&f.Id, &f.Name, &f.ParentId, &f.Level, &f.Description, &f.Icon, &f.ShowOnProfile, &f.FactionStatus); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan faction: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan faction: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -80,7 +80,7 @@ func GetFactionChildren(c *gin.Context, db *sql.DB) {
 func GetFactionTree(c *gin.Context, db *sql.DB) {
 	factions, err := Services.GetFactionTree(db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get faction tree: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get faction tree: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -90,7 +90,7 @@ func GetFactionTree(c *gin.Context, db *sql.DB) {
 func GetActiveFactionTree(c *gin.Context, db *sql.DB) {
 	factions, err := Services.GetActiveFactionTree(db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get faction tree: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get faction tree: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -100,7 +100,7 @@ func GetActiveFactionTree(c *gin.Context, db *sql.DB) {
 func GetWantedFactionTree(c *gin.Context, db *sql.DB) {
 	factions, err := Services.GetWantedFactionTree(db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get wanted faction tree: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get wanted faction tree: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -110,14 +110,14 @@ func GetWantedFactionTree(c *gin.Context, db *sql.DB) {
 func UpdateFactionById(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	var req FactionUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -171,14 +171,14 @@ func UpdateFactionById(c *gin.Context, db *sql.DB) {
 	query := "UPDATE factions SET " + strings.Join(setClauses, ", ") + " WHERE id = ?"
 	res, err := db.Exec(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update faction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update faction: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rows, _ := res.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Faction not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Faction not found")
 		c.Abort()
 		return
 	}
@@ -189,14 +189,14 @@ func UpdateFactionById(c *gin.Context, db *sql.DB) {
 func CreateFaction(c *gin.Context, db *sql.DB) {
 	var req Entities.Faction
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	id, err := Services.CreateFaction(req, db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create faction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create faction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -212,7 +212,7 @@ type CreatePendingFactionRequest struct {
 func CreatePendingFaction(c *gin.Context, db *sql.DB) {
 	var req CreatePendingFactionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -220,12 +220,12 @@ func CreatePendingFaction(c *gin.Context, db *sql.DB) {
 	var existingId int
 	err := db.QueryRow("SELECT id FROM factions WHERE LOWER(name) = LOWER(?)", req.Name).Scan(&existingId)
 	if err == nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "A faction with this name already exists"})
+		Middlewares.Fail(c, http.StatusConflict, "A faction with this name already exists")
 		c.Abort()
 		return
 	}
 	if err != sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check faction name: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check faction name: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -235,7 +235,7 @@ func CreatePendingFaction(c *gin.Context, db *sql.DB) {
 		req.Name, Entities.FactionPending,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create faction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create faction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -247,35 +247,35 @@ func CreatePendingFaction(c *gin.Context, db *sql.DB) {
 func DeleteFaction(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	var exists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM factions WHERE id = ?)", id).Scan(&exists); err != nil || !exists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Faction not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Faction not found")
 		c.Abort()
 		return
 	}
 
 	var childCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM factions WHERE parent_id = ?", id).Scan(&childCount); err != nil || childCount > 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "Cannot delete a faction that has children"})
+		Middlewares.Fail(c, http.StatusConflict, "Cannot delete a faction that has children")
 		c.Abort()
 		return
 	}
 
 	var characterCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM character_faction WHERE faction_id = ?", id).Scan(&characterCount); err != nil || characterCount > 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "Cannot delete a faction that has characters"})
+		Middlewares.Fail(c, http.StatusConflict, "Cannot delete a faction that has characters")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -283,20 +283,20 @@ func DeleteFaction(c *gin.Context, db *sql.DB) {
 
 	for _, table := range []string{"character_faction", "character_claim_faction", "wanted_character_faction"} {
 		if _, err := tx.Exec("DELETE FROM "+table+" WHERE faction_id = ?", id); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to remove faction references: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to remove faction references: "+err.Error())
 			c.Abort()
 			return
 		}
 	}
 
 	if _, err := tx.Exec("DELETE FROM factions WHERE id = ?", id); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete faction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete faction: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -307,7 +307,7 @@ func DeleteFaction(c *gin.Context, db *sql.DB) {
 func GetPendingFactions(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, name, parent_id, level, description, icon, show_on_profile, faction_status FROM factions WHERE faction_status = ? ORDER BY name", Entities.FactionPending)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get pending factions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get pending factions: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -317,7 +317,7 @@ func GetPendingFactions(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var f Entities.Faction
 		if err := rows.Scan(&f.Id, &f.Name, &f.ParentId, &f.Level, &f.Description, &f.Icon, &f.ShowOnProfile, &f.FactionStatus); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan faction: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan faction: "+err.Error())
 			c.Abort()
 			return
 		}

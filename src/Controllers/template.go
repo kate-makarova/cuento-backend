@@ -58,7 +58,7 @@ func GetTemplate(c *gin.Context, db *sql.DB) {
 			c.JSON(http.StatusOK, gin.H{"fields": []interface{}{}, "blocks": []interface{}{}, "block_settings": []interface{}{}})
 			return
 		}
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get template: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get template: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -86,7 +86,7 @@ func UpdateTemplate(c *gin.Context, db *sql.DB) {
 		BlockSettings json.RawMessage `json:"block_settings"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -110,7 +110,7 @@ func UpdateTemplate(c *gin.Context, db *sql.DB) {
 		BlockSettings: blockSettingsJSON,
 	})
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to serialize template config: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to serialize template config: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -120,7 +120,7 @@ func UpdateTemplate(c *gin.Context, db *sql.DB) {
 		entityType, string(combined), string(combined),
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update template config: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update template config: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -128,14 +128,14 @@ func UpdateTemplate(c *gin.Context, db *sql.DB) {
 	var tableExists int
 	err = db.QueryRow("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", entityType+"_flattened").Scan(&tableExists)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check flattened table existence: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check flattened table existence: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	var customConfig []Entities.CustomFieldConfig
 	if err := json.Unmarshal(fieldsJSON, &customConfig); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid fields JSON: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid fields JSON: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -143,13 +143,13 @@ func UpdateTemplate(c *gin.Context, db *sql.DB) {
 
 	if tableExists == 0 {
 		if err := Entities.GenerateEntityTables(customFieldEntity, entityType, db); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate entity tables: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate entity tables: "+err.Error())
 			c.Abort()
 			return
 		}
 	} else {
 		if err := Entities.UpdateFlattenedTable(customFieldEntity, entityType, db); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update flattened table: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update flattened table: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -164,19 +164,19 @@ func CustomFieldAutocomplete(c *gin.Context, db *sql.DB) {
 	term := c.Query("term")
 
 	if !safeIdentifier.MatchString(entityType) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid entity_type"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid entity_type")
 		c.Abort()
 		return
 	}
 	if !safeIdentifier.MatchString(fieldName) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid field name"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid field name")
 		c.Abort()
 		return
 	}
 
 	fieldConfigs, err := getFieldConfigs(entityType, db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to load field config: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load field config: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -189,12 +189,12 @@ func CustomFieldAutocomplete(c *gin.Context, db *sql.DB) {
 		}
 	}
 	if matched == nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Custom field not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Custom field not found")
 		c.Abort()
 		return
 	}
 	if matched.FieldType != "string" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Field is not of type string"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Field is not of type string")
 		c.Abort()
 		return
 	}
@@ -205,7 +205,7 @@ func CustomFieldAutocomplete(c *gin.Context, db *sql.DB) {
 	)
 	rows, err := db.Query(query, "%"+term+"%")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query field values: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query field values: "+err.Error())
 		c.Abort()
 		return
 	}

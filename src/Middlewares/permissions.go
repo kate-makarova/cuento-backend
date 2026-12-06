@@ -33,7 +33,7 @@ func PermissionsMiddleware() gin.HandlerFunc {
 		var count int
 		err := db.QueryRow(query, userID, endpointPath).Scan(&count)
 		if err != nil {
-			_ = c.Error(&AppError{Code: http.StatusInternalServerError, Message: "Failed to check permissions"})
+			Fail(c, http.StatusInternalServerError, "Failed to check permissions")
 			c.Abort()
 			return
 		}
@@ -48,7 +48,7 @@ func PermissionsMiddleware() gin.HandlerFunc {
 				}
 			}
 
-			_ = c.Error(&AppError{Code: http.StatusForbidden, Message: "User does not have access to " + description})
+			Fail(c, http.StatusForbidden, "User does not have access to "+description)
 			c.Abort()
 			return
 		}

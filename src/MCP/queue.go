@@ -3,11 +3,11 @@ package MCP
 import (
 	"context"
 	"cuento-backend/src/Entities"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
 	"time"
 )
 
@@ -24,7 +24,7 @@ func StartQueueWorker(db *sql.DB) {
 		if _, err := db.Exec(
 			`UPDATE ai_task_queue SET status = 'pending', date_started = NULL WHERE status = 'processing'`,
 		); err != nil {
-			log.Printf("AI queue: failed to reset stuck tasks: %v", err)
+			Logging.Errorf(Services.InstanceOf(db), "AI queue: failed to reset stuck tasks: %v", err)
 		}
 
 		// Process anything that was already pending.
@@ -51,7 +51,7 @@ func processAllPending(db *sql.DB) {
 	for {
 		ok, err := processNextTask(db)
 		if err != nil {
-			log.Printf("AI queue worker error: %v", err)
+			Logging.Errorf(Services.InstanceOf(db), "AI queue worker error: %v", err)
 			return
 		}
 		if !ok {
@@ -107,11 +107,13 @@ func processNextTask(db *sql.DB) (bool, error) {
 
 // markFailed marks a task as failed and logs the error.
 func markFailed(db *sql.DB, taskID, userID int, errMsg string) {
-	log.Printf("AI queue: task %d (user %d) failed: %s", taskID, userID, errMsg)
-	_, _ = db.Exec(
+	Logging.Errorf(Services.InstanceOf(db), "AI queue: task %d (user %d) failed: %s", taskID, userID, errMsg)
+	if _, err := db.Exec(
 		`UPDATE ai_task_queue SET status = 'failed', error = ?, date_completed = NOW() WHERE id = ?`,
 		errMsg, taskID,
-	)
+	); err != nil {
+		Services.LogDBError(db, "updating ai_task_queue", err)
+	}
 }
 
 // pushError sends an error notification to the user over WebSocket.
@@ -217,17 +219,21 @@ func executeEmbeddingQueueTask(db *sql.DB, taskID int) {
 		return
 	}
 
-	_, _ = db.Exec(`UPDATE ai_task_queue SET status = 'done', date_completed = NOW() WHERE id = ?`, taskID)
+	if _, err := db.Exec(`UPDATE ai_task_queue SET status = 'done', date_completed = NOW() WHERE id = ?`, taskID); err != nil {
+		Services.LogDBError(db, "updating ai_task_queue", err)
+	}
 }
 
 // sendQueuePosition queries the current position of a subscriber's task and
 // pushes an ai_queue_position WebSocket event.
 func sendQueuePosition(db *sql.DB, sub aiSubscriber) {
 	var pos int
-	_ = db.QueryRow(
+	if err := db.QueryRow(
 		`SELECT COUNT(*) FROM ai_task_queue WHERE id < ? AND status IN ('pending', 'processing')`,
 		sub.taskID,
-	).Scan(&pos)
+	).Scan(&pos); err != nil {
+		Services.LogDBError(db, "querying ai_task_queue", err)
+	}
 	Services.SiteFor(db).Hub.SendNotification(sub.userID, map[string]interface{}{
 		"type": "ai_queue_position",
 		"data": map[string]int{"position": pos},

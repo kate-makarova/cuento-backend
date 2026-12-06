@@ -49,17 +49,29 @@ func resolveInternalLinkLabel(rawURL, domain string, db *sql.DB) string {
 	path := u.Path
 	var name string
 	if m := viewforumRe.FindStringSubmatch(path); m != nil {
-		db.QueryRow("SELECT name FROM subforums WHERE id = ?", m[1]).Scan(&name)
+		if err := db.QueryRow("SELECT name FROM subforums WHERE id = ?", m[1]).Scan(&name); err != nil {
+			LogDBError(db, "querying subforums", err)
+		}
 	} else if m := loreRe.FindStringSubmatch(path); m != nil {
-		db.QueryRow("SELECT name FROM topics WHERE id = ?", m[1]).Scan(&name)
+		if err := db.QueryRow("SELECT name FROM topics WHERE id = ?", m[1]).Scan(&name); err != nil {
+			LogDBError(db, "querying topics", err)
+		}
 	} else if m := viewtopicRe.FindStringSubmatch(path); m != nil {
-		db.QueryRow("SELECT name FROM topics WHERE id = ?", m[1]).Scan(&name)
+		if err := db.QueryRow("SELECT name FROM topics WHERE id = ?", m[1]).Scan(&name); err != nil {
+			LogDBError(db, "querying topics", err)
+		}
 	} else if m := profileRe.FindStringSubmatch(path); m != nil {
-		db.QueryRow("SELECT username FROM users WHERE id = ?", m[1]).Scan(&name)
+		if err := db.QueryRow("SELECT username FROM users WHERE id = ?", m[1]).Scan(&name); err != nil {
+			LogDBError(db, "querying users", err)
+		}
 	} else if m := characterRe.FindStringSubmatch(path); m != nil {
-		db.QueryRow("SELECT name FROM character_base WHERE id = ?", m[1]).Scan(&name)
+		if err := db.QueryRow("SELECT name FROM character_base WHERE id = ?", m[1]).Scan(&name); err != nil {
+			LogDBError(db, "querying character_base", err)
+		}
 	} else if m := arcRe.FindStringSubmatch(path); m != nil {
-		db.QueryRow("SELECT title FROM arcs WHERE id = ?", m[1]).Scan(&name)
+		if err := db.QueryRow("SELECT title FROM arcs WHERE id = ?", m[1]).Scan(&name); err != nil {
+			LogDBError(db, "querying arcs", err)
+		}
 	} else {
 		name = strings.ReplaceAll(strings.Trim(path, "/"), "-", " ")
 	}
@@ -116,6 +128,7 @@ func opensOrClosesLink(tag string, inLink bool) bool {
 	}
 	return inLink
 }
+
 var audioExtRegexp = regexp.MustCompile(`(?i)\.(mp3|ogg|wav|flac|aac|m4a|opus|webm)(\?.*)?$`)
 var cssDimensionRe = regexp.MustCompile(`^[a-zA-Z0-9.%\-]+$`)
 
@@ -255,19 +268,23 @@ func isArcGMForTopic(userID, topicID int, db *sql.DB) bool {
 		return false
 	}
 	var count int
-	db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COUNT(*) FROM arc_game_masters agm
 		JOIN arc_episodes ae ON ae.arc_id = agm.arc_id
 		JOIN episode_base eb ON eb.id = ae.episode_id
-		WHERE eb.topic_id = ? AND agm.user_id = ?`, topicID, userID).Scan(&count)
+		WHERE eb.topic_id = ? AND agm.user_id = ?`, topicID, userID).Scan(&count); err != nil {
+		LogDBError(db, "querying arc_game_masters", err)
+	}
 	if count > 0 {
 		return true
 	}
-	db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COUNT(*) FROM arcs a
 		JOIN arc_episodes ae ON ae.arc_id = a.id
 		JOIN episode_base eb ON eb.id = ae.episode_id
-		WHERE eb.topic_id = ? AND a.creator_id = ?`, topicID, userID).Scan(&count)
+		WHERE eb.topic_id = ? AND a.creator_id = ?`, topicID, userID).Scan(&count); err != nil {
+		LogDBError(db, "querying arcs", err)
+	}
 	return count > 0
 }
 
@@ -300,7 +317,10 @@ func ProcessHideBlocks(content string, userID int, topicID int, db *sql.DB) stri
 		for i, id := range userIDs {
 			args[i] = id
 		}
-		type userLink struct{ id int; username string }
+		type userLink struct {
+			id       int
+			username string
+		}
 		var users []userLink
 		if rows, err := db.Query("SELECT id, username FROM users WHERE id IN ("+placeholders+")", args...); err == nil {
 			defer rows.Close()

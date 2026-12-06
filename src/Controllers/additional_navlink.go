@@ -82,7 +82,7 @@ func syncNavlinkRoles(tx *sql.Tx, navlinkID int, roles []int) error {
 func GetRoleList(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, name FROM roles")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get roles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get roles: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -92,7 +92,7 @@ func GetRoleList(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var r Entities.Role
 		if err := rows.Scan(&r.Id, &r.Name); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan role: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan role: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -109,13 +109,13 @@ func GetRoleList(c *gin.Context, db *sql.DB) {
 func CreateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 	var req NavlinkRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if req.Title == nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "title is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "title is required")
 		c.Abort()
 		return
 	}
@@ -132,7 +132,7 @@ func CreateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -143,7 +143,7 @@ func CreateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 		*req.Title, navType, req.Config, isInactive,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create navlink: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create navlink: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -152,14 +152,14 @@ func CreateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 
 	if len(req.Roles) > 0 {
 		if err := syncNavlinkRoles(tx, int(id), req.Roles); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to assign roles: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to assign roles: "+err.Error())
 			c.Abort()
 			return
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -167,7 +167,7 @@ func CreateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 	row := db.QueryRow(navlinkSelectQuery+" WHERE n.id = ? GROUP BY n.id", id)
 	navlink, err := scanNavlink(row)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch navlink: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch navlink: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -178,14 +178,14 @@ func CreateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 func UpdateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	var req NavlinkRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -212,7 +212,7 @@ func UpdateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -220,12 +220,12 @@ func UpdateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 
 	var exists int
 	if err := tx.QueryRow("SELECT COUNT(*) FROM additional_navlinks WHERE id = ?", id).Scan(&exists); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check navlink: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check navlink: "+err.Error())
 		c.Abort()
 		return
 	}
 	if exists == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Navlink not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Navlink not found")
 		c.Abort()
 		return
 	}
@@ -234,7 +234,7 @@ func UpdateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 		args = append(args, id)
 		query := "UPDATE additional_navlinks SET " + strings.Join(setClauses, ", ") + " WHERE id = ?"
 		if _, err := tx.Exec(query, args...); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update navlink: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update navlink: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -242,14 +242,14 @@ func UpdateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 
 	if req.Roles != nil {
 		if err := syncNavlinkRoles(tx, id, req.Roles); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update roles: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update roles: "+err.Error())
 			c.Abort()
 			return
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -257,7 +257,7 @@ func UpdateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 	row := db.QueryRow(navlinkSelectQuery+" WHERE n.id = ? GROUP BY n.id", id)
 	navlink, err := scanNavlink(row)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch navlink: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch navlink: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -268,41 +268,41 @@ func UpdateAdditionalNavlink(c *gin.Context, db *sql.DB) {
 func DeleteAdditionalNavlink(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction: "+err.Error())
 		c.Abort()
 		return
 	}
 	defer tx.Rollback()
 
 	if _, err := tx.Exec("DELETE FROM role_navlink WHERE navlink_id = ?", id); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete navlink roles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete navlink roles: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	res, err := tx.Exec("DELETE FROM additional_navlinks WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete navlink: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete navlink: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rows, _ := res.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Navlink not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Navlink not found")
 		c.Abort()
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -313,7 +313,7 @@ func DeleteAdditionalNavlink(c *gin.Context, db *sql.DB) {
 func GetAdditionalNavlinkList(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query(navlinkSelectQuery + " GROUP BY n.id")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get navlinks: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get navlinks: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -321,7 +321,7 @@ func GetAdditionalNavlinkList(c *gin.Context, db *sql.DB) {
 
 	list, err := scanNavlinkRows(rows)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan navlinks: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan navlinks: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -365,7 +365,7 @@ func GetAdditionalNavlinkListByUser(c *gin.Context, db *sql.DB) {
 		)
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get navlinks: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get navlinks: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -373,7 +373,7 @@ func GetAdditionalNavlinkListByUser(c *gin.Context, db *sql.DB) {
 
 	list, err := scanNavlinkRows(rows)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan navlinks: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan navlinks: "+err.Error())
 		c.Abort()
 		return
 	}

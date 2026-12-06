@@ -2,9 +2,9 @@ package Services
 
 import (
 	"bufio"
+	"cuento-backend/src/Logging"
 	"fmt"
 	"io"
-	"log"
 	"math"
 	"net/http"
 	"os"
@@ -89,7 +89,7 @@ func InitHealthMonitor() {
 	}
 
 	if err := os.MkdirAll(healthLogDir, 0755); err != nil {
-		log.Printf("Health monitor: failed to create log directory: %v", err)
+		Logging.Errorf("", "Health monitor: failed to create log directory: %v", err)
 		return
 	}
 
@@ -362,19 +362,19 @@ func runHealthCheck() {
 
 	f, err := os.OpenFile(csvPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
-		log.Printf("Health monitor: failed to open CSV file: %v", err)
+		Logging.Errorf("", "Health monitor: failed to open CSV file: %v", err)
 		return
 	}
 	defer f.Close()
 
 	if isNew {
 		if _, err := f.WriteString(healthCSVHeader); err != nil {
-			log.Printf("Health monitor: failed to write CSV header: %v", err)
+			Logging.Errorf("", "Health monitor: failed to write CSV header: %v", err)
 			return
 		}
 	}
 	if _, err := f.WriteString(row); err != nil {
-		log.Printf("Health monitor: failed to write CSV row: %v", err)
+		Logging.Errorf("", "Health monitor: failed to write CSV row: %v", err)
 	}
 
 	update := HealthUpdate{

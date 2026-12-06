@@ -21,7 +21,7 @@ func GetPostsByUser(c *gin.Context, db *sql.DB) {
 
 	userID, err := strconv.Atoi(userIDStr)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
@@ -54,23 +54,25 @@ func GetPostsByUser(c *gin.Context, db *sql.DB) {
 
 	countArgs := append(append([]interface{}{userID}, sfArgs...), Entities.DeletedTopic)
 	var totalPosts int
-	_ = db.QueryRow(
+	if err := db.QueryRow(
 		fmt.Sprintf(
 			"SELECT COUNT(*) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE p.author_user_id = ? AND t.subforum_id IN (%s) AND (p.is_deleted IS NULL OR p.is_deleted <> 1) AND t.status != ?",
 			sfInClause,
 		),
 		countArgs...,
-	).Scan(&totalPosts)
+	).Scan(&totalPosts); err != nil {
+		Services.LogDBError(db, "running query", err)
+	}
 
 	var configJSON string
 	if err := db.QueryRow("SELECT config FROM custom_field_config WHERE entity_type = 'character_profile'").Scan(&configJSON); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get character profile config: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get character profile config: "+err.Error())
 		c.Abort()
 		return
 	}
 	var customConfig []Entities.CustomFieldConfig
 	if err := json.Unmarshal([]byte(configJSON), &customConfig); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to parse character profile config: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to parse character profile config: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -119,7 +121,7 @@ func GetPostsByUser(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, mainArgs...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get posts: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get posts: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -147,7 +149,7 @@ func GetPostsByUser(c *gin.Context, db *sql.DB) {
 			}
 		}
 		if err := rows.Scan(values...); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan post data: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan post data: "+err.Error())
 			c.Abort()
 			return
 		}

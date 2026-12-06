@@ -2,10 +2,10 @@ package MCP
 
 import (
 	"cuento-backend/src/Entities"
+	"cuento-backend/src/Logging"
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"sort"
 	"strconv"
@@ -88,7 +88,7 @@ func (p *OpenRouterModelPool) ClientExcludingForSimpleChat(minSize Entities.AIMo
 }
 
 func (p *OpenRouterModelPool) freeClient() (AIClient, error) {
-	log.Printf("OpenRouter: using openrouter/free virtual model")
+	Logging.Infof("", "OpenRouter: using openrouter/free virtual model")
 	return NewOpenAICompatClient(p.apiKey, "openrouter/free", openRouterBaseURL)
 }
 
@@ -106,7 +106,7 @@ func (p *OpenRouterModelPool) selectModel(minSize Entities.AIModelSize, modelTyp
 	// Specific models known to consistently time out or return garbage.
 	brokenModels := map[string]bool{
 		"nvidia/nemotron-3.5-super-vl:free": true,
-		"liquid/lfm-2.5-2.6b:free":         true,
+		"liquid/lfm-2.5-2.6b:free":          true,
 	}
 
 	excludedSet := make(map[string]bool, len(excluded))
@@ -166,7 +166,7 @@ func (p *OpenRouterModelPool) selectModel(minSize Entities.AIModelSize, modelTyp
 	})
 
 	chosen := candidates[0]
-	log.Printf("OpenRouter: selected model %s (context=%d, free=%v)", chosen.ID, chosen.ContextLen, p.useFreeOnly)
+	Logging.Infof("", "OpenRouter: selected model %s (context=%d, free=%v)", chosen.ID, chosen.ContextLen, p.useFreeOnly)
 	return NewOpenAICompatClient(p.apiKey, chosen.ID, openRouterBaseURL)
 }
 

@@ -1,8 +1,8 @@
 package Services
 
 import (
+	"cuento-backend/src/Logging"
 	"database/sql"
-	"log"
 )
 
 func sendUserRefresh(site *Site, userID int) {
@@ -22,7 +22,7 @@ func NotifyUserRefresh(userID int, db *sql.DB) {
 		"INSERT INTO pending_user_refresh (user_id) VALUES (?) ON DUPLICATE KEY UPDATE queued_at = CURRENT_TIMESTAMP",
 		userID,
 	); err != nil {
-		log.Printf("user_refresh_queue: failed to queue refresh for user %d: %v", userID, err)
+		Logging.Errorf(InstanceOf(db), "user_refresh_queue: failed to queue refresh for user %d: %v", userID, err)
 	}
 }
 
@@ -41,7 +41,7 @@ func DrainUserRefreshQueue(userID int, db *sql.DB) {
 		return
 	}
 	if _, err := db.Exec("DELETE FROM pending_user_refresh WHERE user_id = ?", userID); err != nil {
-		log.Printf("user_refresh_queue: failed to clear refresh for user %d: %v", userID, err)
+		Logging.Errorf(InstanceOf(db), "user_refresh_queue: failed to clear refresh for user %d: %v", userID, err)
 		return
 	}
 	sendUserRefresh(SiteFor(db), userID)

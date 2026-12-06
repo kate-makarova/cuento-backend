@@ -43,7 +43,7 @@ func InjectionCheckMiddleware(fieldName string) gin.HandlerFunc {
 			return
 		}
 
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnprocessableEntity, Message: "suspicious input detected: " + result.Reason})
+		Middlewares.Fail(c, http.StatusUnprocessableEntity, "suspicious input detected: "+result.Reason)
 		c.Abort()
 	}
 }

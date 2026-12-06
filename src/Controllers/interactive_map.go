@@ -43,7 +43,7 @@ func GetInteractiveMapList(c *gin.Context, db *sql.DB) {
 		rows, err = db.Query("SELECT id, title, config, is_public, creator_id FROM interactive_maps")
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch maps: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch maps: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -56,7 +56,7 @@ func GetInteractiveMapList(c *gin.Context, db *sql.DB) {
 		var m InteractiveMap
 		var creatorID sql.NullInt64
 		if err := rows.Scan(&m.ID, &m.Title, &m.Config, &m.IsPublic, &creatorID); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan map: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan map: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -74,7 +74,7 @@ func GetInteractiveMapList(c *gin.Context, db *sql.DB) {
 func GetInteractiveMap(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid map ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid map ID")
 		c.Abort()
 		return
 	}
@@ -85,19 +85,19 @@ func GetInteractiveMap(c *gin.Context, db *sql.DB) {
 		"SELECT id, title, config, is_public, creator_id FROM interactive_maps WHERE id = ?", id,
 	).Scan(&m.ID, &m.Title, &m.Config, &m.IsPublic, &creatorID)
 	if err == sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Map not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Map not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch map: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch map: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if !m.IsPublic && userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "This map is not public"})
+		Middlewares.Fail(c, http.StatusForbidden, "This map is not public")
 		c.Abort()
 		return
 	}
@@ -116,7 +116,7 @@ func GetInteractiveMap(c *gin.Context, db *sql.DB) {
 func CreateInteractiveMap(c *gin.Context, db *sql.DB) {
 	var req CreateInteractiveMapRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -128,7 +128,7 @@ func CreateInteractiveMap(c *gin.Context, db *sql.DB) {
 		req.Title, req.Config, req.IsPublic, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create map: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create map: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -140,14 +140,14 @@ func CreateInteractiveMap(c *gin.Context, db *sql.DB) {
 func UpdateInteractiveMap(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid map ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid map ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateInteractiveMapRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -185,7 +185,7 @@ func UpdateInteractiveMap(c *gin.Context, db *sql.DB) {
 
 	var mapCreatorID sql.NullInt64
 	if err := db.QueryRow("SELECT creator_id FROM interactive_maps WHERE id = ?", id).Scan(&mapCreatorID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Map not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Map not found")
 		c.Abort()
 		return
 	}
@@ -194,13 +194,13 @@ func UpdateInteractiveMap(c *gin.Context, db *sql.DB) {
 	isCreator := mapCreatorID.Valid && int(mapCreatorID.Int64) == userID
 	canEditOthers, _ := Services.HasPermission(userID, "edit_others_maps", db)
 	if !isCreator && !canEditOthers {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this map"})
+		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this map")
 		c.Abort()
 		return
 	}
 
 	if _, err := db.Exec(query, args...); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update map: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update map: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -211,20 +211,20 @@ func UpdateInteractiveMap(c *gin.Context, db *sql.DB) {
 func DeleteInteractiveMap(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid map ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid map ID")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("DELETE FROM interactive_maps WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete map: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete map: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Map not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Map not found")
 		c.Abort()
 		return
 	}

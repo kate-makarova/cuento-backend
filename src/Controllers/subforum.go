@@ -79,7 +79,7 @@ func GetHomeCategories(c *gin.Context, db *sql.DB) {
 
 	visibleSubforumIDs, err := Services.GetVisibleSubforums(userID, "subforum_read", db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to determine visible subforums: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to determine visible subforums: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -118,7 +118,7 @@ func GetHomeCategories(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get categories: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get categories: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -126,7 +126,7 @@ func GetHomeCategories(c *gin.Context, db *sql.DB) {
 
 	categories, err := scanCategoryRows(rows, Services.GetUserLocaleFromContext(c))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan category data: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan category data: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -200,7 +200,7 @@ func GetAdminHomeCategories(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get categories: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get categories: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -208,7 +208,7 @@ func GetAdminHomeCategories(c *gin.Context, db *sql.DB) {
 
 	categories, err := scanCategoryRows(rows, Services.GetUserLocaleFromContext(c))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan category data: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan category data: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -221,7 +221,7 @@ func GetShortSubforumList(c *gin.Context, db *sql.DB) {
 
 	visibleIDs, err := Services.GetVisibleSubforums(userID, "subforum_read", db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to determine visible subforums: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to determine visible subforums: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -240,7 +240,7 @@ func GetShortSubforumList(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get subforums: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get subforums: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -250,7 +250,7 @@ func GetShortSubforumList(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var s Entities.ShortSubform
 		if err := rows.Scan(&s.Id, &s.Name); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan subforums: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan subforums: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -275,7 +275,7 @@ func GetEpisodeSubforumList(c *gin.Context, db *sql.DB) {
 		WHERE (s.is_private IS NULL OR s.is_private = 0)
 		ORDER BY s.position`, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get subforums: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get subforums: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -285,7 +285,7 @@ func GetEpisodeSubforumList(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var s Entities.ShortSubform
 		if err := rows.Scan(&s.Id, &s.Name); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan subforum: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan subforum: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -301,14 +301,14 @@ func CreateCategory(c *gin.Context, db *sql.DB) {
 		Position int    `json:"position"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid input: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid input: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("INSERT INTO categories (name, position) VALUES (?, ?)", input.Name, input.Position)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create category: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create category: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -320,7 +320,7 @@ func CreateCategory(c *gin.Context, db *sql.DB) {
 func UpdateCategory(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
@@ -330,20 +330,20 @@ func UpdateCategory(c *gin.Context, db *sql.DB) {
 		Position int    `json:"position"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid input: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid input: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("UPDATE categories SET name = ?, position = ? WHERE id = ?", input.Name, input.Position, id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update category: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update category: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Category not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Category not found")
 		c.Abort()
 		return
 	}
@@ -360,7 +360,7 @@ func CreateSubforum(c *gin.Context, db *sql.DB) {
 		ShowLastTopic *bool  `json:"show_last_topic"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid input: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid input: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -370,7 +370,7 @@ func CreateSubforum(c *gin.Context, db *sql.DB) {
 		input.CategoryId, input.Name, input.Description, input.Position, input.ShowLastTopic,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create subforum: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create subforum: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -389,7 +389,9 @@ func CreateSubforum(c *gin.Context, db *sql.DB) {
 				continue
 			}
 			perm := fmt.Sprintf("%s:%d", permKey, id)
-			_, _ = db.Exec("INSERT INTO role_permission (type, role_id, permission) VALUES (1, ?, ?)", adminRoleID, perm)
+			if _, err := db.Exec("INSERT INTO role_permission (type, role_id, permission) VALUES (1, ?, ?)", adminRoleID, perm); err != nil {
+				Services.LogDBError(db, "inserting into role_permission", err)
+			}
 		}
 	}
 
@@ -399,7 +401,7 @@ func CreateSubforum(c *gin.Context, db *sql.DB) {
 func UpdateSubforum(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
@@ -411,7 +413,7 @@ func UpdateSubforum(c *gin.Context, db *sql.DB) {
 		Position    int    `json:"position"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid input: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid input: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -421,13 +423,13 @@ func UpdateSubforum(c *gin.Context, db *sql.DB) {
 		input.CategoryId, input.Name, input.Description, input.Position, id,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update subforum: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update subforum: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Subforum not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Subforum not found")
 		c.Abort()
 		return
 	}
@@ -438,32 +440,32 @@ func UpdateSubforum(c *gin.Context, db *sql.DB) {
 func DeleteCategory(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
 
 	var subforumCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM subforums WHERE category_id = ?", id).Scan(&subforumCount); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check subforums: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check subforums: "+err.Error())
 		c.Abort()
 		return
 	}
 	if subforumCount > 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Cannot delete category: it still has subforums"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Cannot delete category: it still has subforums")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("DELETE FROM categories WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete category: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete category: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Category not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Category not found")
 		c.Abort()
 		return
 	}
@@ -474,32 +476,32 @@ func DeleteCategory(c *gin.Context, db *sql.DB) {
 func DeleteSubforum(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
 
 	var topicCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM topics WHERE subforum_id = ?", id).Scan(&topicCount); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check topics: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check topics: "+err.Error())
 		c.Abort()
 		return
 	}
 	if topicCount > 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Cannot delete subforum: it still has topics"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Cannot delete subforum: it still has topics")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("DELETE FROM subforums WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete subforum: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete subforum: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Subforum not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Subforum not found")
 		c.Abort()
 		return
 	}
@@ -510,7 +512,7 @@ func DeleteSubforum(c *gin.Context, db *sql.DB) {
 func GetSubforum(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
@@ -540,9 +542,9 @@ func GetSubforum(c *gin.Context, db *sql.DB) {
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Subforum not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Subforum not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get subforum: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get subforum: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -560,7 +562,7 @@ func GetSubforum(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 
 	if hasPerm, err := Services.HasPermission(userID, fmt.Sprintf("subforum_read:%d", id), db); err != nil || !hasPerm {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Subforum not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Subforum not found")
 		c.Abort()
 		return
 	}

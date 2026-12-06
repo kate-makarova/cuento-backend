@@ -61,42 +61,42 @@ type GetEpisodesByMaskRequest struct {
 }
 
 type EpisodeListItem struct {
-	Id                   int                       `json:"id"`
-	Name                 string                    `json:"name"`
-	TopicId              int                       `json:"topic_id"`
-	SubforumId           int                       `json:"subforum_id"`
-	SubforumName         string                    `json:"subforum_name"`
-	TopicStatus          int                       `json:"topic_status"`
-	LastPostDate         string                    `json:"last_post_date"`
-	LastPostDateLocalized string                   `json:"last_post_date_localized,omitempty"`
-	CustomFields         map[string]interface{}    `json:"custom_fields"`
-	Characters           []Entities.ShortCharacter `json:"characters"`
+	Id                    int                       `json:"id"`
+	Name                  string                    `json:"name"`
+	TopicId               int                       `json:"topic_id"`
+	SubforumId            int                       `json:"subforum_id"`
+	SubforumName          string                    `json:"subforum_name"`
+	TopicStatus           int                       `json:"topic_status"`
+	LastPostDate          string                    `json:"last_post_date"`
+	LastPostDateLocalized string                    `json:"last_post_date_localized,omitempty"`
+	CustomFields          map[string]interface{}    `json:"custom_fields"`
+	Characters            []Entities.ShortCharacter `json:"characters"`
 }
 
 func CreateEpisode(c *gin.Context, db *sql.DB) {
 	var req CreateEpisodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	if hasPerm, err := Services.HasPermission(userID, fmt.Sprintf("subforum_create_episode_topic:%d", req.SubforumID), db); err != nil || !hasPerm {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You don't have permission to create scenes in this subforum"})
+		Middlewares.Fail(c, http.StatusForbidden, "You don't have permission to create scenes in this subforum")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -107,13 +107,13 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 	res, err := tx.Exec("INSERT INTO topics (subforum_id, name, author_user_id, date_created, date_last_post, status, type, post_number, last_post_author_user_id) VALUES (?, ?, ?, NOW(), NOW(), 0, ?, 0, ?)",
 		req.SubforumID, req.Name, userID, Entities.EpisodeTopic, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to insert topic: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to insert topic: "+err.Error())
 		c.Abort()
 		return
 	}
 	topicID, err := res.LastInsertId()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get topic ID"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get topic ID")
 		c.Abort()
 		return
 	}
@@ -139,14 +139,14 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 
 	createdEntity, episodeID, err := Services.CreateEntity("episode", &episode, tx)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create episode entity: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create episode entity: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if len(req.BlockSettings) > 0 {
 		if err := Services.SaveEntityBlockSettings(episodeID, "episode", req.BlockSettings, tx); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save block settings: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save block settings: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -154,7 +154,7 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 
 	createdEpisode, ok := createdEntity.(*Entities.Episode)
 	if !ok {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to cast created entity"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to cast created entity")
 		c.Abort()
 		return
 	}
@@ -163,7 +163,7 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 	if len(req.CharacterIDs) > 0 {
 		stmt, err := tx.Prepare("INSERT INTO episode_character (episode_id, character_id) VALUES (?, ?)")
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to prepare character relation statement"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to prepare character relation statement")
 			c.Abort()
 			return
 		}
@@ -172,7 +172,7 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 		for _, charID := range req.CharacterIDs {
 			_, err := stmt.Exec(createdEpisode.Id, charID)
 			if err != nil {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to insert character relation: " + err.Error()})
+				Middlewares.Fail(c, http.StatusInternalServerError, "Failed to insert character relation: "+err.Error())
 				c.Abort()
 				return
 			}
@@ -183,7 +183,7 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 	if len(req.MaskIds) > 0 {
 		maskStmt, err := tx.Prepare("INSERT INTO episode_mask (episode_id, mask_id) VALUES (?, ?)")
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to prepare mask relation statement"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to prepare mask relation statement")
 			c.Abort()
 			return
 		}
@@ -192,7 +192,7 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 		for _, maskID := range req.MaskIds {
 			_, err := maskStmt.Exec(createdEpisode.Id, maskID)
 			if err != nil {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to insert mask relation: " + err.Error()})
+				Middlewares.Fail(c, http.StatusInternalServerError, "Failed to insert mask relation: "+err.Error())
 				c.Abort()
 				return
 			}
@@ -203,7 +203,7 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 	if len(req.WarningIds) > 0 {
 		warnStmt, err := tx.Prepare("INSERT INTO episode_warnings (episode_id, warning_id) VALUES (?, ?)")
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to prepare warning relation statement"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to prepare warning relation statement")
 			c.Abort()
 			return
 		}
@@ -212,7 +212,7 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 		for _, warningID := range req.WarningIds {
 			_, err := warnStmt.Exec(createdEpisode.Id, warningID)
 			if err != nil {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to insert warning relation: " + err.Error()})
+				Middlewares.Fail(c, http.StatusInternalServerError, "Failed to insert warning relation: "+err.Error())
 				c.Abort()
 				return
 			}
@@ -221,14 +221,14 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 
 	if req.ArcID != nil {
 		if _, err := tx.Exec("INSERT IGNORE INTO arc_episodes (arc_id, episode_id) VALUES (?, ?)", *req.ArcID, createdEpisode.Id); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to link episode to arc: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to link episode to arc: "+err.Error())
 			c.Abort()
 			return
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -248,7 +248,7 @@ func CreateEpisode(c *gin.Context, db *sql.DB) {
 func PreviewEpisode(c *gin.Context, db *sql.DB) {
 	var req CreateEpisodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -281,11 +281,10 @@ func PreviewEpisode(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, episode)
 }
 
-
 func GetEpisodes(c *gin.Context, db *sql.DB) {
 	var req GetEpisodesRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -294,7 +293,7 @@ func GetEpisodes(c *gin.Context, db *sql.DB) {
 
 	visibleSubforumIDs, err := Services.GetVisibleSubforums(userID, "subforum_read", db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to determine visible subforums: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to determine visible subforums: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -449,7 +448,7 @@ func GetEpisodes(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get episodes: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get episodes: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -473,7 +472,7 @@ func GetEpisodes(c *gin.Context, db *sql.DB) {
 		scanDests = append(scanDests, customDests...)
 
 		if err := rows.Scan(scanDests...); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan episode: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan episode: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -542,7 +541,7 @@ func GetEpisodes(c *gin.Context, db *sql.DB) {
 func GetEpisodesByMask(c *gin.Context, db *sql.DB) {
 	var req GetEpisodesByMaskRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -551,7 +550,7 @@ func GetEpisodesByMask(c *gin.Context, db *sql.DB) {
 
 	visibleSubforumIDs, err := Services.GetVisibleSubforums(userID, "subforum_read", db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to determine visible subforums: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to determine visible subforums: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -646,7 +645,7 @@ func GetEpisodesByMask(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get episodes: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get episodes: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -669,7 +668,7 @@ func GetEpisodesByMask(c *gin.Context, db *sql.DB) {
 		scanDests = append(scanDests, customDests...)
 
 		if err := rows.Scan(scanDests...); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan episode: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan episode: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -737,7 +736,7 @@ func GetEpisodesByMask(c *gin.Context, db *sql.DB) {
 func GetEpisode(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
@@ -745,9 +744,9 @@ func GetEpisode(c *gin.Context, db *sql.DB) {
 	entity, err := Services.GetEntity(int64(id), "episode", db)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Scene not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Scene not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get episode: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get episode: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -756,7 +755,7 @@ func GetEpisode(c *gin.Context, db *sql.DB) {
 	if episode, ok := entity.(*Entities.Episode); ok {
 		var topicStatus Entities.TopicStatus
 		if err := db.QueryRow("SELECT status FROM topics WHERE id = ?", episode.Topic_Id).Scan(&topicStatus); err == nil && topicStatus == Entities.DeletedTopic {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Scene not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Scene not found")
 			c.Abort()
 			return
 		}
@@ -827,21 +826,21 @@ func GetEpisode(c *gin.Context, db *sql.DB) {
 func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	episodeID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateEpisodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -859,9 +858,9 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	err = db.QueryRow(query, episodeID).Scan(&topicID, &authorUserID, &subforumID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Scene not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Scene not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch episode details: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch episode details: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -884,14 +883,14 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	}
 
 	if !canEdit {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this scene"})
+		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this scene")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -943,7 +942,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	// 3. Update Topic Name
 	_, err = tx.Exec("UPDATE topics SET name = ? WHERE id = ?", req.Name, topicID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update topic name: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update topic name: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -973,7 +972,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	}
 	_, err = Services.PatchEntity(int64(episodeID), "episode", updates, tx)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update episode entity: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update episode entity: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -982,7 +981,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	// Wipe old relations
 	_, err = tx.Exec("DELETE FROM episode_character WHERE episode_id = ?", episodeID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to clear old character relations: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to clear old character relations: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -991,7 +990,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	if len(req.CharacterIDs) > 0 {
 		stmt, err := tx.Prepare("INSERT INTO episode_character (episode_id, character_id) VALUES (?, ?)")
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to prepare character relation statement"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to prepare character relation statement")
 			c.Abort()
 			return
 		}
@@ -1000,7 +999,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 		for _, charID := range req.CharacterIDs {
 			_, err := stmt.Exec(episodeID, charID)
 			if err != nil {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to insert character relation: " + err.Error()})
+				Middlewares.Fail(c, http.StatusInternalServerError, "Failed to insert character relation: "+err.Error())
 				c.Abort()
 				return
 			}
@@ -1010,7 +1009,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	// 6. Update Episode-Mask Relations
 	_, err = tx.Exec("DELETE FROM episode_mask WHERE episode_id = ?", episodeID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to clear old mask relations: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to clear old mask relations: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1018,7 +1017,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	if len(req.MaskIds) > 0 {
 		maskStmt, err := tx.Prepare("INSERT INTO episode_mask (episode_id, mask_id) VALUES (?, ?)")
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to prepare mask relation statement"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to prepare mask relation statement")
 			c.Abort()
 			return
 		}
@@ -1027,7 +1026,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 		for _, maskID := range req.MaskIds {
 			_, err := maskStmt.Exec(episodeID, maskID)
 			if err != nil {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to insert mask relation: " + err.Error()})
+				Middlewares.Fail(c, http.StatusInternalServerError, "Failed to insert mask relation: "+err.Error())
 				c.Abort()
 				return
 			}
@@ -1037,7 +1036,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	// 7. Update Episode-Warning Relations
 	_, err = tx.Exec("DELETE FROM episode_warnings WHERE episode_id = ?", episodeID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to clear old warning relations: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to clear old warning relations: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1045,7 +1044,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	if len(req.WarningIds) > 0 {
 		warnStmt, err := tx.Prepare("INSERT INTO episode_warnings (episode_id, warning_id) VALUES (?, ?)")
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to prepare warning relation statement"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to prepare warning relation statement")
 			c.Abort()
 			return
 		}
@@ -1054,7 +1053,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 		for _, warningID := range req.WarningIds {
 			_, err := warnStmt.Exec(episodeID, warningID)
 			if err != nil {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to insert warning relation: " + err.Error()})
+				Middlewares.Fail(c, http.StatusInternalServerError, "Failed to insert warning relation: "+err.Error())
 				c.Abort()
 				return
 			}
@@ -1062,20 +1061,22 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
 
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"UPDATE subforums SET last_post_topic_name = ? WHERE last_post_topic_id = ?",
 		req.Name, topicID,
-	)
+	); err != nil {
+		Services.LogDBError(db, "updating subforums", err)
+	}
 
 	// 6. Fetch updated episode and return
 	updatedEpisode, err := Services.GetEntity(int64(episodeID), "episode", db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch updated episode: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch updated episode: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1096,14 +1097,14 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 func DeactivateEpisode(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode ID")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -1113,24 +1114,26 @@ func DeactivateEpisode(c *gin.Context, db *sql.DB) {
 	var deactivateSubforumID int
 	var deactivateOldStatus int
 	var deactivateOldEpisodeStatus int
-	_ = db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&deactivateTopicID, &deactivateSubforumID, &deactivateOldStatus, &deactivateOldEpisodeStatus)
+	if err := db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&deactivateTopicID, &deactivateSubforumID, &deactivateOldStatus, &deactivateOldEpisodeStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	result, err := tx.Exec("UPDATE episode_base SET episode_status = ? WHERE id = ?", Entities.InactiveEpisode, id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to deactivate episode: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to deactivate episode: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Scene not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Scene not found")
 		c.Abort()
 		return
 	}
 
 	_, err = tx.Exec("UPDATE topics SET status = ? WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", Entities.InactiveTopic, id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to deactivate episode topic: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to deactivate episode topic: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1138,7 +1141,7 @@ func DeactivateEpisode(c *gin.Context, db *sql.DB) {
 	Services.AddTopicActivityLog(tx, 0, deactivateTopicID, "episode_status_changed", deactivateOldEpisodeStatus, int(Entities.InactiveEpisode))
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -1146,7 +1149,9 @@ func DeactivateEpisode(c *gin.Context, db *sql.DB) {
 	go Services.RecalculateAbsenceTimerStartForEpisode(id, db)
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", id).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", id).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	if deactivateTopicID > 0 && deactivateOldStatus != int(Entities.InactiveTopic) {
 		Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{
@@ -1171,20 +1176,20 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateEpisodeStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 	status := *req.Status
 	if status != Entities.ActiveEpisode && status != Entities.InactiveEpisode && status != Entities.FinishedEpisode {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid status value"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid status value")
 		c.Abort()
 		return
 	}
@@ -1194,7 +1199,7 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 		"SELECT COUNT(*) FROM episode_character ec JOIN character_base cb ON ec.character_id = cb.id WHERE ec.episode_id = ? AND cb.user_id = ?",
 		id, userID,
 	).Scan(&participantCount); err != nil || participantCount == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not a participant of this scene"})
+		Middlewares.Fail(c, http.StatusForbidden, "You are not a participant of this scene")
 		c.Abort()
 		return
 	}
@@ -1208,11 +1213,13 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 	var updateStatusSubforumID int
 	var updateStatusOldStatus int
 	var updateStatusOldEpisodeStatus int
-	_ = db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&updateStatusTopicID, &updateStatusSubforumID, &updateStatusOldStatus, &updateStatusOldEpisodeStatus)
+	if err := db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&updateStatusTopicID, &updateStatusSubforumID, &updateStatusOldStatus, &updateStatusOldEpisodeStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -1220,19 +1227,19 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 
 	result, err := tx.Exec("UPDATE episode_base SET episode_status = ? WHERE id = ?", status, id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update episode status: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update episode status: "+err.Error())
 		c.Abort()
 		return
 	}
 	affected, _ := result.RowsAffected()
 	if affected == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Scene not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Scene not found")
 		c.Abort()
 		return
 	}
 
 	if _, err := tx.Exec("UPDATE topics SET status = ? WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", topicStatus, id); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update episode topic status: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update episode topic status: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1240,17 +1247,21 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 	Services.AddTopicActivityLog(tx, userID, updateStatusTopicID, "episode_status_changed", updateStatusOldEpisodeStatus, int(status))
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
 
 	// Notify all other participants
 	var episodeName string
-	_ = db.QueryRow("SELECT name FROM episode_base WHERE id = ?", id).Scan(&episodeName)
+	if err := db.QueryRow("SELECT name FROM episode_base WHERE id = ?", id).Scan(&episodeName); err != nil {
+		Services.LogDBError(db, "querying episode_base", err)
+	}
 
 	var initiatorName string
-	_ = db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&initiatorName)
+	if err := db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&initiatorName); err != nil {
+		Services.LogDBError(db, "querying users", err)
+	}
 
 	participantRows, err := db.Query(
 		"SELECT DISTINCT cb.user_id FROM episode_character ec JOIN character_base cb ON ec.character_id = cb.id WHERE ec.episode_id = ? AND cb.user_id != ?",
@@ -1298,14 +1309,14 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 func ActivateEpisode(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode ID")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -1315,17 +1326,19 @@ func ActivateEpisode(c *gin.Context, db *sql.DB) {
 	var activateSubforumID int
 	var activateOldStatus int
 	var activateOldEpisodeStatus int
-	_ = db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&activateTopicID, &activateSubforumID, &activateOldStatus, &activateOldEpisodeStatus)
+	if err := db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&activateTopicID, &activateSubforumID, &activateOldStatus, &activateOldEpisodeStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	result, err := tx.Exec("UPDATE episode_base SET episode_status = ? WHERE id = ?", Entities.ActiveEpisode, id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to activate episode: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to activate episode: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Scene not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Scene not found")
 		c.Abort()
 		return
 	}
@@ -1335,7 +1348,7 @@ func ActivateEpisode(c *gin.Context, db *sql.DB) {
 		Entities.ActiveTopic, id, Entities.InactiveTopic,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to activate episode topic: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to activate episode topic: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1343,7 +1356,7 @@ func ActivateEpisode(c *gin.Context, db *sql.DB) {
 	Services.AddTopicActivityLog(tx, 0, activateTopicID, "episode_status_changed", activateOldEpisodeStatus, int(Entities.ActiveEpisode))
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -1351,7 +1364,9 @@ func ActivateEpisode(c *gin.Context, db *sql.DB) {
 	go Services.RecalculateAbsenceTimerStartForEpisode(id, db)
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", id).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", id).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	if activateTopicID > 0 && activateOldStatus == int(Entities.InactiveTopic) {
 		Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{
@@ -1371,14 +1386,14 @@ func ActivateEpisode(c *gin.Context, db *sql.DB) {
 func AddEpisodeWarningsConsent(c *gin.Context, db *sql.DB) {
 	episodeId, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode id")
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -1388,7 +1403,7 @@ func AddEpisodeWarningsConsent(c *gin.Context, db *sql.DB) {
 		episodeId, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save consent: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save consent: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1399,7 +1414,7 @@ func AddEpisodeWarningsConsent(c *gin.Context, db *sql.DB) {
 func EpisodeFieldSchema(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT DISTINCT field_machine_name, field_type FROM episode_main WHERE field_machine_name IS NOT NULL ORDER BY field_machine_name ASC")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query field schema: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query field schema: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1432,7 +1447,7 @@ func GetEpisodeAutocomplete(c *gin.Context, db *sql.DB) {
 	if isMine {
 		userID := Services.GetUserIdFromContext(c)
 		if userID == 0 {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+			Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 			c.Abort()
 			return
 		}
@@ -1473,7 +1488,7 @@ func GetEpisodeAutocomplete(c *gin.Context, db *sql.DB) {
 	}
 
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get episodes: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get episodes: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1483,7 +1498,7 @@ func GetEpisodeAutocomplete(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var item EpisodeAutocompleteItem
 		if err := rows.Scan(&item.Id, &item.Name); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan episode: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan episode: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -1503,7 +1518,7 @@ func GetMyEpisodeCustomAvatars(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	episodeID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode ID")
 		c.Abort()
 		return
 	}
@@ -1516,7 +1531,7 @@ func GetMyEpisodeCustomAvatars(c *gin.Context, db *sql.DB) {
 		episodeID, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to load custom avatars: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load custom avatars: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1545,20 +1560,20 @@ type SetEpisodeCustomAvatarRequest struct {
 func SetEpisodeCustomAvatar(c *gin.Context, db *sql.DB) {
 	episodeID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode ID")
 		c.Abort()
 		return
 	}
 	characterID, err := strconv.Atoi(c.Param("character_id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid character ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid character ID")
 		c.Abort()
 		return
 	}
 
 	var req SetEpisodeCustomAvatarRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1568,13 +1583,13 @@ func SetEpisodeCustomAvatar(c *gin.Context, db *sql.DB) {
 		req.Avatar, episodeID, characterID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to set custom avatar: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to set custom avatar: "+err.Error())
 		c.Abort()
 		return
 	}
 	affected, _ := result.RowsAffected()
 	if affected == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Scene-character link not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Scene-character link not found")
 		c.Abort()
 		return
 	}
@@ -1585,13 +1600,13 @@ func SetEpisodeCustomAvatar(c *gin.Context, db *sql.DB) {
 func DeleteEpisodeCustomAvatar(c *gin.Context, db *sql.DB) {
 	episodeID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode ID")
 		c.Abort()
 		return
 	}
 	characterID, err := strconv.Atoi(c.Param("character_id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid character ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid character ID")
 		c.Abort()
 		return
 	}
@@ -1601,13 +1616,13 @@ func DeleteEpisodeCustomAvatar(c *gin.Context, db *sql.DB) {
 		episodeID, characterID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to remove custom avatar: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to remove custom avatar: "+err.Error())
 		c.Abort()
 		return
 	}
 	affected, _ := result.RowsAffected()
 	if affected == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Scene-character link not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Scene-character link not found")
 		c.Abort()
 		return
 	}

@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"cuento-backend/config"
+	"cuento-backend/src/Logging"
 	"database/sql"
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"os/exec"
 	"strconv"
@@ -52,7 +52,7 @@ func StartBackupScheduler(db *sql.DB) {
 func runScheduledBackupIfDue(db *sql.DB) {
 	settings, err := GetBackupSettings(db)
 	if err != nil {
-		log.Printf("Backup scheduler: failed to read settings: %v", err)
+		Logging.Errorf(InstanceOf(db), "Backup scheduler: failed to read settings: %v", err)
 		return
 	}
 	if !settings.GdriveEnabled {
@@ -80,11 +80,11 @@ func runScheduledBackupIfDue(db *sql.DB) {
 	if !due {
 		return
 	}
-	log.Printf("Backup scheduler: starting %s backup", frequency)
+	Logging.Infof(InstanceOf(db), "Backup scheduler: starting %s backup", frequency)
 	if err := RunCloudBackup(db); err != nil {
-		log.Printf("Backup scheduler: backup failed: %v", err)
+		Logging.Errorf(InstanceOf(db), "Backup scheduler: backup failed: %v", err)
 	} else {
-		log.Printf("Backup scheduler: backup completed successfully")
+		Logging.Infof(InstanceOf(db), "Backup scheduler: backup completed successfully")
 	}
 }
 
@@ -100,23 +100,25 @@ func RunCloudBackup(db *sql.DB) error {
 		keep = n
 	}
 
-	log.Printf("Backup scheduler: dumping database")
+	Logging.Infof(InstanceOf(db), "Backup scheduler: dumping database")
 	var buf bytes.Buffer
 	if err := MysqldumpToWriter(db, &buf); err != nil {
 		return fmt.Errorf("mysqldump: %w", err)
 	}
-	log.Printf("Backup scheduler: dump size %d bytes", buf.Len())
+	Logging.Infof(InstanceOf(db), "Backup scheduler: dump size %d bytes", buf.Len())
 
 	filename := fmt.Sprintf("backup_%s.sql", time.Now().UTC().Format("2006-01-02_15-04-05"))
-	log.Printf("Backup scheduler: uploading %s", filename)
+	Logging.Infof(InstanceOf(db), "Backup scheduler: uploading %s", filename)
 	if err := provider.Upload(filename, buf.Bytes()); err != nil {
 		return fmt.Errorf("upload: %w", err)
 	}
 
-	db.Exec(`UPDATE backup_settings SET gdrive_last_run = ? WHERE id = 1`, time.Now().UTC())
+	if _, err := db.Exec(`UPDATE backup_settings SET gdrive_last_run = ? WHERE id = 1`, time.Now().UTC()); err != nil {
+		LogDBError(db, "updating backup_settings", err)
+	}
 
 	if err := provider.Prune(keep); err != nil {
-		log.Printf("Backup scheduler: prune failed: %v", err)
+		Logging.Errorf(InstanceOf(db), "Backup scheduler: prune failed: %v", err)
 	}
 	return nil
 }

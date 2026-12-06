@@ -54,13 +54,13 @@ type UserProfileResponse struct {
 
 // MaskProfileListItem is a summary of a mask shown on the user profile page.
 type MaskProfileListItem struct {
-	Id                   int        `json:"id"`
-	Name                 *string    `json:"name"`
-	Avatar               *string    `json:"avatar"`
-	TotalEpisodes        int        `json:"total_episodes"`
-	TotalPosts           int        `json:"total_posts"`
-	DateLastPost         *time.Time `json:"date_last_post"`
-	DateLastPostLocalized *string   `json:"date_last_post_localized,omitempty"`
+	Id                    int        `json:"id"`
+	Name                  *string    `json:"name"`
+	Avatar                *string    `json:"avatar"`
+	TotalEpisodes         int        `json:"total_episodes"`
+	TotalPosts            int        `json:"total_posts"`
+	DateLastPost          *time.Time `json:"date_last_post"`
+	DateLastPostLocalized *string    `json:"date_last_post_localized,omitempty"`
 }
 
 // CharacterProfileListItem is a summary of a character shown on the user profile page.
@@ -110,13 +110,13 @@ type UserListItem struct {
 func Register(c *gin.Context, db *sql.DB) {
 	var user Entities.User
 	if err := c.ShouldBindJSON(&user); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if err := user.HashPassword(user.Password); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to hash password: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to hash password: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -133,14 +133,14 @@ func Register(c *gin.Context, db *sql.DB) {
 	query := "INSERT INTO users (username, password, date_registered, interface_language, interface_timezone) VALUES (?, ?, ?, ?, ?)"
 	res, err := db.Exec(query, user.Username, user.Password, time.Now(), defaultLang, defaultTZ)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create user: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create user: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	id, err := res.LastInsertId()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get user Id: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get user Id: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -151,14 +151,14 @@ func Register(c *gin.Context, db *sql.DB) {
 	var defaultRoleID int
 	err = db.QueryRow("SELECT id FROM roles WHERE name = ?", "user").Scan(&defaultRoleID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get default role: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get default role: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	_, err = db.Exec("INSERT INTO user_role (user_id, role_id) VALUES (?, ?)", user.Id, defaultRoleID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to assign role to user: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to assign role to user: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -178,7 +178,7 @@ func Register(c *gin.Context, db *sql.DB) {
 func CreateUser(c *gin.Context, db *sql.DB) {
 	var req CreateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -187,7 +187,7 @@ func CreateUser(c *gin.Context, db *sql.DB) {
 	user.Username = req.Username
 	user.Password = req.Password
 	if err := user.HashPassword(user.Password); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to hash password: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to hash password: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -201,14 +201,14 @@ func CreateUser(c *gin.Context, db *sql.DB) {
 	res, err := db.Exec("INSERT INTO users (username, password, date_registered, interface_language, interface_timezone) VALUES (?, ?, ?, ?, ?)",
 		user.Username, user.Password, time.Now(), defaultLang, defaultTZ)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create user: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create user: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	id, err := res.LastInsertId()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get user ID: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get user ID: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -216,14 +216,14 @@ func CreateUser(c *gin.Context, db *sql.DB) {
 	var defaultRoleID int
 	err = db.QueryRow("SELECT id FROM roles WHERE name = ?", "user").Scan(&defaultRoleID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get default role: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get default role: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	_, err = db.Exec("INSERT INTO user_role (user_id, role_id) VALUES (?, ?)", id, defaultRoleID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to assign role to user: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to assign role to user: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -239,7 +239,7 @@ func CreateUser(c *gin.Context, db *sql.DB) {
 func Login(c *gin.Context, db *sql.DB) {
 	var creds Credentials
 	if err := c.ShouldBindJSON(&creds); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -249,9 +249,9 @@ func Login(c *gin.Context, db *sql.DB) {
 	err := db.QueryRow(query, creds.Username).Scan(&user.Id, &user.Username, &user.Avatar, &user.Password, &user.InterfaceLanguage, &user.InterfaceTimezone, &user.InterfaceFontSize, &user.UserStatus, &user.InterfaceDesign, &user.ArchiveReason, &user.Signature, &user.EditorType, &user.DoNotBlur)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Invalid credentials"})
+			Middlewares.Fail(c, http.StatusUnauthorized, "Invalid credentials")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Database error: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Database error: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -264,7 +264,7 @@ func Login(c *gin.Context, db *sql.DB) {
 	}
 
 	if err := user.CheckPassword(creds.Password); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Invalid credentials"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Invalid credentials")
 		c.Abort()
 		return
 	}
@@ -282,7 +282,7 @@ func Login(c *gin.Context, db *sql.DB) {
 		WHERE ur.user_id = ?`
 	rows, err := db.Query(rolesQuery, user.Id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch user roles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch user roles: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -292,7 +292,7 @@ func Login(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var role Entities.Role
 		if err := rows.Scan(&role.Id, &role.Name); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan role: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan role: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -305,7 +305,7 @@ func Login(c *gin.Context, db *sql.DB) {
 	}
 
 	if err := rows.Err(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Error iterating roles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Error iterating roles: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -322,7 +322,7 @@ func Login(c *gin.Context, db *sql.DB) {
 
 	tokenString, err := Middlewares.SignToken(c, claims)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate token"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate token")
 		c.Abort()
 		return
 	}
@@ -338,7 +338,7 @@ func Login(c *gin.Context, db *sql.DB) {
 	}
 	refreshTokenString, err := Middlewares.SignToken(c, refreshClaims)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate refresh token"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate refresh token")
 		c.Abort()
 		return
 	}
@@ -372,14 +372,14 @@ func Login(c *gin.Context, db *sql.DB) {
 func RefreshToken(c *gin.Context, db *sql.DB) {
 	var req RefreshTokenRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	claims, err := Middlewares.ParseToken(c, req.RefreshToken)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Invalid refresh token"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Invalid refresh token")
 		c.Abort()
 		return
 	}
@@ -388,13 +388,13 @@ func RefreshToken(c *gin.Context, db *sql.DB) {
 	query := "SELECT id, username, avatar, interface_language, interface_timezone, interface_font_size, user_status, total_posts, total_general_posts, interface_design, signature, editor_type, do_not_blur FROM users WHERE id = ?"
 	err = db.QueryRow(query, claims.UserID).Scan(&user.Id, &user.Username, &user.Avatar, &user.InterfaceLanguage, &user.InterfaceTimezone, &user.InterfaceFontSize, &user.UserStatus, &user.TotalPosts, &user.TotalGeneralPosts, &user.InterfaceDesign, &user.Signature, &user.EditorType, &user.DoNotBlur)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch user details"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch user details")
 		c.Abort()
 		return
 	}
 
 	if user.UserStatus == Entities.ArchivedUser {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "User is archived"})
+		Middlewares.Fail(c, http.StatusForbidden, "User is archived")
 		c.Abort()
 		return
 	}
@@ -433,7 +433,7 @@ func RefreshToken(c *gin.Context, db *sql.DB) {
 
 	newTokenString, err := Middlewares.SignToken(c, newClaims)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate new access token"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate new access token")
 		c.Abort()
 		return
 	}
@@ -449,7 +449,7 @@ func RefreshToken(c *gin.Context, db *sql.DB) {
 	}
 	newRefreshTokenString, err := Middlewares.SignToken(c, newRefreshClaims)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate new refresh token"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate new refresh token")
 		c.Abort()
 		return
 	}
@@ -489,7 +489,7 @@ func GetUserProfile(c *gin.Context, db *sql.DB) {
 	userIDStr := c.Param("userID")
 	userID, err := strconv.Atoi(userIDStr)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
@@ -498,9 +498,9 @@ func GetUserProfile(c *gin.Context, db *sql.DB) {
 	err = db.QueryRow("SELECT id, username, avatar, date_registered, total_posts, total_general_posts, user_status, archive_date, archive_reason FROM users WHERE id = ?", userID).Scan(&profile.UserId, &profile.Username, &profile.Avatar, &profile.RegistrationDate, &profile.TotalPosts, &profile.TotalGeneralPosts, &profile.UserStatus, &profile.ArchiveDate, &profile.ArchiveReason)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "User not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "User not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get user details: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get user details: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -510,7 +510,7 @@ func GetUserProfile(c *gin.Context, db *sql.DB) {
 
 	charRows, err := db.Query("SELECT cb.id, cb.name, cb.total_episodes, cb.total_posts, cb.date_last_post, cb.character_status FROM character_base cb LEFT JOIN topics t ON cb.topic_id = t.id WHERE cb.user_id = ? AND (cb.topic_id IS NULL OR t.status != ?)", userID, Entities.DeletedTopic)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get user characters: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get user characters: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -564,7 +564,7 @@ func GetUserProfile(c *gin.Context, db *sql.DB) {
 		  AND (cpb.is_archived IS NULL OR cpb.is_archived = 0)
 	`, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get user masks: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get user masks: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -598,7 +598,7 @@ func GetUserProfile(c *gin.Context, db *sql.DB) {
 	}
 
 	if err := fillProfileEditFlags(&profile, Services.GetUserIdFromContext(c), db); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
 		c.Abort()
 		return
 	}
@@ -630,7 +630,7 @@ func fillProfileEditFlags(profile *UserProfileResponse, viewerID int, db *sql.DB
 func UploadUserAvatar(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -642,7 +642,7 @@ func UploadUserAvatar(c *gin.Context, db *sql.DB) {
 func saveUploadedUserAvatar(c *gin.Context, db *sql.DB, userID int) bool {
 	file, _, err := c.Request.FormFile("avatar")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "avatar file is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "avatar file is required")
 		c.Abort()
 		return false
 	}
@@ -650,20 +650,20 @@ func saveUploadedUserAvatar(c *gin.Context, db *sql.DB, userID int) bool {
 
 	data, err := io.ReadAll(file)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to read uploaded file"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to read uploaded file")
 		c.Abort()
 		return false
 	}
 
 	avatarURL, err := Services.SaveUserAvatar(data, userID, db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, err.Error())
 		c.Abort()
 		return false
 	}
 
 	if _, err := db.Exec("UPDATE users SET avatar = ? WHERE id = ?", avatarURL, userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save avatar"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save avatar")
 		c.Abort()
 		return false
 	}
@@ -677,14 +677,14 @@ func saveUploadedUserAvatar(c *gin.Context, db *sql.DB, userID int) bool {
 func UpdateSettings(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req UpdateSettingsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -727,7 +727,7 @@ func UpdateSettings(c *gin.Context, db *sql.DB) {
 	if req.Password != nil {
 		dummyUser := Entities.User{}
 		if err := dummyUser.HashPassword(*req.Password); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to hash password"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to hash password")
 			c.Abort()
 			return
 		}
@@ -745,7 +745,7 @@ func UpdateSettings(c *gin.Context, db *sql.DB) {
 
 	_, err := db.Exec(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update settings: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update settings: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -753,7 +753,7 @@ func UpdateSettings(c *gin.Context, db *sql.DB) {
 	var user Entities.User
 	err = db.QueryRow("SELECT id, username, avatar, interface_language, interface_timezone, interface_font_size, user_status, total_posts, total_general_posts, interface_design, signature, editor_type, do_not_blur FROM users WHERE id = ?", userID).Scan(&user.Id, &user.Username, &user.Avatar, &user.InterfaceLanguage, &user.InterfaceTimezone, &user.InterfaceFontSize, &user.UserStatus, &user.TotalPosts, &user.TotalGeneralPosts, &user.InterfaceDesign, &user.Signature, &user.EditorType, &user.DoNotBlur)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch updated user details"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch updated user details")
 		c.Abort()
 		return
 	}
@@ -795,20 +795,20 @@ type SetDoNotBlurRequest struct {
 func SetDoNotBlur(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req SetDoNotBlurRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if _, err := db.Exec("UPDATE users SET do_not_blur = ? WHERE id = ?", req.DoNotBlur, userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update setting: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update setting: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -818,18 +818,18 @@ func SetDoNotBlur(c *gin.Context, db *sql.DB) {
 
 // AdminUserListItem is a user entry in the admin user list, including activity stats.
 type AdminUserListItem struct {
-	Id                      int        `json:"id"`
-	Username                string     `json:"username"`
-	UserStatus              int        `json:"user_status"`
-	DateRegistered          *time.Time `json:"date_registered"`
-	DateLastVisit           *time.Time `json:"date_last_visit"`
-	CharacterCount          int        `json:"character_count"`
-	LastGamePostDate        *time.Time `json:"last_game_post_date"`
-	ArchiveDate             *time.Time `json:"archive_date"`
-	ArchiveReason           *string    `json:"archive_reason"`
-	DateRegisteredLocalized   *string  `json:"date_registered_localized,omitempty"`
-	DateLastVisitLocalized    *string  `json:"date_last_visit_localized,omitempty"`
-	LastGamePostDateLocalized *string  `json:"last_game_post_date_localized,omitempty"`
+	Id                        int        `json:"id"`
+	Username                  string     `json:"username"`
+	UserStatus                int        `json:"user_status"`
+	DateRegistered            *time.Time `json:"date_registered"`
+	DateLastVisit             *time.Time `json:"date_last_visit"`
+	CharacterCount            int        `json:"character_count"`
+	LastGamePostDate          *time.Time `json:"last_game_post_date"`
+	ArchiveDate               *time.Time `json:"archive_date"`
+	ArchiveReason             *string    `json:"archive_reason"`
+	DateRegisteredLocalized   *string    `json:"date_registered_localized,omitempty"`
+	DateLastVisitLocalized    *string    `json:"date_last_visit_localized,omitempty"`
+	LastGamePostDateLocalized *string    `json:"last_game_post_date_localized,omitempty"`
 }
 
 // GetAdminUserList returns all users with registration date, last visit, character count,
@@ -853,18 +853,17 @@ func GetAdminUserList(c *gin.Context, db *sql.DB) {
 		ORDER BY u.username ASC
 	`)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get users: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get users: "+err.Error())
 		c.Abort()
 		return
 	}
 	defer rows.Close()
 
-
 	users := []AdminUserListItem{}
 	for rows.Next() {
 		var u AdminUserListItem
 		if err := rows.Scan(&u.Id, &u.Username, &u.UserStatus, &u.DateRegistered, &u.DateLastVisit, &u.CharacterCount, &u.LastGamePostDate, &u.ArchiveDate, &u.ArchiveReason); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan user: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan user: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -891,7 +890,7 @@ func GetUserList(c *gin.Context, db *sql.DB) {
 	query := "SELECT id, username, user_status, archive_date, archive_reason FROM users WHERE user_status = 0 AND id > 1 ORDER BY username ASC"
 	rows, err := db.Query(query)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch users: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch users: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -936,7 +935,7 @@ func GetRecentActiveUsers(c *gin.Context, db *sql.DB) {
 		ORDER BY username ASC
 	`)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch recent users: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch recent users: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -964,7 +963,7 @@ func GetRecentActiveCharacters(c *gin.Context, db *sql.DB) {
 		ORDER BY c.name ASC
 	`)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch recent characters: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch recent characters: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1100,14 +1099,14 @@ func UpdateGuestLocation(c *gin.Context, db *sql.DB) {
 func GetUserRoles(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
 
 	rows, err := db.Query(`SELECT r.id, r.name FROM roles r INNER JOIN user_role ur ON r.id = ur.role_id WHERE ur.user_id = ?`, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get user roles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get user roles: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1117,7 +1116,7 @@ func GetUserRoles(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var r Entities.Role
 		if err := rows.Scan(&r.Id, &r.Name); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan role: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan role: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -1135,21 +1134,21 @@ func UpdateUserRoles(c *gin.Context, db *sql.DB) {
 		RoleIDs []int `json:"role_ids" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if _, err := tx.Exec("DELETE FROM user_role WHERE user_id = ?", req.UserID); err != nil {
 		tx.Rollback()
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to clear user roles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to clear user roles: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1157,14 +1156,14 @@ func UpdateUserRoles(c *gin.Context, db *sql.DB) {
 	for _, roleID := range req.RoleIDs {
 		if _, err := tx.Exec("INSERT INTO user_role (user_id, role_id) VALUES (?, ?)", req.UserID, roleID); err != nil {
 			tx.Rollback()
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to assign role: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to assign role: "+err.Error())
 			c.Abort()
 			return
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1179,7 +1178,7 @@ func ArchiveAccount(c *gin.Context, db *sql.DB) {
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -1190,13 +1189,13 @@ func ArchiveAccount(c *gin.Context, db *sql.DB) {
 		Entities.ArchivedUser, time.Now(), "User's decision", userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to archive account: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to archive account: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "User not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "User not found")
 		c.Abort()
 		return
 	}
@@ -1217,13 +1216,13 @@ func ArchiveAccount(c *gin.Context, db *sql.DB) {
 
 	_, err = tx.Exec("UPDATE character_base SET character_status = ? WHERE user_id = ?", Entities.InactiveCharacter, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to deactivate characters: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to deactivate characters: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -1244,7 +1243,7 @@ func ArchiveAccount(c *gin.Context, db *sql.DB) {
 func ReactivateUser(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
@@ -1254,13 +1253,13 @@ func ReactivateUser(c *gin.Context, db *sql.DB) {
 		Entities.ActiveUser, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to reactivate user: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to reactivate user: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "User not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "User not found")
 		c.Abort()
 		return
 	}
@@ -1273,7 +1272,7 @@ func ReactivateUser(c *gin.Context, db *sql.DB) {
 func BanUser(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
@@ -1285,7 +1284,7 @@ func BanUser(c *gin.Context, db *sql.DB) {
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -1296,13 +1295,13 @@ func BanUser(c *gin.Context, db *sql.DB) {
 		Entities.ArchivedUser, time.Now(), body.Reason, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to ban user: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to ban user: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "User not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "User not found")
 		c.Abort()
 		return
 	}
@@ -1323,13 +1322,13 @@ func BanUser(c *gin.Context, db *sql.DB) {
 
 	_, err = tx.Exec("UPDATE character_base SET character_status = ? WHERE user_id = ?", Entities.InactiveCharacter, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to deactivate characters: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to deactivate characters: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -1360,7 +1359,7 @@ func requireEditOthersUserData(c *gin.Context, db *sql.DB) bool {
 	if ok, _ := Services.HasPermission(Services.GetUserIdFromContext(c), "edit_others_user_data", db); ok {
 		return false
 	}
-	_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this user"})
+	Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this user")
 	c.Abort()
 	return true
 }
@@ -1369,7 +1368,7 @@ func requireEditOthersUserData(c *gin.Context, db *sql.DB) bool {
 func UpdateUserData(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
@@ -1379,7 +1378,7 @@ func UpdateUserData(c *gin.Context, db *sql.DB) {
 
 	var req UpdateUserDataRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1393,13 +1392,13 @@ func UpdateUserData(c *gin.Context, db *sql.DB) {
 	localizer := Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang)
 	switch {
 	case errors.Is(err, Services.ErrUserNotFound):
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "User not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "User not found")
 	case errors.Is(err, Services.ErrUsernameLength):
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: Services.T(localizer, "user.error.username_length")})
+		Middlewares.Fail(c, http.StatusBadRequest, Services.T(localizer, "user.error.username_length"))
 	case errors.Is(err, Services.ErrUsernameTaken):
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: Services.T(localizer, "user.error.username_taken")})
+		Middlewares.Fail(c, http.StatusConflict, Services.T(localizer, "user.error.username_taken"))
 	case err != nil:
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update user: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update user: "+err.Error())
 	default:
 		c.JSON(http.StatusOK, gin.H{"message": "User updated successfully"})
 		return
@@ -1411,7 +1410,7 @@ func UpdateUserData(c *gin.Context, db *sql.DB) {
 func UploadOtherUserAvatar(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("user_id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
@@ -1420,7 +1419,7 @@ func UploadOtherUserAvatar(c *gin.Context, db *sql.DB) {
 	}
 	var exists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)", userID).Scan(&exists); err != nil || !exists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "User not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "User not found")
 		c.Abort()
 		return
 	}
@@ -1440,7 +1439,7 @@ func UserAutocomplete(c *gin.Context, db *sql.DB) {
 	if episodeIDStr := c.Query("episode_id"); episodeIDStr != "" {
 		episodeID, convErr := strconv.Atoi(episodeIDStr)
 		if convErr != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode_id"})
+			Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode_id")
 			c.Abort()
 			return
 		}
@@ -1461,7 +1460,7 @@ func UserAutocomplete(c *gin.Context, db *sql.DB) {
 	}
 
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get users: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get users: "+err.Error())
 		c.Abort()
 		return
 	}

@@ -20,7 +20,7 @@ import (
 func BulkUploadReactions(c *gin.Context, db *sql.DB) {
 	file, _, err := c.Request.FormFile("file")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "file field is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "file field is required")
 		c.Abort()
 		return
 	}
@@ -28,14 +28,14 @@ func BulkUploadReactions(c *gin.Context, db *sql.DB) {
 
 	data, err := io.ReadAll(file)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "failed to read zip"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "failed to read zip")
 		c.Abort()
 		return
 	}
 
 	tmpDir, err := extractZipToTemp(data, "reactions")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, err.Error())
 		c.Abort()
 		return
 	}
@@ -57,7 +57,9 @@ func BulkUploadReactions(c *gin.Context, db *sql.DB) {
 		if readErr == nil {
 			if writeErr := os.WriteFile(filepath.Join(publicDir, destName), srcData, 0644); writeErr == nil {
 				changeToWwwData(filepath.Join(publicDir, destName))
-				db.Exec("INSERT INTO reactions (url, is_active) VALUES (?, true)", destName)
+				if _, err := db.Exec("INSERT INTO reactions (url, is_active) VALUES (?, true)", destName); err != nil {
+					Services.LogDBError(db, "inserting into reactions", err)
+				}
 			}
 		}
 		c.SSEvent("progress", gin.H{"completed": i + 1, "total": total})
@@ -71,7 +73,7 @@ func BulkUploadReactions(c *gin.Context, db *sql.DB) {
 func GetReactionList(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, url, is_active FROM reactions ORDER BY id ASC")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get reactions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get reactions: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -81,7 +83,7 @@ func GetReactionList(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var r Entities.Reaction
 		if err := rows.Scan(&r.Id, &r.Url, &r.IsActive); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan reaction: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan reaction: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -93,7 +95,7 @@ func GetReactionList(c *gin.Context, db *sql.DB) {
 func CreateReaction(c *gin.Context, db *sql.DB) {
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "file field is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "file field is required")
 		c.Abort()
 		return
 	}
@@ -104,34 +106,34 @@ func CreateReaction(c *gin.Context, db *sql.DB) {
 	publicDir := filepath.Join(Services.SiteFor(db).PublicDir, "reactions")
 
 	if err := os.MkdirAll(publicDir, os.ModePerm); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create directory"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create directory")
 		c.Abort()
 		return
 	}
 
 	dst, err := os.Create(filepath.Join(publicDir, fileName))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create file: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create file: "+err.Error())
 		c.Abort()
 		return
 	}
 	defer dst.Close()
 
 	if _, err := io.Copy(dst, file); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to write file: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to write file: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if err := changeToWwwData(filepath.Join(publicDir, fileName)); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Permission error: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Permission error: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	res, err := db.Exec("INSERT INTO reactions (url, is_active) VALUES (?, true)", fileName)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save reaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save reaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -143,21 +145,21 @@ func CreateReaction(c *gin.Context, db *sql.DB) {
 func ActivateReaction(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid reaction ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid reaction ID")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("UPDATE reactions SET is_active = true WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to activate reaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to activate reaction: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Reaction not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Reaction not found")
 		c.Abort()
 		return
 	}
@@ -168,21 +170,21 @@ func ActivateReaction(c *gin.Context, db *sql.DB) {
 func DeactivateReaction(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid reaction ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid reaction ID")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("UPDATE reactions SET is_active = false WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to deactivate reaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to deactivate reaction: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Reaction not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Reaction not found")
 		c.Abort()
 		return
 	}
@@ -193,7 +195,7 @@ func DeactivateReaction(c *gin.Context, db *sql.DB) {
 func GetActiveReactionList(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, url, is_active FROM reactions WHERE is_active = true ORDER BY id ASC")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get reactions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get reactions: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -203,7 +205,7 @@ func GetActiveReactionList(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var r Entities.Reaction
 		if err := rows.Scan(&r.Id, &r.Url, &r.IsActive); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan reaction: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan reaction: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -220,34 +222,36 @@ type ReactToPostRequest struct {
 func ReactToPost(c *gin.Context, db *sql.DB) {
 	var req ReactToPostRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Authentication required"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Authentication required")
 		c.Abort()
 		return
 	}
 
 	var postAuthorID int
 	if err := db.QueryRow("SELECT author_user_id FROM posts WHERE id = ?", req.PostId).Scan(&postAuthorID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Post not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Post not found")
 		c.Abort()
 		return
 	}
 	if postAuthorID == userID {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Cannot react to your own post"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Cannot react to your own post")
 		c.Abort()
 		return
 	}
 
 	var existing int
-	_ = db.QueryRow("SELECT COUNT(*) FROM post_reaction WHERE post_id = ? AND reaction_id = ? AND user_id = ?", req.PostId, req.ReactionId, userID).Scan(&existing)
+	if err := db.QueryRow("SELECT COUNT(*) FROM post_reaction WHERE post_id = ? AND reaction_id = ? AND user_id = ?", req.PostId, req.ReactionId, userID).Scan(&existing); err != nil {
+		Services.LogDBError(db, "querying post_reaction", err)
+	}
 	if existing > 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "You have already added this reaction to the post"})
+		Middlewares.Fail(c, http.StatusConflict, "You have already added this reaction to the post")
 		c.Abort()
 		return
 	}
@@ -257,7 +261,7 @@ func ReactToPost(c *gin.Context, db *sql.DB) {
 		req.PostId, req.ReactionId, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to add reaction: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to add reaction: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -266,9 +270,15 @@ func ReactToPost(c *gin.Context, db *sql.DB) {
 
 	var topicID int64
 	var topicName, userName, reactionUrl string
-	_ = db.QueryRow("SELECT p.topic_id, t.name FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", req.PostId).Scan(&topicID, &topicName)
-	_ = db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&userName)
-	_ = db.QueryRow("SELECT url FROM reactions WHERE id = ?", req.ReactionId).Scan(&reactionUrl)
+	if err := db.QueryRow("SELECT p.topic_id, t.name FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", req.PostId).Scan(&topicID, &topicName); err != nil {
+		Services.LogDBError(db, "querying posts", err)
+	}
+	if err := db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&userName); err != nil {
+		Services.LogDBError(db, "querying users", err)
+	}
+	if err := db.QueryRow("SELECT url FROM reactions WHERE id = ?", req.ReactionId).Scan(&reactionUrl); err != nil {
+		Services.LogDBError(db, "querying reactions", err)
+	}
 
 	Events.Publish(db, Events.ReactionCreated, Events.ReactionCreatedEvent{
 		TopicID:      topicID,

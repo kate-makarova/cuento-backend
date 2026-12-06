@@ -59,7 +59,7 @@ func GetEntityFields(c *gin.Context, db *sql.DB) {
 
 	config, err := Services.GetFieldConfig(entityType, db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get entity fields: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get entity fields: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -80,7 +80,7 @@ func GetEntityFields(c *gin.Context, db *sql.DB) {
 func GetWidgetTypeList(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, name FROM widget_types ORDER BY name")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get widget type list: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get widget type list: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -106,7 +106,7 @@ func GetWidgetList(c *gin.Context, db *sql.DB) {
 		ORDER BY w.name
 	`)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get widget list: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get widget list: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -131,9 +131,9 @@ func GetWidgetTypeConfigTemplate(c *gin.Context, db *sql.DB) {
 	err := db.QueryRow("SELECT config_template FROM widget_types WHERE name = ?", name).Scan(&configTemplate)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Widget type not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Widget type not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get widget type: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get widget type: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -155,9 +155,9 @@ func GetWidget(c *gin.Context, db *sql.DB) {
 		Scan(&w.Id, &w.Name, &w.TemplateId, &config)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Widget not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Widget not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get widget: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get widget: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -173,14 +173,14 @@ func GetWidget(c *gin.Context, db *sql.DB) {
 func CreateWidget(c *gin.Context, db *sql.DB) {
 	var req CreateWidgetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	res, err := db.Exec("INSERT INTO widgets (name, template_id, config) VALUES (?, ?, ?)", req.Name, req.TemplateId, req.Config)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create widget: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create widget: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -194,7 +194,7 @@ func DeleteWidget(c *gin.Context, db *sql.DB) {
 
 	_, err := db.Exec("DELETE FROM widgets WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete widget: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete widget: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -207,7 +207,7 @@ func UpdateWidget(c *gin.Context, db *sql.DB) {
 
 	var req UpdateWidgetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -217,7 +217,7 @@ func UpdateWidget(c *gin.Context, db *sql.DB) {
 		req.Name, req.TemplateId, req.Config, id,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update widget: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update widget: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -228,7 +228,7 @@ func UpdateWidget(c *gin.Context, db *sql.DB) {
 func GetPanelList(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT `key`, is_hidden FROM widget_panels ORDER BY `key`")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get panel list: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get panel list: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -255,9 +255,9 @@ func GetPanelByName(c *gin.Context, db *sql.DB) {
 		Scan(&p.Key, &content, &p.IsHidden)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Panel not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Panel not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get panel: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get panel: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -275,7 +275,7 @@ func UpdatePanelByName(c *gin.Context, db *sql.DB) {
 
 	var req UpdatePanelRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -285,7 +285,7 @@ func UpdatePanelByName(c *gin.Context, db *sql.DB) {
 		req.Content, req.IsHidden, key,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update panel: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update panel: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -296,7 +296,7 @@ func UpdatePanelByName(c *gin.Context, db *sql.DB) {
 func PanelPreview(c *gin.Context, db *sql.DB) {
 	var req UpdatePanelRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -312,14 +312,14 @@ func PanelPreview(c *gin.Context, db *sql.DB) {
 func RenderWidget(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid widget ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid widget ID")
 		c.Abort()
 		return
 	}
 
 	html, err := Services.RenderWidget(id, db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to render widget: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to render widget: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -342,9 +342,9 @@ func GetPanelContentByName(c *gin.Context, db *sql.DB) {
 	err := db.QueryRow("SELECT content FROM widget_panels WHERE `key` = ?", key).Scan(&content)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Panel not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Panel not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get panel: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get panel: "+err.Error())
 		}
 		c.Abort()
 		return

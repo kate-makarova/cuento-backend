@@ -81,7 +81,7 @@ func GetPuzzles(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get puzzles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get puzzles: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -104,7 +104,7 @@ func GetPuzzles(c *gin.Context, db *sql.DB) {
 func GetPuzzle(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid puzzle ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid puzzle ID")
 		c.Abort()
 		return
 	}
@@ -113,14 +113,14 @@ func GetPuzzle(c *gin.Context, db *sql.DB) {
 	err = db.QueryRow("SELECT id, title, iframe_code, date_created, is_public, is_active FROM puzzles WHERE id = ? AND is_active = 1", id).
 		Scan(&p.ID, &p.Title, &p.IframeCode, &p.DateCreated, &p.IsPublic, &p.IsActive)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Puzzle not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Puzzle not found")
 		c.Abort()
 		return
 	}
 
 	// Guests can only access public puzzles
 	if !p.IsPublic && Services.GetUserIdFromContext(c) == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Puzzle not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Puzzle not found")
 		c.Abort()
 		return
 	}
@@ -131,13 +131,13 @@ func GetPuzzle(c *gin.Context, db *sql.DB) {
 func AdminCreatePuzzle(c *gin.Context, db *sql.DB) {
 	var req CreatePuzzleRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if err := validateIframeCode(req.IframeCode); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, err.Error())
 		c.Abort()
 		return
 	}
@@ -147,7 +147,7 @@ func AdminCreatePuzzle(c *gin.Context, db *sql.DB) {
 		req.Title, req.IframeCode, req.IsPublic, req.IsActive,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create puzzle: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create puzzle: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -155,8 +155,10 @@ func AdminCreatePuzzle(c *gin.Context, db *sql.DB) {
 	newID, _ := res.LastInsertId()
 
 	var p PuzzleResponse
-	_ = db.QueryRow("SELECT id, title, iframe_code, date_created, is_public, is_active FROM puzzles WHERE id = ?", newID).
-		Scan(&p.ID, &p.Title, &p.IframeCode, &p.DateCreated, &p.IsPublic, &p.IsActive)
+	if err := db.QueryRow("SELECT id, title, iframe_code, date_created, is_public, is_active FROM puzzles WHERE id = ?", newID).
+		Scan(&p.ID, &p.Title, &p.IframeCode, &p.DateCreated, &p.IsPublic, &p.IsActive); err != nil {
+		Services.LogDBError(db, "querying puzzles", err)
+	}
 
 	c.JSON(http.StatusOK, p)
 }
@@ -164,41 +166,49 @@ func AdminCreatePuzzle(c *gin.Context, db *sql.DB) {
 func AdminUpdatePuzzle(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid puzzle ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid puzzle ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdatePuzzleRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if req.Title != nil {
-		db.Exec("UPDATE puzzles SET title = ? WHERE id = ?", *req.Title, id)
+		if _, err := db.Exec("UPDATE puzzles SET title = ? WHERE id = ?", *req.Title, id); err != nil {
+			Services.LogDBError(db, "updating puzzles", err)
+		}
 	}
 	if req.IframeCode != nil {
 		if err := validateIframeCode(*req.IframeCode); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: err.Error()})
+			Middlewares.Fail(c, http.StatusBadRequest, err.Error())
 			c.Abort()
 			return
 		}
-		db.Exec("UPDATE puzzles SET iframe_code = ? WHERE id = ?", *req.IframeCode, id)
+		if _, err := db.Exec("UPDATE puzzles SET iframe_code = ? WHERE id = ?", *req.IframeCode, id); err != nil {
+			Services.LogDBError(db, "updating puzzles", err)
+		}
 	}
 	if req.IsPublic != nil {
-		db.Exec("UPDATE puzzles SET is_public = ? WHERE id = ?", *req.IsPublic, id)
+		if _, err := db.Exec("UPDATE puzzles SET is_public = ? WHERE id = ?", *req.IsPublic, id); err != nil {
+			Services.LogDBError(db, "updating puzzles", err)
+		}
 	}
 	if req.IsActive != nil {
-		db.Exec("UPDATE puzzles SET is_active = ? WHERE id = ?", *req.IsActive, id)
+		if _, err := db.Exec("UPDATE puzzles SET is_active = ? WHERE id = ?", *req.IsActive, id); err != nil {
+			Services.LogDBError(db, "updating puzzles", err)
+		}
 	}
 
 	var p PuzzleResponse
 	err = db.QueryRow("SELECT id, title, iframe_code, date_created, is_public, is_active FROM puzzles WHERE id = ?", id).
 		Scan(&p.ID, &p.Title, &p.IframeCode, &p.DateCreated, &p.IsPublic, &p.IsActive)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Puzzle not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Puzzle not found")
 		c.Abort()
 		return
 	}
@@ -209,7 +219,7 @@ func AdminUpdatePuzzle(c *gin.Context, db *sql.DB) {
 func AdminGetPuzzles(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, title, iframe_code, date_created, is_public, is_active FROM puzzles ORDER BY date_created DESC")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get puzzles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get puzzles: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -232,7 +242,7 @@ func AdminGetPuzzles(c *gin.Context, db *sql.DB) {
 func AdminGetPuzzle(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid puzzle ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid puzzle ID")
 		c.Abort()
 		return
 	}
@@ -241,7 +251,7 @@ func AdminGetPuzzle(c *gin.Context, db *sql.DB) {
 	err = db.QueryRow("SELECT id, title, iframe_code, date_created, is_public, is_active FROM puzzles WHERE id = ?", id).
 		Scan(&p.ID, &p.Title, &p.IframeCode, &p.DateCreated, &p.IsPublic, &p.IsActive)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Puzzle not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Puzzle not found")
 		c.Abort()
 		return
 	}
@@ -252,14 +262,14 @@ func AdminGetPuzzle(c *gin.Context, db *sql.DB) {
 func SavePuzzleAchievement(c *gin.Context, db *sql.DB) {
 	puzzleID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid puzzle ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid puzzle ID")
 		c.Abort()
 		return
 	}
 
 	// Image uploading must be enabled
 	if val, _ := Services.GetGlobalSetting("use_image_uploading", db); val != "y" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Image uploading is disabled"})
+		Middlewares.Fail(c, http.StatusForbidden, "Image uploading is disabled")
 		c.Abort()
 		return
 	}
@@ -268,7 +278,7 @@ func SavePuzzleAchievement(c *gin.Context, db *sql.DB) {
 
 	var req SaveAchievementRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -277,7 +287,7 @@ func SavePuzzleAchievement(c *gin.Context, db *sql.DB) {
 	var isPublic, isActive bool
 	err = db.QueryRow("SELECT is_public, is_active FROM puzzles WHERE id = ?", puzzleID).Scan(&isPublic, &isActive)
 	if err != nil || !isPublic || !isActive {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Puzzle not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Puzzle not found")
 		c.Abort()
 		return
 	}
@@ -287,7 +297,7 @@ func SavePuzzleAchievement(c *gin.Context, db *sql.DB) {
 		puzzleID, userID, req.ScreenshotURL,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save achievement: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save achievement: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -295,8 +305,10 @@ func SavePuzzleAchievement(c *gin.Context, db *sql.DB) {
 	newID, _ := res.LastInsertId()
 
 	var a PuzzleAchievementResponse
-	_ = db.QueryRow("SELECT id, puzzle_id, user_id, date, screenshot_url FROM puzzle_achievements WHERE id = ?", newID).
-		Scan(&a.ID, &a.PuzzleID, &a.UserID, &a.Date, &a.ScreenshotURL)
+	if err := db.QueryRow("SELECT id, puzzle_id, user_id, date, screenshot_url FROM puzzle_achievements WHERE id = ?", newID).
+		Scan(&a.ID, &a.PuzzleID, &a.UserID, &a.Date, &a.ScreenshotURL); err != nil {
+		Services.LogDBError(db, "querying puzzle_achievements", err)
+	}
 
 	c.JSON(http.StatusOK, a)
 }
@@ -304,7 +316,7 @@ func SavePuzzleAchievement(c *gin.Context, db *sql.DB) {
 func DeletePuzzleAchievement(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid achievement ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid achievement ID")
 		c.Abort()
 		return
 	}
@@ -314,20 +326,20 @@ func DeletePuzzleAchievement(c *gin.Context, db *sql.DB) {
 	var ownerID int
 	err = db.QueryRow("SELECT user_id FROM puzzle_achievements WHERE id = ?", id).Scan(&ownerID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Achievement not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Achievement not found")
 		c.Abort()
 		return
 	}
 
 	if ownerID != userID {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You can only delete your own achievements"})
+		Middlewares.Fail(c, http.StatusForbidden, "You can only delete your own achievements")
 		c.Abort()
 		return
 	}
 
 	_, err = db.Exec("DELETE FROM puzzle_achievements WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete achievement: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete achievement: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -338,7 +350,7 @@ func DeletePuzzleAchievement(c *gin.Context, db *sql.DB) {
 func GetUserPuzzleAchievements(c *gin.Context, db *sql.DB) {
 	userID, err := strconv.Atoi(c.Param("user_id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid user ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		c.Abort()
 		return
 	}
@@ -348,7 +360,7 @@ func GetUserPuzzleAchievements(c *gin.Context, db *sql.DB) {
 		userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get achievements: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get achievements: "+err.Error())
 		c.Abort()
 		return
 	}

@@ -36,7 +36,7 @@ func GetUserSubforumSettings(c *gin.Context, db *sql.DB) {
 		userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch settings: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch settings: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -46,7 +46,7 @@ func GetUserSubforumSettings(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var s UserSubforumSetting
 		if err := rows.Scan(&s.SubforumID, &s.SubforumName, &s.HideNewPostsIndex, &s.HideNewPostsActivePage); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan setting: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan setting: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -61,21 +61,21 @@ func UpdateAllUserSubforumSettings(c *gin.Context, db *sql.DB) {
 
 	var req []UpsertUserSubforumSettingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
 	defer tx.Rollback()
 
 	if _, err := tx.Exec("DELETE FROM user_subforum_settings WHERE user_id = ?", userID); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to clear settings: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to clear settings: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -88,18 +88,17 @@ func UpdateAllUserSubforumSettings(c *gin.Context, db *sql.DB) {
 			"INSERT INTO user_subforum_settings (user_id, subforum_id, hide_new_posts_index, hide_new_posts_active_page) VALUES (?, ?, ?, ?)",
 			userID, s.SubforumID, s.HideNewPostsIndex, s.HideNewPostsActivePage,
 		); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save settings: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save settings: "+err.Error())
 			c.Abort()
 			return
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit")
 		c.Abort()
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Settings updated"})
 }
-

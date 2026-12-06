@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"cuento-backend/src/Logging"
 	"github.com/mark3labs/mcp-go/server"
 	"google.golang.org/genai"
 )
@@ -25,7 +26,7 @@ func SwitchPool(db *sql.DB, pool ModelPool) {
 	ai.poolMu.Lock()
 	defer ai.poolMu.Unlock()
 	ai.pool = pool
-	fmt.Printf("MCP: switched to pool %T\n", pool)
+	Logging.Infof("", "MCP: switched to pool %T", pool)
 }
 
 // InitPoolFromSettings reads model_pool_source and related settings from the DB
@@ -72,7 +73,7 @@ func StartMCPServer(addr string) error {
 			return Services.WithSite(ctx, Services.ResolveSite(r))
 		}),
 	)
-	fmt.Printf("MCP server listening on %s/mcp\n", addr)
+	Logging.Infof("", "MCP server listening on %s/mcp", addr)
 	return httpServer.Start(addr)
 }
 
@@ -106,4 +107,3 @@ func ListAvailableModels(db *sql.DB) ([]string, error) {
 		return []string{}, nil
 	}
 }
-

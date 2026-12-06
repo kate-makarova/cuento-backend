@@ -46,7 +46,7 @@ type CreateWantedCharacterRequest struct {
 func GetWantedCharacterList(c *gin.Context, db *sql.DB) {
 	var req GetWantedCharacterListRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -84,7 +84,7 @@ func GetWantedCharacterList(c *gin.Context, db *sql.DB) {
 	if len(req.CustomFieldFilters) > 0 {
 		fieldConfigs, err := Services.GetFieldConfig("wanted_character", db)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to load field config: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load field config: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -116,7 +116,7 @@ func GetWantedCharacterList(c *gin.Context, db *sql.DB) {
 
 	var totalCount int
 	if err := db.QueryRow("SELECT COUNT(*) "+baseQuery, args...).Scan(&totalCount); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to count wanted characters: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to count wanted characters: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -135,7 +135,7 @@ func GetWantedCharacterList(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get wanted characters: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get wanted characters: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -145,7 +145,7 @@ func GetWantedCharacterList(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var wc Entities.WantedCharacter
 		if err := rows.Scan(&wc.Id, &wc.Name, &wc.IsClaimed, &wc.AuthorUserId, &wc.DateCreated, &wc.CharacterClaimId, &wc.IsDeleted, &wc.TopicId); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan wanted character: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan wanted character: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -192,7 +192,7 @@ func GetWantedCharacterList(c *gin.Context, db *sql.DB) {
 func GetWantedCharacterTreeList(c *gin.Context, db *sql.DB) {
 	factions, err := Services.GetFactionTree(db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get faction tree: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get faction tree: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -225,7 +225,7 @@ func GetWantedCharacterTreeList(c *gin.Context, db *sql.DB) {
 		  AND wc.wanted_character_status = 0
 	`, Entities.DeletedTopic)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get wanted characters: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get wanted characters: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -235,7 +235,7 @@ func GetWantedCharacterTreeList(c *gin.Context, db *sql.DB) {
 		var item Entities.CharacterListItem
 		var factionID int
 		if err := rows.Scan(&item.Id, &item.Name, &factionID, &item.WantedCharacterId, &item.TopicId); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan wanted character: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan wanted character: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -305,7 +305,7 @@ func GetWantedCharacterTreeList(c *gin.Context, db *sql.DB) {
 func GetWantedCharacter(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid wanted character ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid wanted character ID")
 		c.Abort()
 		return
 	}
@@ -313,9 +313,9 @@ func GetWantedCharacter(c *gin.Context, db *sql.DB) {
 	entity, err := Services.GetEntity(int64(id), "wanted_character", db)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Wanted character not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Wanted character not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get wanted character: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get wanted character: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -324,12 +324,12 @@ func GetWantedCharacter(c *gin.Context, db *sql.DB) {
 	if wc, ok := entity.(*Entities.WantedCharacter); ok {
 		var topicStatus Entities.TopicStatus
 		if err := db.QueryRow("SELECT status FROM topics WHERE id = ?", wc.TopicId).Scan(&topicStatus); err == nil && topicStatus == Entities.DeletedTopic {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Wanted character not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Wanted character not found")
 			c.Abort()
 			return
 		}
 
-			if wc.CharacterClaimId != nil {
+		if wc.CharacterClaimId != nil {
 			wc.Factions, _ = Services.GetFactionTreeByCharacterClaim(*wc.CharacterClaimId, db)
 			wc.ClaimRecord = fetchActiveClaimRecord(*wc.CharacterClaimId, db)
 			if wc.ClaimRecord != nil {
@@ -356,27 +356,27 @@ func GetWantedCharacter(c *gin.Context, db *sql.DB) {
 func CreateWantedCharacter(c *gin.Context, db *sql.DB) {
 	var req CreateWantedCharacterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	if hasPerm, err := Services.HasPermission(userID, fmt.Sprintf("subforum_create_wanted_character_topic:%d", req.SubforumID), db); err != nil || !hasPerm {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You don't have permission to create wanted characters in this subforum"})
+		Middlewares.Fail(c, http.StatusForbidden, "You don't have permission to create wanted characters in this subforum")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -387,13 +387,13 @@ func CreateWantedCharacter(c *gin.Context, db *sql.DB) {
 		req.SubforumID, req.Name, userID, Entities.WantedCharacterTopic, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to insert topic: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to insert topic: "+err.Error())
 		c.Abort()
 		return
 	}
 	topicID, err := res.LastInsertId()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get topic ID"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get topic ID")
 		c.Abort()
 		return
 	}
@@ -417,14 +417,14 @@ func CreateWantedCharacter(c *gin.Context, db *sql.DB) {
 
 	_, wantedCharacterID, err := Services.CreateEntity("wanted_character", &wantedCharacter, tx)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create wanted character entity: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create wanted character entity: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if len(req.BlockSettings) > 0 {
 		if err := Services.SaveEntityBlockSettings(wantedCharacterID, "wanted_character", req.BlockSettings, tx); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save block settings: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save block settings: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -439,19 +439,19 @@ func CreateWantedCharacter(c *gin.Context, db *sql.DB) {
 			req.Name,
 		)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create character claim: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create character claim: "+err.Error())
 			c.Abort()
 			return
 		}
 		claimID, err = claimRes.LastInsertId()
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get character claim ID"})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get character claim ID")
 			c.Abort()
 			return
 		}
 
 		if _, err := tx.Exec("UPDATE wanted_character_base SET character_claim_id = ? WHERE id = ?", claimID, wantedCharacterID); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to link character claim to wanted character: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to link character claim to wanted character: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -459,7 +459,7 @@ func CreateWantedCharacter(c *gin.Context, db *sql.DB) {
 
 	for _, faction := range req.Factions {
 		if _, err := tx.Exec("INSERT INTO character_claim_faction (character_claim_id, faction_id) VALUES (?, ?)", claimID, faction.Id); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: fmt.Sprintf("Failed to insert faction %d into character claim: %s", faction.Id, err.Error())})
+			Middlewares.Fail(c, http.StatusInternalServerError, fmt.Sprintf("Failed to insert faction %d into character claim: %s", faction.Id, err.Error()))
 			c.Abort()
 			return
 		}
@@ -467,14 +467,14 @@ func CreateWantedCharacter(c *gin.Context, db *sql.DB) {
 
 	for _, charID := range req.RelationIds {
 		if _, err := tx.Exec("INSERT INTO wanted_character_relations (wanted_character_id, relation_character_id) VALUES (?, ?)", wantedCharacterID, charID); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: fmt.Sprintf("Failed to insert relation %d: %s", charID, err.Error())})
+			Middlewares.Fail(c, http.StatusInternalServerError, fmt.Sprintf("Failed to insert relation %d: %s", charID, err.Error()))
 			c.Abort()
 			return
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -493,21 +493,21 @@ func CreateWantedCharacter(c *gin.Context, db *sql.DB) {
 func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 	wantedCharacterID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid wanted character ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid wanted character ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateWantedCharacterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -523,9 +523,9 @@ func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 	`, wantedCharacterID).Scan(&topicID, &authorUserID, &subforumID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Wanted character not found"})
+			Middlewares.Fail(c, http.StatusNotFound, "Wanted character not found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch wanted character details: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch wanted character details: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -545,14 +545,14 @@ func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 	}
 
 	if !canEdit {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You do not have permission to edit this wanted character"})
+		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this wanted character")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -560,14 +560,14 @@ func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 
 	_, err = tx.Exec("UPDATE topics SET name = ? WHERE id = ?", req.Name, topicID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update topic name: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update topic name: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	_, err = tx.Exec("UPDATE character_claim SET name = ? WHERE id = (SELECT character_claim_id FROM wanted_character_base WHERE id = ?)", req.Name, wantedCharacterID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update character claim name: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update character claim name: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -581,7 +581,7 @@ func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 	}
 	_, err = Services.PatchEntity(int64(wantedCharacterID), "wanted_character", updates, tx)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update wanted character entity: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update wanted character entity: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -590,20 +590,20 @@ func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 		var claimID int
 		err = tx.QueryRow("SELECT character_claim_id FROM wanted_character_base WHERE id = ?", wantedCharacterID).Scan(&claimID)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get character claim ID: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get character claim ID: "+err.Error())
 			c.Abort()
 			return
 		}
 
 		if _, err = tx.Exec("DELETE FROM character_claim_faction WHERE character_claim_id = ?", claimID); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to clear factions: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to clear factions: "+err.Error())
 			c.Abort()
 			return
 		}
 
 		for _, faction := range req.Factions {
 			if _, err = tx.Exec("INSERT INTO character_claim_faction (character_claim_id, faction_id) VALUES (?, ?)", claimID, faction.Id); err != nil {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: fmt.Sprintf("Failed to insert faction %d: %s", faction.Id, err.Error())})
+				Middlewares.Fail(c, http.StatusInternalServerError, fmt.Sprintf("Failed to insert faction %d: %s", faction.Id, err.Error()))
 				c.Abort()
 				return
 			}
@@ -612,13 +612,13 @@ func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 
 	if req.RelationIds != nil {
 		if _, err = tx.Exec("DELETE FROM wanted_character_relations WHERE wanted_character_id = ?", wantedCharacterID); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to clear relations: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to clear relations: "+err.Error())
 			c.Abort()
 			return
 		}
 		for _, charID := range req.RelationIds {
 			if _, err = tx.Exec("INSERT INTO wanted_character_relations (wanted_character_id, relation_character_id) VALUES (?, ?)", wantedCharacterID, charID); err != nil {
-				_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: fmt.Sprintf("Failed to insert relation %d: %s", charID, err.Error())})
+				Middlewares.Fail(c, http.StatusInternalServerError, fmt.Sprintf("Failed to insert relation %d: %s", charID, err.Error()))
 				c.Abort()
 				return
 			}
@@ -626,19 +626,21 @@ func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
 
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"UPDATE subforums SET last_post_topic_name = ? WHERE last_post_topic_id = ?",
 		req.Name, topicID,
-	)
+	); err != nil {
+		Services.LogDBError(db, "updating subforums", err)
+	}
 
 	updatedEntity, err := Services.GetEntity(int64(wantedCharacterID), "wanted_character", db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch updated wanted character: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch updated wanted character: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -659,11 +661,13 @@ type wantedCharDeactivationResult struct {
 func deactivateWantedCharacterInTx(tx *sql.Tx, db *sql.DB, wantedCharID int) (wantedCharDeactivationResult, bool, error) {
 	var res wantedCharDeactivationResult
 	res.WantedCharID = wantedCharID
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT t.id, t.subforum_id, t.status, wcb.wanted_character_status
 		FROM topics t JOIN wanted_character_base wcb ON wcb.topic_id = t.id
 		WHERE wcb.id = ?`, wantedCharID,
-	).Scan(&res.TopicID, &res.SubforumID, &res.OldTopicStatus, &res.OldWantedCharStatus)
+	).Scan(&res.TopicID, &res.SubforumID, &res.OldTopicStatus, &res.OldWantedCharStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	result, err := tx.Exec("UPDATE wanted_character_base SET wanted_character_status = ? WHERE id = ?", Entities.InactiveWantedCharacter, wantedCharID)
 	if err != nil {
@@ -695,14 +699,14 @@ func publishWantedCharDeactivatedEvents(db *sql.DB, res wantedCharDeactivationRe
 func DeactivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid wanted character ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid wanted character ID")
 		c.Abort()
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -710,12 +714,12 @@ func DeactivateWantedCharacter(c *gin.Context, db *sql.DB) {
 
 	res, found, err := deactivateWantedCharacterInTx(tx, db, id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
 		c.Abort()
 		return
 	}
 	if !found {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Wanted character not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Wanted character not found")
 		c.Abort()
 		return
 	}
@@ -724,7 +728,7 @@ func DeactivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	Services.AddTopicActivityLog(tx, 0, res.TopicID, "topic_status_changed", res.OldTopicStatus, int(Entities.InactiveTopic))
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
@@ -732,7 +736,9 @@ func DeactivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	publishWantedCharDeactivatedEvents(db, res)
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = ?", res.TopicID).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = ?", res.TopicID).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"wanted_character_status": Entities.InactiveWantedCharacter,
@@ -743,7 +749,7 @@ func DeactivateWantedCharacter(c *gin.Context, db *sql.DB) {
 func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid wanted character ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid wanted character ID")
 		c.Abort()
 		return
 	}
@@ -751,11 +757,13 @@ func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	var wcActivateTopicID int64
 	var wcActivateOldTopicStatus int
 	var wcActivateOldWcStatus int
-	_ = db.QueryRow("SELECT t.id, t.status, wcb.wanted_character_status FROM topics t JOIN wanted_character_base wcb ON wcb.topic_id = t.id WHERE wcb.id = ?", id).Scan(&wcActivateTopicID, &wcActivateOldTopicStatus, &wcActivateOldWcStatus)
+	if err := db.QueryRow("SELECT t.id, t.status, wcb.wanted_character_status FROM topics t JOIN wanted_character_base wcb ON wcb.topic_id = t.id WHERE wcb.id = ?", id).Scan(&wcActivateTopicID, &wcActivateOldTopicStatus, &wcActivateOldWcStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to start transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
 		c.Abort()
 		return
 	}
@@ -763,13 +771,13 @@ func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 
 	result, err := tx.Exec("UPDATE wanted_character_base SET wanted_character_status = ? WHERE id = ?", Entities.ActiveWantedCharacter, id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to activate wanted character: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to activate wanted character: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Wanted character not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Wanted character not found")
 		c.Abort()
 		return
 	}
@@ -779,7 +787,7 @@ func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 		Entities.ActiveTopic, id, Entities.InactiveTopic,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to activate wanted character topic: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to activate wanted character topic: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -790,13 +798,15 @@ func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	}
 
 	if err := tx.Commit(); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to commit transaction"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM wanted_character_base WHERE id = ?)", id).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM wanted_character_base WHERE id = ?)", id).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"wanted_character_status": Entities.ActiveWantedCharacter,
@@ -821,7 +831,7 @@ func scanClaimAutocompleteRows(c *gin.Context, rows *sql.Rows, errMsg string, lo
 		var claimDate *time.Time
 		item := ClaimAutocompleteItem{}
 		if err := rows.Scan(&item.Id, &item.Name, &item.UserId, &guestHash, &claimDate); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: errMsg + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, errMsg+err.Error())
 			continue
 		}
 		if claimDate != nil {
@@ -851,7 +861,7 @@ func GetWantedCharacterAutocomplete(c *gin.Context, db *sql.DB) {
 	`
 	rows, err := db.Query(query, Entities.DeletedTopic, "%"+c.Param("term")+"%")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get wanted characters: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get wanted characters: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -872,7 +882,7 @@ func GetClaimAutocomplete(c *gin.Context, db *sql.DB) {
 	`
 	rows, err := db.Query(query, "%"+c.Param("term")+"%")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get claims: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get claims: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -900,7 +910,7 @@ func GetMyClaimRecords(c *gin.Context, db *sql.DB) {
 		ORDER BY cr.claim_expiration_date ASC
 	`, Entities.DeletedTopic, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get claim records: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get claim records: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -916,7 +926,7 @@ func PreviewWantedCharacter(c *gin.Context, db *sql.DB) {
 		RelationIds  []int                  `json:"relations"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -947,8 +957,8 @@ func PreviewWantedCharacter(c *gin.Context, db *sql.DB) {
 	relations := fetchCharactersByIDs(req.RelationIds, db)
 
 	wantedCharacter := Entities.WantedCharacter{
-		Name:     req.Name,
-		Factions: req.Factions,
+		Name:      req.Name,
+		Factions:  req.Factions,
 		Relations: relations,
 		CustomFields: Entities.CustomFieldEntity{
 			CustomFields: cfMap,
@@ -1062,7 +1072,7 @@ type RevokeClaimRequest struct {
 func RevokeClaim(c *gin.Context, db *sql.DB) {
 	var req RevokeClaimRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1070,7 +1080,7 @@ func RevokeClaim(c *gin.Context, db *sql.DB) {
 	var recordUserID *int
 	var guestHash *string
 	if err := db.QueryRow("SELECT user_id, guest_hash FROM claim_record WHERE id = ?", req.ClaimRecordId).Scan(&recordUserID, &guestHash); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Claim record not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Claim record not found")
 		c.Abort()
 		return
 	}
@@ -1090,14 +1100,14 @@ func RevokeClaim(c *gin.Context, db *sql.DB) {
 	}
 
 	if !authorized {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not authorized to revoke this claim"})
+		Middlewares.Fail(c, http.StatusForbidden, "You are not authorized to revoke this claim")
 		c.Abort()
 		return
 	}
 
 	_, err := db.Exec("UPDATE claim_record SET claim_expiration_date = NOW() - INTERVAL 1 SECOND WHERE id = ?", req.ClaimRecordId)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to revoke claim: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to revoke claim: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1125,7 +1135,7 @@ func generateGuestHash() string {
 func CreateClaimRecord(c *gin.Context, db *sql.DB) {
 	var req CreateClaimRecordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1136,7 +1146,7 @@ func CreateClaimRecord(c *gin.Context, db *sql.DB) {
 	if req.ClaimType == "wanted_character" {
 		var characterClaimId *int
 		if err := db.QueryRow("SELECT character_claim_id FROM wanted_character_base WHERE id = ?", claimId).Scan(&characterClaimId); err != nil || characterClaimId == nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Failed to resolve wanted character claim"})
+			Middlewares.Fail(c, http.StatusBadRequest, "Failed to resolve wanted character claim")
 			c.Abort()
 			return
 		}
@@ -1166,7 +1176,7 @@ func CreateClaimRecord(c *gin.Context, db *sql.DB) {
 		claimId, userIdParam, guestHash, isGuest, expirationDate,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create claim record: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create claim record: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1185,14 +1195,14 @@ type CreateNewRoleClaimRequest struct {
 func CreateNewRoleClaim(c *gin.Context, db *sql.DB) {
 	var req CreateNewRoleClaimRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	var factionExists int
 	if err := db.QueryRow("SELECT id FROM factions WHERE id = ?", req.FactionId).Scan(&factionExists); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Faction not found"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Faction not found")
 		c.Abort()
 		return
 	}
@@ -1216,7 +1226,7 @@ func CreateNewRoleClaim(c *gin.Context, db *sql.DB) {
 			}
 		}
 		if cookieSlot == "" {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Maximum number of guest claims reached"})
+			Middlewares.Fail(c, http.StatusBadRequest, "Maximum number of guest claims reached")
 			c.Abort()
 			return
 		}
@@ -1229,7 +1239,7 @@ func CreateNewRoleClaim(c *gin.Context, db *sql.DB) {
 		req.CharacterName,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create claim: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create claim: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1240,7 +1250,7 @@ func CreateNewRoleClaim(c *gin.Context, db *sql.DB) {
 		claimId, req.FactionId,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to link faction to claim: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to link faction to claim: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1255,7 +1265,7 @@ func CreateNewRoleClaim(c *gin.Context, db *sql.DB) {
 		claimId, userIdParam, guestHash, isGuest, expirationDate,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create claim record: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create claim record: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1263,7 +1273,7 @@ func CreateNewRoleClaim(c *gin.Context, db *sql.DB) {
 
 	_, err = db.Exec("UPDATE character_claim SET claim_record_id = ? WHERE id = ?", recordId, claimId)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update claim record reference: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update claim record reference: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1287,9 +1297,9 @@ func WantedCustomFieldList(c *gin.Context, db *sql.DB) {
 	err := db.QueryRow("SELECT config FROM custom_field_config WHERE entity_type = 'wanted_character'").Scan(&configJSON)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "No wanted character field config found"})
+			Middlewares.Fail(c, http.StatusNotFound, "No wanted character field config found")
 		} else {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to load field config: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load field config: "+err.Error())
 		}
 		c.Abort()
 		return
@@ -1297,7 +1307,7 @@ func WantedCustomFieldList(c *gin.Context, db *sql.DB) {
 
 	var fieldConfigs []Entities.CustomFieldConfig
 	if err := json.Unmarshal([]byte(configJSON), &fieldConfigs); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to parse field config: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to parse field config: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1310,12 +1320,12 @@ func WantedCustomFieldList(c *gin.Context, db *sql.DB) {
 		}
 	}
 	if matched == nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Custom field not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Custom field not found")
 		c.Abort()
 		return
 	}
 	if matched.FieldType != "string" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Field is not of type string"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Field is not of type string")
 		c.Abort()
 		return
 	}
@@ -1334,7 +1344,7 @@ func WantedCustomFieldList(c *gin.Context, db *sql.DB) {
 	)
 	rows, err := db.Query(query, filterArgs...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query field values: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query field values: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1372,7 +1382,7 @@ func WantedCustomFieldList(c *gin.Context, db *sql.DB) {
 func WantedCharacterFieldSchema(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT DISTINCT field_machine_name, field_type FROM wanted_character_main WHERE field_machine_name IS NOT NULL ORDER BY field_machine_name ASC")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to query field schema: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query field schema: "+err.Error())
 		c.Abort()
 		return
 	}

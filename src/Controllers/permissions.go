@@ -20,28 +20,28 @@ func GetPermissionMatrix(c *gin.Context, db *sql.DB) {
 
 	endpointMatrix, err := Services.GetEndpointPermissionMatrix(db, lang)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get endpoint permissions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get endpoint permissions: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	subforumMatrix, err := Services.GetSubforumPermissionMatrix(db, lang)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get subforum permissions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get subforum permissions: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	frontendMatrix, err := Services.GetFrontendPermissionMatrix(db, lang)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get frontend permissions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get frontend permissions: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	backendMatrix, err := Services.GetBackendPermissionMatrix(db, lang)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get backend permissions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get backend permissions: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -60,25 +60,25 @@ func GetPermissionMatrix(c *gin.Context, db *sql.DB) {
 func UpdatePermissionMatrix(c *gin.Context, db *sql.DB) {
 	var req UpdatePermissionsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	// Safety check: do not allow wiping all permissions with an empty set
 	if req.Permissions == nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Permissions key is required."})
+		Middlewares.Fail(c, http.StatusBadRequest, "Permissions key is required.")
 		c.Abort()
 		return
 	}
 	if len(req.Permissions) == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Cannot update with an empty permission set."})
+		Middlewares.Fail(c, http.StatusBadRequest, "Cannot update with an empty permission set.")
 		c.Abort()
 		return
 	}
 
 	if err := Services.UpdatePermissionMatrix(req.Permissions, db); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update permissions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update permissions: "+err.Error())
 		c.Abort()
 		return
 	}

@@ -432,7 +432,9 @@ func AddUserCurrencyTransactionHandler(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, gin.H{"message": "Transaction added"})
 
 	var newTotal int
-	_ = db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", userID).Scan(&newTotal)
+	if err := db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", userID).Scan(&newTotal); err != nil {
+		Services.LogDBError(db, "querying currency_user_account", err)
+	}
 
 	message := fmt.Sprintf("Your account has been credited with %d", req.Amount)
 	if req.Type == CurrencyTransactionSpend {

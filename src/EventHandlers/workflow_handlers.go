@@ -1,10 +1,10 @@
 package EventHandlers
 
 import (
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 )
 
 type WorkflowHandlerFunc func(db *sql.DB, topicID int64, config json.RawMessage)
@@ -18,11 +18,11 @@ func moveTopicHandler(db *sql.DB, topicID int64, config json.RawMessage) {
 		TargetSubforumID int `json:"target_subforum_id"`
 	}
 	if err := json.Unmarshal(config, &cfg); err != nil || cfg.TargetSubforumID == 0 {
-		fmt.Printf("MoveTopic workflow: invalid config: %v\n", err)
+		Logging.Errorf(Services.InstanceOf(db), "MoveTopic workflow: invalid config: %v", err)
 		return
 	}
 
 	if err := Services.MoveTopics(db, []int{int(topicID)}, cfg.TargetSubforumID); err != nil {
-		fmt.Printf("MoveTopic workflow: failed to move topic %d: %v\n", topicID, err)
+		Logging.Errorf(Services.InstanceOf(db), "MoveTopic workflow: failed to move topic %d: %v", topicID, err)
 	}
 }

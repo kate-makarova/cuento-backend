@@ -22,10 +22,12 @@ func GameDigest(implementationID int, db *sql.DB) (interface{}, error) {
 	taskID, _ := res.LastInsertId()
 
 	var position int
-	_ = db.QueryRow(
+	if err := db.QueryRow(
 		`SELECT COUNT(*) FROM ai_task_queue WHERE status IN ('pending', 'processing') AND id < ?`,
 		taskID,
-	).Scan(&position)
+	).Scan(&position); err != nil {
+		Services.LogDBError(db, "querying ai_task_queue", err)
+	}
 
 	Services.SiteFor(db).WakeAIQueue()
 

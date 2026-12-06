@@ -3,10 +3,11 @@ package MCP
 import (
 	"context"
 	"cuento-backend/src/Entities"
+	"cuento-backend/src/Logging"
+	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
 	"regexp"
 	"strings"
 	"time"
@@ -138,7 +139,7 @@ func ProofreadText(text string, db *sql.DB) (*ProofreadResult, error) {
 			}
 
 			if err := json.Unmarshal([]byte(reply), &result); err != nil {
-				log.Printf("Proofread: parse error — raw reply: %.500s", reply)
+				Logging.Errorf(Services.InstanceOf(db), "Proofread: parse error — raw reply: %.500s", reply)
 				return fmt.Errorf("failed to parse proofreading response: %w", err)
 			}
 			return nil
