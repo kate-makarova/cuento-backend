@@ -32,6 +32,9 @@ var BackendPermissions = map[string]string{
 	"edit_others_character_profiles": "permission.edit_others_character_profiles",
 	"edit_others_user_data":          "permission.edit_others_user_data",
 	"edit_others_masks":              "permission.edit_others_masks",
+	"create_chronology":              "permission.create_chronology",
+	"edit_own_chronology":            "permission.edit_own_chronology",
+	"edit_others_chronology":         "permission.edit_others_chronology",
 }
 
 var SubforumPermissions = map[string]string{

@@ -249,6 +249,18 @@ func main() {
 	publicRouter.GET("/faction-children/:parent_id/get", "Get child factions by parent ID", func(c *gin.Context) {
 		Controllers.GetFactionChildren(c, Services.SiteFrom(c).DB)
 	})
+	optionalAuthRouter.GET("/faction/:faction_id", "Get a faction for its public page", func(c *gin.Context) {
+		Controllers.GetFactionPage(c, Services.SiteFrom(c).DB)
+	})
+	optionalAuthRouter.GET("/chronologies", "List chronologies, optionally of one faction", func(c *gin.Context) {
+		Controllers.ListChronologies(c, Services.SiteFrom(c).DB)
+	})
+	optionalAuthRouter.GET("/chronology/:id", "Get a chronology", func(c *gin.Context) {
+		Controllers.GetChronology(c, Services.SiteFrom(c).DB)
+	})
+	optionalAuthRouter.GET("/chronology/:id/events", "Get a page of a chronology's events", func(c *gin.Context) {
+		Controllers.GetChronologyEvents(c, Services.SiteFrom(c).DB)
+	})
 	publicRouter.GET("/draft/:session_key/main_style.css", "Get main CSS content for a design draft by session key", func(c *gin.Context) {
 		Controllers.GetDesignDraftMainCss(c, Services.SiteFrom(c).DB)
 	})
@@ -435,6 +447,27 @@ func main() {
 	})
 	protectedRouter.GET("/faction/delete/:id", "Delete faction by ID", func(c *gin.Context) {
 		Controllers.DeleteFaction(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology/create", "Create a chronology", func(c *gin.Context) {
+		Controllers.CreateChronology(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology/update/:id", "Update a chronology", func(c *gin.Context) {
+		Controllers.UpdateChronology(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology/delete/:id", "Delete a chronology", func(c *gin.Context) {
+		Controllers.DeleteChronology(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/chronology/:id/episode-values/:episode_id", "Get which event values a scene provides for a chronology", func(c *gin.Context) {
+		Controllers.GetChronologyEpisodeValues(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology/:id/event/create", "Add an event to a chronology", func(c *gin.Context) {
+		Controllers.CreateChronologyEvent(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology-event/update/:id", "Update a chronology event", func(c *gin.Context) {
+		Controllers.UpdateChronologyEvent(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology-event/delete/:id", "Delete a chronology event", func(c *gin.Context) {
+		Controllers.DeleteChronologyEvent(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.POST("/global-settings/update", "Update global settings", func(c *gin.Context) {
 		Controllers.UpdateGlobalSettings(c, Services.SiteFrom(c).DB)
@@ -1016,6 +1049,12 @@ func main() {
 	})
 	publicRouter.POST("/factions/free-format-date", "Get free format date templates for factions by character IDs", func(c *gin.Context) {
 		Controllers.GetFactionFreeFormatDateByCharacters(c, Services.SiteFrom(c).DB)
+	})
+	publicRouter.GET("/calendars", "List calendar (free format date setting) ids and names", func(c *gin.Context) {
+		Controllers.ListFreeFormatDateSettingOptions(c, Services.SiteFrom(c).DB)
+	})
+	publicRouter.GET("/calendar/:id", "Get a calendar (free format date setting)", func(c *gin.Context) {
+		Controllers.GetFreeFormatDateSetting(c, Services.SiteFrom(c).DB)
 	})
 	publicRouter.GET("/faction-settings/list", "Get list of all faction settings ordered by level", func(c *gin.Context) {
 		Controllers.GetFactionSettings(c, Services.SiteFrom(c).DB)

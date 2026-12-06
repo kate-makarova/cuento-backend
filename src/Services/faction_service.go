@@ -3,9 +3,34 @@ package Services
 import (
 	"cuento-backend/src/Entities"
 	"database/sql"
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 )
+
+var ErrFactionNotFound = errors.New("faction not found")
+
+// GetFactionPage loads a faction for its public page, with its description rendered from
+// BBCode. Pending and inactive factions count as not found unless includeHidden.
+func GetFactionPage(id int, includeHidden bool, db *sql.DB) (Entities.FactionPage, error) {
+	var f Entities.FactionPage
+	var description sql.NullString
+	err := db.QueryRow(`SELECT f.id, f.name, f.level, f.icon, f.description, f.parent_id, p.name, f.faction_status
+		FROM factions f
+		LEFT JOIN factions p ON p.id = f.parent_id
+		WHERE f.id = ?`, id).Scan(&f.Id, &f.Name, &f.Level, &f.Icon, &description, &f.ParentId, &f.ParentName, &f.FactionStatus)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && f.FactionStatus != Entities.FactionActive && !includeHidden) {
+		return Entities.FactionPage{}, ErrFactionNotFound
+	}
+	if err != nil {
+		return Entities.FactionPage{}, fmt.Errorf("loading faction %d: %w", id, err)
+	}
+	if description.Valid {
+		f.DescriptionHtml = ParseBBCode(description.String)
+	}
+	return f, nil
+}
 
 func GetFactionTreeByRoot(rootID int, db *sql.DB) ([]Entities.Faction, error) {
 	query := `

@@ -1432,9 +1432,11 @@ func EpisodeFieldSchema(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, gin.H{"fields": result})
 }
 
+// EpisodeAutocompleteItem: Id is the episode's topic id.
 type EpisodeAutocompleteItem struct {
-	Id   int    `json:"id"`
-	Name string `json:"name"`
+	Id        int    `json:"id"`
+	Name      string `json:"name"`
+	EpisodeId *int64 `json:"episode_id"`
 }
 
 func GetEpisodeAutocomplete(c *gin.Context, db *sql.DB) {
@@ -1452,7 +1454,7 @@ func GetEpisodeAutocomplete(c *gin.Context, db *sql.DB) {
 			return
 		}
 		rows, err = db.Query(`
-			SELECT DISTINCT t.id, t.name
+			SELECT DISTINCT t.id, t.name, eb.id
 			FROM topics t
 			LEFT JOIN episode_base eb ON eb.topic_id = t.id
 			WHERE t.type = ?
@@ -1478,10 +1480,11 @@ func GetEpisodeAutocomplete(c *gin.Context, db *sql.DB) {
 		)
 	} else {
 		rows, err = db.Query(`
-			SELECT id, name
-			FROM topics
-			WHERE type = ? AND status != ? AND name LIKE ?
-			ORDER BY name ASC
+			SELECT t.id, t.name, eb.id
+			FROM topics t
+			LEFT JOIN episode_base eb ON eb.topic_id = t.id
+			WHERE t.type = ? AND t.status != ? AND t.name LIKE ?
+			ORDER BY t.name ASC
 			LIMIT 10`,
 			Entities.EpisodeTopic, Entities.DeletedTopic, "%"+term+"%",
 		)
@@ -1497,7 +1500,7 @@ func GetEpisodeAutocomplete(c *gin.Context, db *sql.DB) {
 	result := []EpisodeAutocompleteItem{}
 	for rows.Next() {
 		var item EpisodeAutocompleteItem
-		if err := rows.Scan(&item.Id, &item.Name); err != nil {
+		if err := rows.Scan(&item.Id, &item.Name, &item.EpisodeId); err != nil {
 			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan episode: "+err.Error())
 			c.Abort()
 			return
