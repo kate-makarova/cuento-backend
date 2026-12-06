@@ -65,7 +65,6 @@ func GetLastMessages(c *gin.Context, db *sql.DB) {
 		ReceiverKeyId         *int       `json:"receiver_key_id"`
 	}
 
-
 	scanRows := func(rows *sql.Rows) ([]Message, error) {
 		var msgs []Message
 		for rows.Next() {
@@ -274,7 +273,6 @@ func GetMessagesBefore(c *gin.Context, db *sql.DB) {
 		ReceiverKeyId         *int       `json:"receiver_key_id"`
 	}
 
-
 	var rows *sql.Rows
 	if blockedSince != nil {
 		rows, err = db.Query(`
@@ -392,7 +390,6 @@ func GetMessagesAfter(c *gin.Context, db *sql.DB) {
 		AuthorKeyId           *int       `json:"author_key_id"`
 		ReceiverKeyId         *int       `json:"receiver_key_id"`
 	}
-
 
 	var rows *sql.Rows
 	if blockedSince != nil {
@@ -681,10 +678,10 @@ func CreateDirectChatMessage(c *gin.Context, db *sql.DB) {
 }
 
 type DirectChatListItem struct {
-	ChatID          int        `json:"chat_id"`
-	UserId          int        `json:"user_id"`
-	Username        string     `json:"username"`
-	UnreadCount     *int       `json:"unread_count"`
+	ChatID           int        `json:"chat_id"`
+	UserId           int        `json:"user_id"`
+	Username         string     `json:"username"`
+	UnreadCount      *int       `json:"unread_count"`
 	BlockedSinceDate *time.Time `json:"chat_blocked_since_date"`
 }
 

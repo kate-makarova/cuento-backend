@@ -37,22 +37,24 @@ func grantPostAbsenceImmunity(userID int, absenceEnd time.Time, db *sql.DB) {
 		if rows.Scan(&charID) != nil {
 			continue
 		}
-		_, _ = db.Exec(
+		if _, err := db.Exec(
 			"INSERT INTO auto_archiving_immunity (character_id, start_date, end_date, reason) VALUES (?, ?, ?, ?)",
 			charID, immunityStart, immunityEnd, "Post-absence",
-		)
+		); err != nil {
+			Services.LogDBError(db, "inserting into auto_archiving_immunity", err)
+		}
 	}
 }
 
 type AbsentUserItem struct {
-	Id                          int                       `json:"id"`
-	UserId                      int                       `json:"user_id"`
-	Username                    string                    `json:"username"`
-	AbsenceStartDate            time.Time                 `json:"absence_start_date"`
-	AbsenceEndDate              time.Time                 `json:"absence_end_date"`
-	AbsenceStartDateLocalized   string                    `json:"absence_start_date_localized,omitempty"`
-	AbsenceEndDateLocalized     string                    `json:"absence_end_date_localized,omitempty"`
-	Characters                  []Entities.ShortCharacter `json:"characters"`
+	Id                        int                       `json:"id"`
+	UserId                    int                       `json:"user_id"`
+	Username                  string                    `json:"username"`
+	AbsenceStartDate          time.Time                 `json:"absence_start_date"`
+	AbsenceEndDate            time.Time                 `json:"absence_end_date"`
+	AbsenceStartDateLocalized string                    `json:"absence_start_date_localized,omitempty"`
+	AbsenceEndDateLocalized   string                    `json:"absence_end_date_localized,omitempty"`
+	Characters                []Entities.ShortCharacter `json:"characters"`
 }
 
 func GetAbsentUsers(c *gin.Context, db *sql.DB) {
@@ -217,7 +219,9 @@ func CreateAbsence(c *gin.Context, db *sql.DB) {
 	// Fire immediately if the absence starts today or has already started.
 	if !start.After(time.Now()) {
 		if absenceID, err := res.LastInsertId(); err == nil {
-			_, _ = db.Exec("UPDATE absent_users SET start_notified = 1 WHERE id = ?", absenceID)
+			if _, err := db.Exec("UPDATE absent_users SET start_notified = 1 WHERE id = ?", absenceID); err != nil {
+				Services.LogDBError(db, "updating absent_users", err)
+			}
 		}
 		Events.Publish(db, Events.UserAbsenceStarted, Events.UserAbsenceStartedEvent{
 			UserID:         userID,
@@ -295,7 +299,9 @@ func AdminCreateAbsence(c *gin.Context, db *sql.DB) {
 
 	if !start.After(time.Now()) {
 		if absenceID, err := adminRes.LastInsertId(); err == nil {
-			_, _ = db.Exec("UPDATE absent_users SET start_notified = 1 WHERE id = ?", absenceID)
+			if _, err := db.Exec("UPDATE absent_users SET start_notified = 1 WHERE id = ?", absenceID); err != nil {
+				Services.LogDBError(db, "updating absent_users", err)
+			}
 		}
 		Events.Publish(db, Events.UserAbsenceStarted, Events.UserAbsenceStartedEvent{
 			UserID:         targetUserID,
@@ -623,7 +629,9 @@ func BuyAutoArchivingImmunity(c *gin.Context, db *sql.DB) {
 	}
 
 	var newTotal int
-	_ = db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", userID).Scan(&newTotal)
+	if err := db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", userID).Scan(&newTotal); err != nil {
+		Services.LogDBError(db, "querying currency_user_account", err)
+	}
 
 	Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 		UserID:  userID,

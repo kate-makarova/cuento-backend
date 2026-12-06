@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"cuento-backend/src/Services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -355,7 +356,9 @@ func GetFactionFreeFormatDateByCharacters(c *gin.Context, db *sql.DB) {
 
 	// Include global default if set and not already in the list
 	var globalId sql.NullInt64
-	_ = db.QueryRow("SELECT setting_value FROM global_settings WHERE setting_name = 'global_free_format_date_id'").Scan(&globalId)
+	if err := db.QueryRow("SELECT setting_value FROM global_settings WHERE setting_name = 'global_free_format_date_id'").Scan(&globalId); err != nil {
+		Services.LogDBError(db, "querying global_settings", err)
+	}
 	if globalId.Valid && globalId.Int64 > 0 && !seen[int(globalId.Int64)] {
 		var s Entities.FreeFormatDateSetting
 		var ffdJSON string

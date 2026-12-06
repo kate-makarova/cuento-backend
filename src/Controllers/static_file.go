@@ -19,10 +19,10 @@ import (
 )
 
 type StaticFile struct {
-	FileName                string    `json:"file_name"`
-	FileCreatedDate         time.Time `json:"file_created_date"`
-	FileCreatedDateLocalized string   `json:"file_created_date_localized,omitempty"`
-	FileType                string    `json:"file_type"`
+	FileName                 string    `json:"file_name"`
+	FileCreatedDate          time.Time `json:"file_created_date"`
+	FileCreatedDateLocalized string    `json:"file_created_date_localized,omitempty"`
+	FileType                 string    `json:"file_type"`
 }
 
 func GetStaticFileList(c *gin.Context, db *sql.DB) {
@@ -38,7 +38,6 @@ func GetStaticFileList(c *gin.Context, db *sql.DB) {
 		return
 	}
 	defer rows.Close()
-
 
 	var files []StaticFile
 	for rows.Next() {

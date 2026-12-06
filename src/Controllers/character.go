@@ -648,10 +648,12 @@ func UpdateCharacter(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"UPDATE subforums SET last_post_topic_name = ? WHERE last_post_topic_id = ?",
 		req.Name, topicID,
-	)
+	); err != nil {
+		Services.LogDBError(db, "updating subforums", err)
+	}
 
 	// 6. Fetch updated character and return
 	updatedCharacter, err := Services.GetEntity(int64(characterID), "character", db)
@@ -1339,7 +1341,9 @@ func GetCharacterProfilesByUserAndTopic(c *gin.Context, db *sql.DB) {
 
 	case Entities.EpisodeTopic:
 		var openToEveryone bool
-		_ = db.QueryRow("SELECT open_to_everyone FROM episode_base WHERE topic_id = ?", topicID).Scan(&openToEveryone)
+		if err := db.QueryRow("SELECT open_to_everyone FROM episode_base WHERE topic_id = ?", topicID).Scan(&openToEveryone); err != nil {
+			Services.LogDBError(db, "querying episode_base", err)
+		}
 
 		if openToEveryone {
 			// All user's characters + all user's masks
@@ -1952,7 +1956,6 @@ func CloseActiveClaimRecord(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, gin.H{"message": "Claim record closed"})
 }
 
-
 func DeactivateCharacter(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -1993,7 +1996,9 @@ func DeactivateCharacter(c *gin.Context, db *sql.DB) {
 	Services.PublishCharacterDeactivatedEvents(db, res)
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = ?", res.TopicID).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = ?", res.TopicID).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"character_status": Entities.InactiveCharacter,
@@ -2013,7 +2018,9 @@ func DeclineCharacter(c *gin.Context, db *sql.DB) {
 	var charDeclineOldTopicStatus int
 	var charDeclineOldCharStatus int
 	var charDeclineUserID int
-	_ = db.QueryRow("SELECT t.id, t.status, cb.character_status, cb.user_id FROM topics t JOIN character_base cb ON cb.topic_id = t.id WHERE cb.id = ?", id).Scan(&charDeclineTopicID, &charDeclineOldTopicStatus, &charDeclineOldCharStatus, &charDeclineUserID)
+	if err := db.QueryRow("SELECT t.id, t.status, cb.character_status, cb.user_id FROM topics t JOIN character_base cb ON cb.topic_id = t.id WHERE cb.id = ?", id).Scan(&charDeclineTopicID, &charDeclineOldTopicStatus, &charDeclineOldCharStatus, &charDeclineUserID); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
@@ -2168,7 +2175,9 @@ func ActivateCharacter(c *gin.Context, db *sql.DB) {
 	var charActivateOldTopicStatus int
 	var charActivateOldCharStatus int
 	var charActivateUserID int
-	_ = db.QueryRow("SELECT t.id, t.status, cb.character_status, cb.user_id FROM topics t JOIN character_base cb ON cb.topic_id = t.id WHERE cb.id = ?", id).Scan(&charActivateTopicID, &charActivateOldTopicStatus, &charActivateOldCharStatus, &charActivateUserID)
+	if err := db.QueryRow("SELECT t.id, t.status, cb.character_status, cb.user_id FROM topics t JOIN character_base cb ON cb.topic_id = t.id WHERE cb.id = ?", id).Scan(&charActivateTopicID, &charActivateOldTopicStatus, &charActivateOldCharStatus, &charActivateUserID); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
@@ -2229,7 +2238,9 @@ func ActivateCharacter(c *gin.Context, db *sql.DB) {
 	Events.Publish(db, Events.CharacterActivated, Events.CharacterActivatedEvent{CharacterID: id})
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM character_base WHERE id = ?)", id).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM character_base WHERE id = ?)", id).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"character_status": Entities.ActiveCharacter,
@@ -2385,15 +2396,15 @@ func CustomFieldList(c *gin.Context, db *sql.DB) {
 }
 
 type AdminCharacterListItem struct {
-	Id                  int                      `json:"id"`
-	Name                string                   `json:"name"`
-	CharacterStatus     Entities.CharacterStatus `json:"character_status"`
-	UserId              int                      `json:"user_id"`
-	Username            string                   `json:"username"`
-	DateLastPost        *time.Time               `json:"date_last_post"`
-	DateCreated         time.Time                `json:"date_created"`
-	DateLastPostLocalized *string                `json:"date_last_post_localized,omitempty"`
-	DateCreatedLocalized  string                 `json:"date_created_localized,omitempty"`
+	Id                    int                      `json:"id"`
+	Name                  string                   `json:"name"`
+	CharacterStatus       Entities.CharacterStatus `json:"character_status"`
+	UserId                int                      `json:"user_id"`
+	Username              string                   `json:"username"`
+	DateLastPost          *time.Time               `json:"date_last_post"`
+	DateCreated           time.Time                `json:"date_created"`
+	DateLastPostLocalized *string                  `json:"date_last_post_localized,omitempty"`
+	DateCreatedLocalized  string                   `json:"date_created_localized,omitempty"`
 }
 
 func GetAdminCharacterList(c *gin.Context, db *sql.DB) {
@@ -2453,7 +2464,6 @@ func GetAdminCharacterList(c *gin.Context, db *sql.DB) {
 		return
 	}
 	defer rows.Close()
-
 
 	characters := []AdminCharacterListItem{}
 	for rows.Next() {
@@ -2554,7 +2564,6 @@ func GetArchivingWarnings(c *gin.Context, db *sql.DB) {
 		return
 	}
 	defer rows.Close()
-
 
 	characters := []ArchivingWarningItem{}
 	for rows.Next() {

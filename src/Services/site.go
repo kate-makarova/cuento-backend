@@ -19,6 +19,8 @@ import (
 // for it. Code that serves a forum takes it from SiteFrom(c) in a request or SiteFor(db) elsewhere,
 // never from a package-level variable. site_resolver.go decides which sites exist.
 type Site struct {
+	// Name identifies the forum in logs: f<id> in multi-tenant builds, empty in single-forum.
+	Name     string
 	DB       *sql.DB
 	Hub      *Websockets.Hub
 	Activity *UserActivityStorage
@@ -53,6 +55,7 @@ type Site struct {
 
 // SiteConfig holds what differs between sites; NewSite builds the rest.
 type SiteConfig struct {
+	Name            string
 	DB              *sql.DB
 	PublicDir       string
 	AvatarDir       string // defaults to PublicDir/avatars
@@ -69,6 +72,7 @@ func NewSite(cfg SiteConfig) *Site {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	site := &Site{
+		Name:              cfg.Name,
 		DB:                cfg.DB,
 		Hub:               Websockets.NewHub(),
 		Activity:          NewUserActivityStorage(),
@@ -84,6 +88,15 @@ func NewSite(cfg SiteConfig) *Site {
 	}
 	site.superuserID.Store(int64(cfg.SuperuserID))
 	return site
+}
+
+// InstanceOf names the forum db belongs to for log entries: empty in single-forum builds, and
+// when db is not a served forum's.
+func InstanceOf(db *sql.DB) string {
+	if site := SiteFor(db); site != nil {
+		return site.Name
+	}
+	return ""
 }
 
 // Start runs the site's WebSocket hub.

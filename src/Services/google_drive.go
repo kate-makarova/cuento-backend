@@ -6,9 +6,9 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
-	"log"
 	"time"
 
+	"cuento-backend/src/Logging"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/drive/v3"
@@ -104,7 +104,7 @@ func (p *GDriveProvider) Prune(keep int) error {
 	}
 	for _, f := range list.Files[keep:] {
 		if err := svc.Files.Delete(f.Id).SupportsAllDrives(true).Do(); err != nil {
-			log.Printf("GDrive: failed to delete old backup %s (%s): %v", f.Name, f.Id, err)
+			Logging.Errorf(InstanceOf(p.db), "GDrive: failed to delete old backup %s (%s): %v", f.Name, f.Id, err)
 		}
 	}
 	return nil

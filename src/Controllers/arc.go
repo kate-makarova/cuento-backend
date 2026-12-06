@@ -38,23 +38,23 @@ type GetArcListRequest struct {
 }
 
 type CreateArcRequest struct {
-	Title          string              `json:"title" binding:"required"`
-	Description    *string             `json:"description"`
-	IsPublic       bool                `json:"is_public"`
-	Status         Entities.ArcStatus  `json:"status"`
-	ImageURL       *string             `json:"image_url"`
-	FactionIDs     []int               `json:"faction_ids"`
-	GameMasterIDs  []int               `json:"game_master_ids"`
+	Title         string             `json:"title" binding:"required"`
+	Description   *string            `json:"description"`
+	IsPublic      bool               `json:"is_public"`
+	Status        Entities.ArcStatus `json:"status"`
+	ImageURL      *string            `json:"image_url"`
+	FactionIDs    []int              `json:"faction_ids"`
+	GameMasterIDs []int              `json:"game_master_ids"`
 }
 
 type UpdateArcRequest struct {
-	Title          *string             `json:"title"`
-	Description    *string             `json:"description"`
-	IsPublic       *bool               `json:"is_public"`
-	Status         *Entities.ArcStatus `json:"status"`
-	ImageURL       *string             `json:"image_url"`
-	FactionIDs     *[]int              `json:"faction_ids"`
-	GameMasterIDs  *[]int              `json:"game_master_ids"`
+	Title         *string             `json:"title"`
+	Description   *string             `json:"description"`
+	IsPublic      *bool               `json:"is_public"`
+	Status        *Entities.ArcStatus `json:"status"`
+	ImageURL      *string             `json:"image_url"`
+	FactionIDs    *[]int              `json:"faction_ids"`
+	GameMasterIDs *[]int              `json:"game_master_ids"`
 }
 
 func GetArcList(c *gin.Context, db *sql.DB) {
@@ -251,7 +251,9 @@ func GetArc(c *gin.Context, db *sql.DB) {
 		isCreator := a.CreatorID != nil && *a.CreatorID == userID
 		if !isCreator {
 			var gmCount int
-			_ = db.QueryRow("SELECT COUNT(*) FROM arc_game_masters WHERE arc_id = ? AND user_id = ?", a.ID, userID).Scan(&gmCount)
+			if err := db.QueryRow("SELECT COUNT(*) FROM arc_game_masters WHERE arc_id = ? AND user_id = ?", a.ID, userID).Scan(&gmCount); err != nil {
+				Services.LogDBError(db, "querying arc_game_masters", err)
+			}
 			if gmCount > 0 {
 				a.CanEdit = true
 			} else {
@@ -298,7 +300,9 @@ func GetArc(c *gin.Context, db *sql.DB) {
 		}
 	}
 
-	db.QueryRow("SELECT COUNT(*) FROM arc_episodes WHERE arc_id = ?", id).Scan(&a.EpisodeCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM arc_episodes WHERE arc_id = ?", id).Scan(&a.EpisodeCount); err != nil {
+		Services.LogDBError(db, "querying arc_episodes", err)
+	}
 
 	c.JSON(http.StatusOK, a)
 }
@@ -341,7 +345,9 @@ func CreateArc(c *gin.Context, db *sql.DB) {
 			factionArgs[i*2] = arcID
 			factionArgs[i*2+1] = fid
 		}
-		db.Exec("INSERT IGNORE INTO arc_factions (arc_id, faction_id) VALUES "+strings.Join(factionVals, ","), factionArgs...)
+		if _, err := db.Exec("INSERT IGNORE INTO arc_factions (arc_id, faction_id) VALUES "+strings.Join(factionVals, ","), factionArgs...); err != nil {
+			Services.LogDBError(db, "running query", err)
+		}
 	}
 
 	if len(req.GameMasterIDs) > 0 {
@@ -352,7 +358,9 @@ func CreateArc(c *gin.Context, db *sql.DB) {
 			gmArgs[i*2] = arcID
 			gmArgs[i*2+1] = uid
 		}
-		db.Exec("INSERT IGNORE INTO arc_game_masters (arc_id, user_id) VALUES "+strings.Join(gmVals, ","), gmArgs...)
+		if _, err := db.Exec("INSERT IGNORE INTO arc_game_masters (arc_id, user_id) VALUES "+strings.Join(gmVals, ","), gmArgs...); err != nil {
+			Services.LogDBError(db, "running query", err)
+		}
 	}
 
 	Events.Publish(db, Events.ArcCreated, Events.ArcCreatedEvent{
@@ -450,7 +458,9 @@ func UpdateArc(c *gin.Context, db *sql.DB) {
 	}
 
 	if req.FactionIDs != nil {
-		db.Exec("DELETE FROM arc_factions WHERE arc_id = ?", id)
+		if _, err := db.Exec("DELETE FROM arc_factions WHERE arc_id = ?", id); err != nil {
+			Services.LogDBError(db, "deleting from arc_factions", err)
+		}
 		if len(*req.FactionIDs) > 0 {
 			factionVals := make([]string, len(*req.FactionIDs))
 			factionArgs := make([]interface{}, len(*req.FactionIDs)*2)
@@ -459,7 +469,9 @@ func UpdateArc(c *gin.Context, db *sql.DB) {
 				factionArgs[i*2] = id
 				factionArgs[i*2+1] = fid
 			}
-			db.Exec("INSERT IGNORE INTO arc_factions (arc_id, faction_id) VALUES "+strings.Join(factionVals, ","), factionArgs...)
+			if _, err := db.Exec("INSERT IGNORE INTO arc_factions (arc_id, faction_id) VALUES "+strings.Join(factionVals, ","), factionArgs...); err != nil {
+				Services.LogDBError(db, "running query", err)
+			}
 		}
 	}
 
@@ -475,7 +487,9 @@ func UpdateArc(c *gin.Context, db *sql.DB) {
 			}
 		}
 
-		db.Exec("DELETE FROM arc_game_masters WHERE arc_id = ?", id)
+		if _, err := db.Exec("DELETE FROM arc_game_masters WHERE arc_id = ?", id); err != nil {
+			Services.LogDBError(db, "deleting from arc_game_masters", err)
+		}
 		if len(*req.GameMasterIDs) > 0 {
 			gmVals := make([]string, len(*req.GameMasterIDs))
 			gmArgs := make([]interface{}, len(*req.GameMasterIDs)*2)
@@ -484,7 +498,9 @@ func UpdateArc(c *gin.Context, db *sql.DB) {
 				gmArgs[i*2] = id
 				gmArgs[i*2+1] = uid
 			}
-			db.Exec("INSERT IGNORE INTO arc_game_masters (arc_id, user_id) VALUES "+strings.Join(gmVals, ","), gmArgs...)
+			if _, err := db.Exec("INSERT IGNORE INTO arc_game_masters (arc_id, user_id) VALUES "+strings.Join(gmVals, ","), gmArgs...); err != nil {
+				Services.LogDBError(db, "running query", err)
+			}
 		}
 
 		Events.Publish(db, Events.ArcGMsUpdated, Events.ArcGMsUpdatedEvent{
@@ -538,7 +554,9 @@ func canEditArc(userID, arcID int, db *sql.DB) bool {
 		return true
 	}
 	var gmCount int
-	db.QueryRow("SELECT COUNT(*) FROM arc_game_masters WHERE arc_id = ? AND user_id = ?", arcID, userID).Scan(&gmCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM arc_game_masters WHERE arc_id = ? AND user_id = ?", arcID, userID).Scan(&gmCount); err != nil {
+		Services.LogDBError(db, "querying arc_game_masters", err)
+	}
 	if gmCount > 0 {
 		return true
 	}

@@ -127,7 +127,6 @@ func GetDesignDraftList(c *gin.Context, db *sql.DB) {
 	}
 	defer rows.Close()
 
-
 	drafts := []Entities.DesignDraftListItem{}
 	for rows.Next() {
 		var d Entities.DesignDraftListItem

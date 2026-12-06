@@ -309,7 +309,9 @@ func UpdatePassword(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	_, _ = db.Exec("UPDATE recovery_codes SET security_code = NULL, date_used = ? WHERE user_id = ?", time.Now(), userID)
+	if _, err := db.Exec("UPDATE recovery_codes SET security_code = NULL, date_used = ? WHERE user_id = ?", time.Now(), userID); err != nil {
+		Services.LogDBError(db, "updating recovery_codes", err)
+	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Password updated successfully"})
 }
@@ -390,10 +392,14 @@ func PrivateKeyCheck(c *gin.Context, db *sql.DB) {
 	}
 
 	var keyCount int
-	_ = db.QueryRow("SELECT COUNT(*) FROM private_keys WHERE user_id = ?", userID).Scan(&keyCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM private_keys WHERE user_id = ?", userID).Scan(&keyCount); err != nil {
+		Services.LogDBError(db, "querying private_keys", err)
+	}
 
 	var messageCount int
-	_ = db.QueryRow("SELECT COUNT(*) FROM direct_chat_messages WHERE user_id = ?", userID).Scan(&messageCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM direct_chat_messages WHERE user_id = ?", userID).Scan(&messageCount); err != nil {
+		Services.LogDBError(db, "querying direct_chat_messages", err)
+	}
 
 	c.JSON(http.StatusOK, gin.H{"result": keyCount > 0 || messageCount > 0})
 }
@@ -477,7 +483,9 @@ func wipeUserInTx(tx *sql.Tx, db *sql.DB, userID int) ([]topicDeletion, []Servic
 	}
 
 	var wipedCharCount int
-	_ = db.QueryRow("SELECT COUNT(*) FROM character_base WHERE user_id = ?", userID).Scan(&wipedCharCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM character_base WHERE user_id = ?", userID).Scan(&wipedCharCount); err != nil {
+		Services.LogDBError(db, "querying character_base", err)
+	}
 
 	if _, err := tx.Exec("UPDATE character_base SET user_id = 1 WHERE user_id = ?", userID); err != nil {
 		return nil, nil, nil, 0, fmt.Errorf("failed to reassign characters: %w", err)

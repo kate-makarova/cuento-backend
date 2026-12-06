@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"cuento-backend/src/Services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -57,45 +58,57 @@ func GetOverallStats(c *gin.Context, db *sql.DB) {
 
 	var stats OverallStatsResponse
 
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COUNT(*) FROM episode_base eb
 		JOIN topics t ON t.id = eb.topic_id
 		WHERE t.date_created BETWEEN ? AND ?
-	`, dateFrom, dateTo).Scan(&stats.CreatedEpisodes)
+	`, dateFrom, dateTo).Scan(&stats.CreatedEpisodes); err != nil {
+		Services.LogDBError(db, "querying episode_base", err)
+	}
 
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COUNT(DISTINCT topic_id) FROM topic_activity_log
 		WHERE event = 'episode_status_changed'
 		  AND new_state = ?
 		  AND date BETWEEN ? AND ?
-	`, int(Entities.FinishedEpisode), dateFrom, dateTo).Scan(&stats.FinishedEpisodes)
+	`, int(Entities.FinishedEpisode), dateFrom, dateTo).Scan(&stats.FinishedEpisodes); err != nil {
+		Services.LogDBError(db, "querying topic_activity_log", err)
+	}
 
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COUNT(DISTINCT topic_id) FROM topic_activity_log
 		WHERE event = 'episode_status_changed'
 		  AND new_state = ?
 		  AND date BETWEEN ? AND ?
-	`, int(Entities.InactiveEpisode), dateFrom, dateTo).Scan(&stats.InactivatedEpisodes)
+	`, int(Entities.InactiveEpisode), dateFrom, dateTo).Scan(&stats.InactivatedEpisodes); err != nil {
+		Services.LogDBError(db, "querying topic_activity_log", err)
+	}
 
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COUNT(*) FROM posts p
 		JOIN episode_base eb ON eb.topic_id = p.topic_id
 		WHERE p.date_created BETWEEN ? AND ?
 		  AND (p.is_deleted IS NULL OR p.is_deleted != 1)
-	`, dateFrom, dateTo).Scan(&stats.TotalPosts)
+	`, dateFrom, dateTo).Scan(&stats.TotalPosts); err != nil {
+		Services.LogDBError(db, "querying posts", err)
+	}
 
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COUNT(*) FROM wanted_character_base wb
 		JOIN topics t ON t.id = wb.topic_id
 		WHERE t.date_created BETWEEN ? AND ?
-	`, dateFrom, dateTo).Scan(&stats.CreatedWantedCharacters)
+	`, dateFrom, dateTo).Scan(&stats.CreatedWantedCharacters); err != nil {
+		Services.LogDBError(db, "querying wanted_character_base", err)
+	}
 
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COUNT(DISTINCT topic_id) FROM topic_activity_log
 		WHERE event = 'character_status_changed'
 		  AND new_state = ?
 		  AND date BETWEEN ? AND ?
-	`, int(Entities.ActiveCharacter), dateFrom, dateTo).Scan(&stats.AcceptedCharacters)
+	`, int(Entities.ActiveCharacter), dateFrom, dateTo).Scan(&stats.AcceptedCharacters); err != nil {
+		Services.LogDBError(db, "querying topic_activity_log", err)
+	}
 
 	c.JSON(http.StatusOK, stats)
 }

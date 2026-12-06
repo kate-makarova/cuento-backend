@@ -8,16 +8,17 @@ import (
 	"net/http"
 	"strconv"
 
+	"cuento-backend/src/Services"
 	"github.com/gin-gonic/gin"
 )
 
 type AiAgentResponse struct {
-	ID                    int                              `json:"id"`
-	Title                 string                           `json:"title"`
-	ShortDescription      *string                          `json:"short_description"`
-	TotalImplementations  int                              `json:"total_implementations"`
-	ActiveImplementations int                              `json:"active_implementations"`
-	Implementations       []AiAgentImplementationResponse  `json:"implementations,omitempty"`
+	ID                    int                             `json:"id"`
+	Title                 string                          `json:"title"`
+	ShortDescription      *string                         `json:"short_description"`
+	TotalImplementations  int                             `json:"total_implementations"`
+	ActiveImplementations int                             `json:"active_implementations"`
+	Implementations       []AiAgentImplementationResponse `json:"implementations,omitempty"`
 }
 
 type AiAgentImplementationResponse struct {
@@ -40,7 +41,6 @@ type UpdateAiAgentImplementationRequest struct {
 	Config   json.RawMessage `json:"config"`
 	IsActive *bool           `json:"is_active"`
 }
-
 
 // ── Agents (read-only) ────────────────────────────────────────────────────────
 
@@ -131,7 +131,6 @@ func scanImplementation(row *sql.Row) (AiAgentImplementationResponse, error) {
 	}
 	return impl, nil
 }
-
 
 func AdminListAiAgentImplementations(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, agent_id, title, config, is_active FROM ai_agent_implementation ORDER BY id ASC")
@@ -235,13 +234,19 @@ func AdminUpdateAiAgentImplementation(c *gin.Context, db *sql.DB) {
 	}
 
 	if req.Title != nil {
-		db.Exec("UPDATE ai_agent_implementation SET title = ? WHERE id = ?", *req.Title, id)
+		if _, err := db.Exec("UPDATE ai_agent_implementation SET title = ? WHERE id = ?", *req.Title, id); err != nil {
+			Services.LogDBError(db, "updating ai_agent_implementation", err)
+		}
 	}
 	if req.Config != nil {
-		db.Exec("UPDATE ai_agent_implementation SET config = ? WHERE id = ?", string(req.Config), id)
+		if _, err := db.Exec("UPDATE ai_agent_implementation SET config = ? WHERE id = ?", string(req.Config), id); err != nil {
+			Services.LogDBError(db, "updating ai_agent_implementation", err)
+		}
 	}
 	if req.IsActive != nil {
-		db.Exec("UPDATE ai_agent_implementation SET is_active = ? WHERE id = ?", *req.IsActive, id)
+		if _, err := db.Exec("UPDATE ai_agent_implementation SET is_active = ? WHERE id = ?", *req.IsActive, id); err != nil {
+			Services.LogDBError(db, "updating ai_agent_implementation", err)
+		}
 	}
 
 	impl, err := scanImplementation(db.QueryRow("SELECT id, agent_id, title, config, is_active FROM ai_agent_implementation WHERE id = ?", id))

@@ -3,6 +3,8 @@ package Controllers
 import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
+	"cuento-backend/src/Services"
 	"database/sql"
 	"fmt"
 	"regexp"
@@ -25,8 +27,12 @@ func notifyMentionedUsers(db *sql.DB, authorID int, characterProfileID *int, pos
 	}
 
 	var topicName, authorName string
-	_ = db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&topicName)
-	_ = db.QueryRow("SELECT username FROM users WHERE id = ?", authorID).Scan(&authorName)
+	if err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&topicName); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
+	if err := db.QueryRow("SELECT username FROM users WHERE id = ?", authorID).Scan(&authorName); err != nil {
+		Services.LogDBError(db, "querying users", err)
+	}
 	var characterID *int
 	var characterName *string
 	if characterProfileID != nil {
@@ -89,7 +95,7 @@ func mentionedUserIDs(db *sql.DB, content string, authorID int) []int {
 	}
 	rows, err := db.Query("SELECT id FROM users WHERE username IN (?"+strings.Repeat(",?", len(usernames)-1)+")", usernames...)
 	if err != nil {
-		fmt.Printf("Error resolving mentioned usernames: %v\n", err)
+		Logging.Errorf(Services.InstanceOf(db), "Error resolving mentioned usernames: %v", err)
 		return ids
 	}
 	defer rows.Close()

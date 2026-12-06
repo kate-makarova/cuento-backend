@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
+	"cuento-backend/src/Logging"
 	"github.com/gin-gonic/gin"
 )
-
 
 const backendLocaleDir = "./locales"
 const localeConfigPath = "src/locale_config.ts"
@@ -333,10 +333,12 @@ func InstallLocale(c *gin.Context, db *sql.DB) {
 		sz := info.Size()
 		fileSizeBe = &sz
 	}
-	_, _ = db.Exec("UPDATE locales SET is_installed = 1, installed_file_size_fe = ?, installed_file_size_be = ? WHERE id = ?", fileSizeFe, fileSizeBe, id)
+	if _, err := db.Exec("UPDATE locales SET is_installed = 1, installed_file_size_fe = ?, installed_file_size_be = ? WHERE id = ?", fileSizeFe, fileSizeBe, id); err != nil {
+		Services.LogDBError(db, "updating locales", err)
+	}
 
 	if err := Services.ReloadI18n(); err != nil {
-		fmt.Printf("[i18n] reload after locale install failed: %v\n", err)
+		Logging.Errorf("", "[i18n] reload after locale install failed: %v", err)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"installed": locale.Code})
@@ -404,7 +406,9 @@ func UninstallLocale(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	_, _ = db.Exec("UPDATE locales SET is_installed = 0, installed_file_size_fe = NULL WHERE id = ?", id)
+	if _, err := db.Exec("UPDATE locales SET is_installed = 0, installed_file_size_fe = NULL WHERE id = ?", id); err != nil {
+		Services.LogDBError(db, "updating locales", err)
+	}
 	c.JSON(http.StatusOK, gin.H{"uninstalled": locale.Code})
 }
 
@@ -445,7 +449,9 @@ func DeleteLocale(c *gin.Context, db *sql.DB) {
 	_ = os.Remove(filepath.Join(backendLocaleDir, filepath.Base(locale.FrontEndFileName)))
 	_ = os.Remove(filepath.Join(backendLocaleDir, filepath.Base(locale.BackEndFileName)))
 
-	_, _ = db.Exec("DELETE FROM locales WHERE id = ?", id)
+	if _, err := db.Exec("DELETE FROM locales WHERE id = ?", id); err != nil {
+		Services.LogDBError(db, "deleting from locales", err)
+	}
 	c.JSON(http.StatusOK, gin.H{"deleted": locale.Code})
 }
 

@@ -155,8 +155,10 @@ func AdminCreatePuzzle(c *gin.Context, db *sql.DB) {
 	newID, _ := res.LastInsertId()
 
 	var p PuzzleResponse
-	_ = db.QueryRow("SELECT id, title, iframe_code, date_created, is_public, is_active FROM puzzles WHERE id = ?", newID).
-		Scan(&p.ID, &p.Title, &p.IframeCode, &p.DateCreated, &p.IsPublic, &p.IsActive)
+	if err := db.QueryRow("SELECT id, title, iframe_code, date_created, is_public, is_active FROM puzzles WHERE id = ?", newID).
+		Scan(&p.ID, &p.Title, &p.IframeCode, &p.DateCreated, &p.IsPublic, &p.IsActive); err != nil {
+		Services.LogDBError(db, "querying puzzles", err)
+	}
 
 	c.JSON(http.StatusOK, p)
 }
@@ -177,7 +179,9 @@ func AdminUpdatePuzzle(c *gin.Context, db *sql.DB) {
 	}
 
 	if req.Title != nil {
-		db.Exec("UPDATE puzzles SET title = ? WHERE id = ?", *req.Title, id)
+		if _, err := db.Exec("UPDATE puzzles SET title = ? WHERE id = ?", *req.Title, id); err != nil {
+			Services.LogDBError(db, "updating puzzles", err)
+		}
 	}
 	if req.IframeCode != nil {
 		if err := validateIframeCode(*req.IframeCode); err != nil {
@@ -185,13 +189,19 @@ func AdminUpdatePuzzle(c *gin.Context, db *sql.DB) {
 			c.Abort()
 			return
 		}
-		db.Exec("UPDATE puzzles SET iframe_code = ? WHERE id = ?", *req.IframeCode, id)
+		if _, err := db.Exec("UPDATE puzzles SET iframe_code = ? WHERE id = ?", *req.IframeCode, id); err != nil {
+			Services.LogDBError(db, "updating puzzles", err)
+		}
 	}
 	if req.IsPublic != nil {
-		db.Exec("UPDATE puzzles SET is_public = ? WHERE id = ?", *req.IsPublic, id)
+		if _, err := db.Exec("UPDATE puzzles SET is_public = ? WHERE id = ?", *req.IsPublic, id); err != nil {
+			Services.LogDBError(db, "updating puzzles", err)
+		}
 	}
 	if req.IsActive != nil {
-		db.Exec("UPDATE puzzles SET is_active = ? WHERE id = ?", *req.IsActive, id)
+		if _, err := db.Exec("UPDATE puzzles SET is_active = ? WHERE id = ?", *req.IsActive, id); err != nil {
+			Services.LogDBError(db, "updating puzzles", err)
+		}
 	}
 
 	var p PuzzleResponse
@@ -295,8 +305,10 @@ func SavePuzzleAchievement(c *gin.Context, db *sql.DB) {
 	newID, _ := res.LastInsertId()
 
 	var a PuzzleAchievementResponse
-	_ = db.QueryRow("SELECT id, puzzle_id, user_id, date, screenshot_url FROM puzzle_achievements WHERE id = ?", newID).
-		Scan(&a.ID, &a.PuzzleID, &a.UserID, &a.Date, &a.ScreenshotURL)
+	if err := db.QueryRow("SELECT id, puzzle_id, user_id, date, screenshot_url FROM puzzle_achievements WHERE id = ?", newID).
+		Scan(&a.ID, &a.PuzzleID, &a.UserID, &a.Date, &a.ScreenshotURL); err != nil {
+		Services.LogDBError(db, "querying puzzle_achievements", err)
+	}
 
 	c.JSON(http.StatusOK, a)
 }

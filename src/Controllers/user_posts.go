@@ -54,13 +54,15 @@ func GetPostsByUser(c *gin.Context, db *sql.DB) {
 
 	countArgs := append(append([]interface{}{userID}, sfArgs...), Entities.DeletedTopic)
 	var totalPosts int
-	_ = db.QueryRow(
+	if err := db.QueryRow(
 		fmt.Sprintf(
 			"SELECT COUNT(*) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE p.author_user_id = ? AND t.subforum_id IN (%s) AND (p.is_deleted IS NULL OR p.is_deleted <> 1) AND t.status != ?",
 			sfInClause,
 		),
 		countArgs...,
-	).Scan(&totalPosts)
+	).Scan(&totalPosts); err != nil {
+		Services.LogDBError(db, "running query", err)
+	}
 
 	var configJSON string
 	if err := db.QueryRow("SELECT config FROM custom_field_config WHERE entity_type = 'character_profile'").Scan(&configJSON); err != nil {

@@ -3,11 +3,11 @@ package MCP
 import (
 	"context"
 	"cuento-backend/src/Entities"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
 	"time"
 )
 
@@ -64,7 +64,9 @@ func executeChatTask(db *sql.DB, taskID, userID int) {
 
 	// Read session_id and message_id from task payload.
 	var payloadStr string
-	_ = db.QueryRow(`SELECT COALESCE(payload, '{}') FROM ai_task_queue WHERE id = ?`, taskID).Scan(&payloadStr)
+	if err := db.QueryRow(`SELECT COALESCE(payload, '{}') FROM ai_task_queue WHERE id = ?`, taskID).Scan(&payloadStr); err != nil {
+		Services.LogDBError(db, "querying ai_task_queue", err)
+	}
 	var taskPayload struct {
 		SessionID string `json:"session_id"`
 		MessageID int64  `json:"message_id"`
@@ -99,8 +101,10 @@ func executeChatTask(db *sql.DB, taskID, userID int) {
 			return e
 		},
 		func(modelID string) {
-			_, _ = db.Exec(`UPDATE ai_task_queue SET retries = retries + 1 WHERE id = ?`, taskID)
-			log.Printf("AI queue: task %d rate-limited on %s, trying next model", taskID, modelID)
+			if _, err := db.Exec(`UPDATE ai_task_queue SET retries = retries + 1 WHERE id = ?`, taskID); err != nil {
+				Services.LogDBError(db, "updating ai_task_queue", err)
+			}
+			Logging.Warnf(Services.InstanceOf(db), "AI queue: task %d rate-limited on %s, trying next model", taskID, modelID)
 		},
 	)
 	if err != nil {
@@ -137,10 +141,12 @@ func executeChatTask(db *sql.DB, taskID, userID int) {
 	}
 
 	// Mark task done.
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		`UPDATE ai_task_queue SET status = 'done', date_completed = NOW() WHERE id = ?`,
 		taskID,
-	)
+	); err != nil {
+		Services.LogDBError(db, "updating ai_task_queue", err)
+	}
 
 	// Build the reply entity.
 	entitySources := make([]Entities.AISource, len(sources))

@@ -84,9 +84,11 @@ func UnsubscribePushNotifications(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"DELETE FROM user_push_subscriptions WHERE user_id = ? AND endpoint = ?",
 		userID, req.Endpoint,
-	)
+	); err != nil {
+		Services.LogDBError(db, "deleting from user_push_subscriptions", err)
+	}
 	c.JSON(http.StatusOK, gin.H{"unsubscribed": true})
 }

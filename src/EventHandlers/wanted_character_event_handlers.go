@@ -4,6 +4,8 @@ import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Features"
+	"cuento-backend/src/Logging"
+	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -17,10 +19,12 @@ func RegisterWantedCharacterEventHandlers() {
 		}
 
 		var username string
-		_ = db.QueryRow("SELECT username FROM users WHERE id = ?", event.AuthorUserID).Scan(&username)
+		if err := db.QueryRow("SELECT username FROM users WHERE id = ?", event.AuthorUserID).Scan(&username); err != nil {
+			Services.LogDBError(db, "querying users", err)
+		}
 		_, err := db.Exec("UPDATE subforums SET topic_number = COALESCE(topic_number, 0) + 1, show_last_topic = true, last_post_topic_id = ?, last_post_topic_name = ?, date_last_post = NOW(), last_post_author_user_name = ? WHERE id = ?", event.TopicID, event.TopicName, username, event.SubforumID)
 		if err != nil {
-			fmt.Printf("Error updating subforum stats for wanted character: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating subforum stats for wanted character: %v", err)
 		}
 	})
 
@@ -46,7 +50,7 @@ func RegisterWantedCharacterEventHandlers() {
 
 		tx, err := db.Begin()
 		if err != nil {
-			fmt.Printf("Error starting transaction for wanted character award: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error starting transaction for wanted character award: %v", err)
 			return
 		}
 		defer tx.Rollback()
@@ -56,7 +60,7 @@ func RegisterWantedCharacterEventHandlers() {
 			event.AuthorUserID, amount, amount,
 		)
 		if err != nil {
-			fmt.Printf("Error awarding currency for wanted character: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error awarding currency for wanted character: %v", err)
 			return
 		}
 
@@ -69,17 +73,19 @@ func RegisterWantedCharacterEventHandlers() {
 			event.AuthorUserID, Features.CurrencyTransactionIncome, amount, Features.CurrencyTransactionApproved, "currency_income_wanted_character", metadataJSON,
 		)
 		if err != nil {
-			fmt.Printf("Error writing wanted character transaction: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error writing wanted character transaction: %v", err)
 			return
 		}
 
 		if err := tx.Commit(); err != nil {
-			fmt.Printf("Error committing wanted character transaction: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error committing wanted character transaction: %v", err)
 			return
 		}
 
 		var newTotal int
-		_ = db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", event.AuthorUserID).Scan(&newTotal)
+		if err := db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", event.AuthorUserID).Scan(&newTotal); err != nil {
+			Services.LogDBError(db, "querying currency_user_account", err)
+		}
 
 		Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 			UserID:  event.AuthorUserID,

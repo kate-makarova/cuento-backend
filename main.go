@@ -6,12 +6,15 @@ import (
 	"cuento-backend/src/EventHandlers"
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Features"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/MCP"
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Router"
 	"cuento-backend/src/Services"
-	"fmt"
+	"io"
+	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -19,6 +22,14 @@ import (
 )
 
 func main() {
+	if err := Logging.Init(Logging.DefaultDir); err != nil {
+		panic(err.Error())
+	}
+	Logging.StartRetention(Logging.DefaultDir)
+	// Gin's route listing and debug notes stay out of the log; its warnings go to it.
+	gin.DefaultWriter = io.Discard
+	gin.DefaultErrorWriter = log.Writer()
+
 	if err := Services.InitSites(); err != nil {
 		panic(err.Error())
 	}
@@ -39,13 +50,14 @@ func main() {
 	// Start MCP Server
 	go func() {
 		if err := MCP.StartMCPServer(":8081"); err != nil {
-			fmt.Printf("MCP server error: %v\n", err)
+			Logging.Errorf("", "MCP server stopped: %v", err)
 		}
 	}()
 
 	startActivityCleanup()
 
-	r := gin.Default()
+	r := gin.New()
+	r.Use(Middlewares.RecoveryMiddleware())
 	if err := r.SetTrustedProxies(Middlewares.TrustedProxies()); err != nil {
 		panic("invalid TRUSTED_PROXIES: " + err.Error())
 	}
@@ -1319,7 +1331,11 @@ func main() {
 		Controllers.HandleWebSocket(c, Services.SiteFrom(c).DB)
 	})
 
-	r.Run() // listen and serve on 0.0.0.0:8080
+	Logging.Infof("", "server starting on :8080")
+	if err := r.Run(); err != nil { // listen and serve on 0.0.0.0:8080
+		Logging.Errorf("", "server stopped: %v", err)
+		os.Exit(1)
+	}
 }
 
 // startSite starts the background work of one forum.

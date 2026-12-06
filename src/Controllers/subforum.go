@@ -389,7 +389,9 @@ func CreateSubforum(c *gin.Context, db *sql.DB) {
 				continue
 			}
 			perm := fmt.Sprintf("%s:%d", permKey, id)
-			_, _ = db.Exec("INSERT INTO role_permission (type, role_id, permission) VALUES (1, ?, ?)", adminRoleID, perm)
+			if _, err := db.Exec("INSERT INTO role_permission (type, role_id, permission) VALUES (1, ?, ?)", adminRoleID, perm); err != nil {
+				Services.LogDBError(db, "inserting into role_permission", err)
+			}
 		}
 	}
 

@@ -61,16 +61,16 @@ type GetEpisodesByMaskRequest struct {
 }
 
 type EpisodeListItem struct {
-	Id                   int                       `json:"id"`
-	Name                 string                    `json:"name"`
-	TopicId              int                       `json:"topic_id"`
-	SubforumId           int                       `json:"subforum_id"`
-	SubforumName         string                    `json:"subforum_name"`
-	TopicStatus          int                       `json:"topic_status"`
-	LastPostDate         string                    `json:"last_post_date"`
-	LastPostDateLocalized string                   `json:"last_post_date_localized,omitempty"`
-	CustomFields         map[string]interface{}    `json:"custom_fields"`
-	Characters           []Entities.ShortCharacter `json:"characters"`
+	Id                    int                       `json:"id"`
+	Name                  string                    `json:"name"`
+	TopicId               int                       `json:"topic_id"`
+	SubforumId            int                       `json:"subforum_id"`
+	SubforumName          string                    `json:"subforum_name"`
+	TopicStatus           int                       `json:"topic_status"`
+	LastPostDate          string                    `json:"last_post_date"`
+	LastPostDateLocalized string                    `json:"last_post_date_localized,omitempty"`
+	CustomFields          map[string]interface{}    `json:"custom_fields"`
+	Characters            []Entities.ShortCharacter `json:"characters"`
 }
 
 func CreateEpisode(c *gin.Context, db *sql.DB) {
@@ -280,7 +280,6 @@ func PreviewEpisode(c *gin.Context, db *sql.DB) {
 
 	c.JSON(http.StatusOK, episode)
 }
-
 
 func GetEpisodes(c *gin.Context, db *sql.DB) {
 	var req GetEpisodesRequest
@@ -1067,10 +1066,12 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"UPDATE subforums SET last_post_topic_name = ? WHERE last_post_topic_id = ?",
 		req.Name, topicID,
-	)
+	); err != nil {
+		Services.LogDBError(db, "updating subforums", err)
+	}
 
 	// 6. Fetch updated episode and return
 	updatedEpisode, err := Services.GetEntity(int64(episodeID), "episode", db)
@@ -1113,7 +1114,9 @@ func DeactivateEpisode(c *gin.Context, db *sql.DB) {
 	var deactivateSubforumID int
 	var deactivateOldStatus int
 	var deactivateOldEpisodeStatus int
-	_ = db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&deactivateTopicID, &deactivateSubforumID, &deactivateOldStatus, &deactivateOldEpisodeStatus)
+	if err := db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&deactivateTopicID, &deactivateSubforumID, &deactivateOldStatus, &deactivateOldEpisodeStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	result, err := tx.Exec("UPDATE episode_base SET episode_status = ? WHERE id = ?", Entities.InactiveEpisode, id)
 	if err != nil {
@@ -1146,7 +1149,9 @@ func DeactivateEpisode(c *gin.Context, db *sql.DB) {
 	go Services.RecalculateAbsenceTimerStartForEpisode(id, db)
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", id).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", id).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	if deactivateTopicID > 0 && deactivateOldStatus != int(Entities.InactiveTopic) {
 		Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{
@@ -1208,7 +1213,9 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 	var updateStatusSubforumID int
 	var updateStatusOldStatus int
 	var updateStatusOldEpisodeStatus int
-	_ = db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&updateStatusTopicID, &updateStatusSubforumID, &updateStatusOldStatus, &updateStatusOldEpisodeStatus)
+	if err := db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&updateStatusTopicID, &updateStatusSubforumID, &updateStatusOldStatus, &updateStatusOldEpisodeStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
@@ -1247,10 +1254,14 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 
 	// Notify all other participants
 	var episodeName string
-	_ = db.QueryRow("SELECT name FROM episode_base WHERE id = ?", id).Scan(&episodeName)
+	if err := db.QueryRow("SELECT name FROM episode_base WHERE id = ?", id).Scan(&episodeName); err != nil {
+		Services.LogDBError(db, "querying episode_base", err)
+	}
 
 	var initiatorName string
-	_ = db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&initiatorName)
+	if err := db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&initiatorName); err != nil {
+		Services.LogDBError(db, "querying users", err)
+	}
 
 	participantRows, err := db.Query(
 		"SELECT DISTINCT cb.user_id FROM episode_character ec JOIN character_base cb ON ec.character_id = cb.id WHERE ec.episode_id = ? AND cb.user_id != ?",
@@ -1315,7 +1326,9 @@ func ActivateEpisode(c *gin.Context, db *sql.DB) {
 	var activateSubforumID int
 	var activateOldStatus int
 	var activateOldEpisodeStatus int
-	_ = db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&activateTopicID, &activateSubforumID, &activateOldStatus, &activateOldEpisodeStatus)
+	if err := db.QueryRow("SELECT t.id, t.subforum_id, t.status, e.episode_status FROM topics t JOIN episode_base e ON e.topic_id = t.id WHERE e.id = ?", id).Scan(&activateTopicID, &activateSubforumID, &activateOldStatus, &activateOldEpisodeStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	result, err := tx.Exec("UPDATE episode_base SET episode_status = ? WHERE id = ?", Entities.ActiveEpisode, id)
 	if err != nil {
@@ -1351,7 +1364,9 @@ func ActivateEpisode(c *gin.Context, db *sql.DB) {
 	go Services.RecalculateAbsenceTimerStartForEpisode(id, db)
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", id).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM episode_base WHERE id = ?)", id).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	if activateTopicID > 0 && activateOldStatus == int(Entities.InactiveTopic) {
 		Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{

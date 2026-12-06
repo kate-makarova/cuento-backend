@@ -68,10 +68,12 @@ func SendMessage(c *gin.Context, db *sql.DB) {
 
 	// Count tasks ahead of this one.
 	var position int
-	_ = db.QueryRow(
+	if err := db.QueryRow(
 		`SELECT COUNT(*) FROM ai_task_queue WHERE status IN ('pending', 'processing') AND id < ?`,
 		taskID,
-	).Scan(&position)
+	).Scan(&position); err != nil {
+		Services.LogDBError(db, "querying ai_task_queue", err)
+	}
 
 	if position > 0 {
 		AddAISubscriber(db, userID, int(taskID))

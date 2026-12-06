@@ -329,7 +329,7 @@ func GetWantedCharacter(c *gin.Context, db *sql.DB) {
 			return
 		}
 
-			if wc.CharacterClaimId != nil {
+		if wc.CharacterClaimId != nil {
 			wc.Factions, _ = Services.GetFactionTreeByCharacterClaim(*wc.CharacterClaimId, db)
 			wc.ClaimRecord = fetchActiveClaimRecord(*wc.CharacterClaimId, db)
 			if wc.ClaimRecord != nil {
@@ -631,10 +631,12 @@ func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"UPDATE subforums SET last_post_topic_name = ? WHERE last_post_topic_id = ?",
 		req.Name, topicID,
-	)
+	); err != nil {
+		Services.LogDBError(db, "updating subforums", err)
+	}
 
 	updatedEntity, err := Services.GetEntity(int64(wantedCharacterID), "wanted_character", db)
 	if err != nil {
@@ -659,11 +661,13 @@ type wantedCharDeactivationResult struct {
 func deactivateWantedCharacterInTx(tx *sql.Tx, db *sql.DB, wantedCharID int) (wantedCharDeactivationResult, bool, error) {
 	var res wantedCharDeactivationResult
 	res.WantedCharID = wantedCharID
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT t.id, t.subforum_id, t.status, wcb.wanted_character_status
 		FROM topics t JOIN wanted_character_base wcb ON wcb.topic_id = t.id
 		WHERE wcb.id = ?`, wantedCharID,
-	).Scan(&res.TopicID, &res.SubforumID, &res.OldTopicStatus, &res.OldWantedCharStatus)
+	).Scan(&res.TopicID, &res.SubforumID, &res.OldTopicStatus, &res.OldWantedCharStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	result, err := tx.Exec("UPDATE wanted_character_base SET wanted_character_status = ? WHERE id = ?", Entities.InactiveWantedCharacter, wantedCharID)
 	if err != nil {
@@ -732,7 +736,9 @@ func DeactivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	publishWantedCharDeactivatedEvents(db, res)
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = ?", res.TopicID).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = ?", res.TopicID).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"wanted_character_status": Entities.InactiveWantedCharacter,
@@ -751,7 +757,9 @@ func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	var wcActivateTopicID int64
 	var wcActivateOldTopicStatus int
 	var wcActivateOldWcStatus int
-	_ = db.QueryRow("SELECT t.id, t.status, wcb.wanted_character_status FROM topics t JOIN wanted_character_base wcb ON wcb.topic_id = t.id WHERE wcb.id = ?", id).Scan(&wcActivateTopicID, &wcActivateOldTopicStatus, &wcActivateOldWcStatus)
+	if err := db.QueryRow("SELECT t.id, t.status, wcb.wanted_character_status FROM topics t JOIN wanted_character_base wcb ON wcb.topic_id = t.id WHERE wcb.id = ?", id).Scan(&wcActivateTopicID, &wcActivateOldTopicStatus, &wcActivateOldWcStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
@@ -796,7 +804,9 @@ func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	}
 
 	var topicStatus Entities.TopicStatus
-	_ = db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM wanted_character_base WHERE id = ?)", id).Scan(&topicStatus)
+	if err := db.QueryRow("SELECT status FROM topics WHERE id = (SELECT topic_id FROM wanted_character_base WHERE id = ?)", id).Scan(&topicStatus); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"wanted_character_status": Entities.ActiveWantedCharacter,
@@ -947,8 +957,8 @@ func PreviewWantedCharacter(c *gin.Context, db *sql.DB) {
 	relations := fetchCharactersByIDs(req.RelationIds, db)
 
 	wantedCharacter := Entities.WantedCharacter{
-		Name:     req.Name,
-		Factions: req.Factions,
+		Name:      req.Name,
+		Factions:  req.Factions,
 		Relations: relations,
 		CustomFields: Entities.CustomFieldEntity{
 			CustomFields: cfMap,

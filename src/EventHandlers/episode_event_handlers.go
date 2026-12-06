@@ -3,6 +3,8 @@ package EventHandlers
 import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
+	"cuento-backend/src/Services"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -18,12 +20,12 @@ func RegisterEpisodeEventHandlers() {
 
 		_, err := db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_episode_number'")
 		if err != nil {
-			fmt.Printf("Error updating global episode stats: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating global episode stats: %v", err)
 		}
 
 		_, err = db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_topic_number'")
 		if err != nil {
-			fmt.Printf("Error updating global topic stats on episode created: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating global topic stats on episode created: %v", err)
 		}
 	})
 
@@ -39,7 +41,7 @@ func RegisterEpisodeEventHandlers() {
 			event.EpisodeID,
 		)
 		if err != nil {
-			fmt.Printf("Error updating character total_episodes: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating character total_episodes: %v", err)
 		}
 	})
 
@@ -59,7 +61,7 @@ func RegisterEpisodeEventHandlers() {
 			args...,
 		)
 		if err != nil {
-			fmt.Printf("Error decrementing character total_episodes on episode topic deleted: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error decrementing character total_episodes on episode topic deleted: %v", err)
 		}
 	})
 
@@ -72,7 +74,7 @@ func RegisterEpisodeEventHandlers() {
 		count := len(event.EpisodeIDs)
 		_, err := db.Exec("UPDATE global_stats SET stat_value = GREATEST(stat_value - ?, 0) WHERE stat_name = 'total_episode_number'", count)
 		if err != nil {
-			fmt.Printf("Error decrementing global total_episode_number on episode topic deleted: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error decrementing global total_episode_number on episode topic deleted: %v", err)
 		}
 	})
 
@@ -85,7 +87,7 @@ func RegisterEpisodeEventHandlers() {
 
 		rows, err := db.Query(`SELECT DISTINCT cpb.user_id FROM character_profile_base cpb JOIN episode_mask em ON em.mask_id = cpb.id WHERE em.episode_id = ?`, event.EpisodeID)
 		if err != nil {
-			fmt.Printf("Error fetching mask user IDs on episode created: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error fetching mask user IDs on episode created: %v", err)
 			return
 		}
 		defer rows.Close()
@@ -95,7 +97,7 @@ func RegisterEpisodeEventHandlers() {
 			if rows.Scan(&uid) == nil {
 				_, err = db.Exec(`INSERT INTO mask_stats (user_id, total_episodes) VALUES (?, 1) ON DUPLICATE KEY UPDATE total_episodes = total_episodes + 1`, uid)
 				if err != nil {
-					fmt.Printf("Error updating mask_stats total_episodes on episode created: %v\n", err)
+					Logging.Errorf(Services.InstanceOf(db), "Error updating mask_stats total_episodes on episode created: %v", err)
 				}
 			}
 		}
@@ -121,7 +123,7 @@ func RegisterEpisodeEventHandlers() {
 			if !prevSet[uid] {
 				_, err := db.Exec(`INSERT INTO mask_stats (user_id, total_episodes) VALUES (?, 1) ON DUPLICATE KEY UPDATE total_episodes = total_episodes + 1`, uid)
 				if err != nil {
-					fmt.Printf("Error incrementing mask_stats total_episodes on episode updated: %v\n", err)
+					Logging.Errorf(Services.InstanceOf(db), "Error incrementing mask_stats total_episodes on episode updated: %v", err)
 				}
 			}
 		}
@@ -130,7 +132,7 @@ func RegisterEpisodeEventHandlers() {
 			if !newSet[uid] {
 				_, err := db.Exec(`INSERT INTO mask_stats (user_id, total_episodes) VALUES (?, 0) ON DUPLICATE KEY UPDATE total_episodes = GREATEST(total_episodes - 1, 0)`, uid)
 				if err != nil {
-					fmt.Printf("Error decrementing mask_stats total_episodes on episode updated: %v\n", err)
+					Logging.Errorf(Services.InstanceOf(db), "Error decrementing mask_stats total_episodes on episode updated: %v", err)
 				}
 			}
 		}
@@ -156,7 +158,7 @@ func RegisterEpisodeEventHandlers() {
 			if !prevSet[id] {
 				_, err := db.Exec("UPDATE character_base SET total_episodes = total_episodes + 1 WHERE id = ?", id)
 				if err != nil {
-					fmt.Printf("Error incrementing character total_episodes on episode updated: %v\n", err)
+					Logging.Errorf(Services.InstanceOf(db), "Error incrementing character total_episodes on episode updated: %v", err)
 				}
 			}
 		}
@@ -165,7 +167,7 @@ func RegisterEpisodeEventHandlers() {
 			if !newSet[id] {
 				_, err := db.Exec("UPDATE character_base SET total_episodes = GREATEST(total_episodes - 1, 0) WHERE id = ?", id)
 				if err != nil {
-					fmt.Printf("Error decrementing character total_episodes on episode updated: %v\n", err)
+					Logging.Errorf(Services.InstanceOf(db), "Error decrementing character total_episodes on episode updated: %v", err)
 				}
 			}
 		}
@@ -184,7 +186,7 @@ func RegisterEpisodeEventHandlers() {
 			JOIN character_base cb ON ec.character_id = cb.id
 			WHERE ec.episode_id = ?`, event.EpisodeID)
 		if err != nil {
-			fmt.Printf("Error fetching characters for episode created notification: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error fetching characters for episode created notification: %v", err)
 			return
 		}
 		defer rows.Close()
@@ -221,10 +223,12 @@ func RegisterEpisodeEventHandlers() {
 		}
 
 		var username string
-		_ = db.QueryRow("SELECT username FROM users WHERE id = ?", event.UserID).Scan(&username)
+		if err := db.QueryRow("SELECT username FROM users WHERE id = ?", event.UserID).Scan(&username); err != nil {
+			Services.LogDBError(db, "querying users", err)
+		}
 		_, err := db.Exec("UPDATE subforums SET topic_number = COALESCE(topic_number, 0) + 1, show_last_topic = true, last_post_topic_id = ?, last_post_topic_name = ?, date_last_post = NOW(), last_post_author_user_name = ? WHERE id = ?", event.TopicID, event.TopicName, username, event.SubforumID)
 		if err != nil {
-			fmt.Printf("Error updating subforum topic count for episode: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating subforum topic count for episode: %v", err)
 		}
 	})
 }

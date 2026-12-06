@@ -332,19 +332,29 @@ func UpdatePostDraft(c *gin.Context, db *sql.DB) {
 	}
 
 	if req.CharacterID != nil {
-		db.Exec(`UPDATE post_drafts SET character_id = ? WHERE id = ? AND user_id = ?`, *req.CharacterID, id, userID)
+		if _, err := db.Exec(`UPDATE post_drafts SET character_id = ? WHERE id = ? AND user_id = ?`, *req.CharacterID, id, userID); err != nil {
+			Services.LogDBError(db, "updating post_drafts", err)
+		}
 	}
 	if req.TopicID != nil {
-		db.Exec(`UPDATE post_drafts SET topic_id = ? WHERE id = ? AND user_id = ?`, *req.TopicID, id, userID)
+		if _, err := db.Exec(`UPDATE post_drafts SET topic_id = ? WHERE id = ? AND user_id = ?`, *req.TopicID, id, userID); err != nil {
+			Services.LogDBError(db, "updating post_drafts", err)
+		}
 	}
 	if req.IsManual != nil {
-		db.Exec(`UPDATE post_drafts SET is_manual = ? WHERE id = ? AND user_id = ?`, *req.IsManual, id, userID)
+		if _, err := db.Exec(`UPDATE post_drafts SET is_manual = ? WHERE id = ? AND user_id = ?`, *req.IsManual, id, userID); err != nil {
+			Services.LogDBError(db, "updating post_drafts", err)
+		}
 	}
 	if req.EntityType != nil && *req.EntityType != "" {
-		db.Exec(`UPDATE post_drafts SET entity_type = ? WHERE id = ? AND user_id = ?`, *req.EntityType, id, userID)
+		if _, err := db.Exec(`UPDATE post_drafts SET entity_type = ? WHERE id = ? AND user_id = ?`, *req.EntityType, id, userID); err != nil {
+			Services.LogDBError(db, "updating post_drafts", err)
+		}
 	}
 	if req.Content != nil {
-		db.Exec(`UPDATE post_drafts SET content = ? WHERE id = ? AND user_id = ?`, *req.Content, id, userID)
+		if _, err := db.Exec(`UPDATE post_drafts SET content = ? WHERE id = ? AND user_id = ?`, *req.Content, id, userID); err != nil {
+			Services.LogDBError(db, "updating post_drafts", err)
+		}
 	}
 
 	d, err := scanDraft(db.QueryRow(`SELECT `+draftSelectFields+` FROM post_drafts WHERE id = ? AND user_id = ?`, id, userID))

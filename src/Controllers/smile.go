@@ -321,7 +321,9 @@ func BulkUploadSmiles(c *gin.Context, db *sql.DB) {
 
 	for _, r := range results {
 		if r.Err == nil && r.Result != nil {
-			db.Exec("INSERT INTO smiles (url, category_id) VALUES (?, ?)", r.Result.URL, categoryId)
+			if _, err := db.Exec("INSERT INTO smiles (url, category_id) VALUES (?, ?)", r.Result.URL, categoryId); err != nil {
+				Services.LogDBError(db, "inserting into smiles", err)
+			}
 		}
 	}
 

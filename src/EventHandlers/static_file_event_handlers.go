@@ -2,9 +2,9 @@ package EventHandlers
 
 import (
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Services"
 	"database/sql"
-	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -27,7 +27,7 @@ func PruneStaticFileVersions(db *sql.DB, fileType string) {
 		fileType,
 	)
 	if err != nil {
-		fmt.Printf("Error querying static files for cleanup: %v\n", err)
+		Logging.Errorf(Services.InstanceOf(db), "Error querying static files for cleanup: %v", err)
 		return
 	}
 	defer rows.Close()
@@ -49,10 +49,10 @@ func PruneStaticFileVersions(db *sql.DB, fileType string) {
 	for _, name := range fileNames[3:] {
 		path := filepath.Join(publicDir, name)
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			fmt.Printf("Error deleting static file %s: %v\n", name, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error deleting static file %s: %v", name, err)
 		}
 		if _, err := db.Exec("DELETE FROM static_files WHERE file_name = ?", name); err != nil {
-			fmt.Printf("Error deleting static file record %s: %v\n", name, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error deleting static file record %s: %v", name, err)
 		}
 	}
 }

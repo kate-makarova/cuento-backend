@@ -2,8 +2,9 @@ package EventHandlers
 
 import (
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
+	"cuento-backend/src/Services"
 	"database/sql"
-	"fmt"
 )
 
 func RegisterArcEventHandlers() {
@@ -19,14 +20,14 @@ func RegisterArcEventHandlers() {
 			event.Title, description,
 		)
 		if err != nil {
-			fmt.Printf("ArcCreated: failed to create subforum: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "ArcCreated: failed to create subforum: %v", err)
 			return
 		}
 
 		subforumID, _ := res.LastInsertId()
 
 		if _, err := db.Exec("UPDATE arcs SET subforum_id = ? WHERE id = ?", subforumID, event.ArcID); err != nil {
-			fmt.Printf("ArcCreated: failed to link subforum to arc: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "ArcCreated: failed to link subforum to arc: %v", err)
 			return
 		}
 
@@ -35,7 +36,7 @@ func RegisterArcEventHandlers() {
 				"INSERT IGNORE INTO private_subforum_users (subforum_id, user_id) VALUES (?, ?)",
 				subforumID, userID,
 			); err != nil {
-				fmt.Printf("ArcCreated: failed to add GM %d to private subforum: %v\n", userID, err)
+				Logging.Errorf(Services.InstanceOf(db), "ArcCreated: failed to add GM %d to private subforum: %v", userID, err)
 			}
 		}
 	})
@@ -67,7 +68,7 @@ func RegisterArcEventHandlers() {
 					"INSERT IGNORE INTO private_subforum_users (subforum_id, user_id) VALUES (?, ?)",
 					sfID, id,
 				); err != nil {
-					fmt.Printf("ArcGMsUpdated: failed to add GM %d: %v\n", id, err)
+					Logging.Errorf(Services.InstanceOf(db), "ArcGMsUpdated: failed to add GM %d: %v", id, err)
 				}
 			}
 		}
@@ -78,7 +79,7 @@ func RegisterArcEventHandlers() {
 					"DELETE FROM private_subforum_users WHERE subforum_id = ? AND user_id = ?",
 					sfID, id,
 				); err != nil {
-					fmt.Printf("ArcGMsUpdated: failed to remove GM %d: %v\n", id, err)
+					Logging.Errorf(Services.InstanceOf(db), "ArcGMsUpdated: failed to remove GM %d: %v", id, err)
 				}
 			}
 		}

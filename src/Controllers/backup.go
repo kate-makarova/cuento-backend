@@ -54,9 +54,9 @@ func RestoreDB(c *gin.Context) {
 }
 
 type BackupFileResponse struct {
-	ID                  string `json:"id"`
-	Name                string `json:"name"`
-	CreatedTime         string `json:"created_time"`
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
+	CreatedTime          string `json:"created_time"`
 	CreatedTimeLocalized string `json:"created_time_localized,omitempty"`
 }
 

@@ -3,6 +3,8 @@ package EventHandlers
 import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
+	"cuento-backend/src/Services"
 	"database/sql"
 	"fmt"
 )
@@ -19,13 +21,15 @@ func RegisterTopicSubscriptionEventHandlers() {
 			event.TopicID, event.Post.AuthorUserId,
 		)
 		if err != nil {
-			fmt.Printf("Error fetching topic subscribers: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error fetching topic subscribers: %v", err)
 			return
 		}
 		defer rows.Close()
 
 		var topicName string
-		db.QueryRow("SELECT name FROM topics WHERE id = ?", event.TopicID).Scan(&topicName)
+		if err := db.QueryRow("SELECT name FROM topics WHERE id = ?", event.TopicID).Scan(&topicName); err != nil {
+			Services.LogDBError(db, "querying topics", err)
+		}
 
 		for rows.Next() {
 			var subscriberUserID int

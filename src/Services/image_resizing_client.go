@@ -69,10 +69,12 @@ func GetResizedImageURL(originalURL string, width, height int, db *sql.DB) (stri
 		return originalURL, fmt.Errorf("failed to upload resized image: %w", err)
 	}
 
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"INSERT INTO resized_image_cache (original_url, width, height, resized_url) VALUES (?, ?, ?, ?)",
 		originalURL, width, height, result.URL,
-	)
+	); err != nil {
+		LogDBError(db, "inserting into resized_image_cache", err)
+	}
 
 	return result.URL, nil
 }

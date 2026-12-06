@@ -197,7 +197,9 @@ func CreateNPC(c *gin.Context, db *sql.DB) {
 	}
 
 	npcID, _ := res.LastInsertId()
-	db.Exec("INSERT INTO npc_arc (npc_id, arc_id) VALUES (?, ?)", npcID, req.ArcID)
+	if _, err := db.Exec("INSERT INTO npc_arc (npc_id, arc_id) VALUES (?, ?)", npcID, req.ArcID); err != nil {
+		Services.LogDBError(db, "inserting into npc_arc", err)
+	}
 
 	c.JSON(http.StatusCreated, gin.H{"id": npcID})
 }

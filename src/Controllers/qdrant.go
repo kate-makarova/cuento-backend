@@ -41,7 +41,6 @@ func GetQdrantCursors(c *gin.Context, db *sql.DB) {
 		}
 	}
 
-
 	result := make([]QdrantCursorItem, 0, len(Services.AllSonicBuckets))
 	for _, bucket := range Services.AllSonicBuckets {
 		item := QdrantCursorItem{Bucket: bucket}
@@ -94,7 +93,9 @@ func QdrantCatchUpBucket(c *gin.Context, db *sql.DB) {
 	if q := c.Query("from_id"); q != "" {
 		fromID, _ = strconv.ParseInt(q, 10, 64)
 	} else {
-		_ = db.QueryRow("SELECT last_id FROM qdrant_ingest_cursor WHERE bucket = ?", bucket).Scan(&fromID)
+		if err := db.QueryRow("SELECT last_id FROM qdrant_ingest_cursor WHERE bucket = ?", bucket).Scan(&fromID); err != nil {
+			Services.LogDBError(db, "querying qdrant_ingest_cursor", err)
+		}
 	}
 
 	var count int
@@ -114,11 +115,13 @@ func QdrantCatchUpBucket(c *gin.Context, db *sql.DB) {
 	}
 
 	if count > 0 {
-		_, _ = db.Exec(
+		if _, err := db.Exec(
 			`INSERT INTO qdrant_ingest_cursor (bucket, last_id, date_ingested) VALUES (?, ?, NOW())
 			 ON DUPLICATE KEY UPDATE last_id = VALUES(last_id), date_ingested = VALUES(date_ingested)`,
 			bucket, lastID,
-		)
+		); err != nil {
+			Services.LogDBError(db, "inserting into qdrant_ingest_cursor", err)
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{

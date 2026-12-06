@@ -300,10 +300,12 @@ func ProcessMybbTopicJson(c *gin.Context, db *sql.DB) {
 		}
 
 		var existing int
-		_ = db.QueryRow(
+		if err := db.QueryRow(
 			"SELECT COUNT(*) FROM user_data_migration WHERE processing_id = ? AND original_topic_id = ? AND original_post_id = ?",
 			req.ProcessingId, post.TopicId, post.Id,
-		).Scan(&existing)
+		).Scan(&existing); err != nil {
+			Services.LogDBError(db, "querying user_data_migration", err)
+		}
 		if existing > 0 {
 			skippedCount++
 			usersSeen[MybbUserKey(post.UserId, post.Username)] = UserCharacterMapEntry{OriginalUserId: post.UserId, OriginalUserName: post.Username}
@@ -331,11 +333,15 @@ func ProcessMybbTopicJson(c *gin.Context, db *sql.DB) {
 	}
 
 	var parsedPostCount int
-	_ = db.QueryRow("SELECT COUNT(*) FROM user_data_migration WHERE processing_id = ?", req.ProcessingId).Scan(&parsedPostCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM user_data_migration WHERE processing_id = ?", req.ProcessingId).Scan(&parsedPostCount); err != nil {
+		Services.LogDBError(db, "querying user_data_migration", err)
+	}
 
 	// Merge newly seen users into user_character_map (add missing keys, never overwrite)
 	var existingMapJSON *string
-	_ = db.QueryRow("SELECT user_character_map FROM user_data_processing WHERE id = ?", req.ProcessingId).Scan(&existingMapJSON)
+	if err := db.QueryRow("SELECT user_character_map FROM user_data_processing WHERE id = ?", req.ProcessingId).Scan(&existingMapJSON); err != nil {
+		Services.LogDBError(db, "querying user_data_processing", err)
+	}
 	charMap, err := DecodeUserCharacterMap(existingMapJSON)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to decode character map: " + err.Error()})
@@ -352,15 +358,19 @@ func ProcessMybbTopicJson(c *gin.Context, db *sql.DB) {
 
 	// Backfill the topic title from the first post's subject if not already set
 	if len(posts) > 0 {
-		_, _ = db.Exec(
+		if _, err := db.Exec(
 			"UPDATE user_data_processing SET status = ?, original_topic_title = COALESCE(original_topic_title, ?), parsed_post_count = ?, user_character_map = ? WHERE id = ?",
 			UserDataProcessingStatusProcessed, posts[0].Subject, parsedPostCount, charMapJSON, req.ProcessingId,
-		)
+		); err != nil {
+			Services.LogDBError(db, "updating user_data_processing", err)
+		}
 	} else {
-		_, _ = db.Exec(
+		if _, err := db.Exec(
 			"UPDATE user_data_processing SET status = ?, parsed_post_count = ?, user_character_map = ? WHERE id = ?",
 			UserDataProcessingStatusProcessed, parsedPostCount, charMapJSON, req.ProcessingId,
-		)
+		); err != nil {
+			Services.LogDBError(db, "updating user_data_processing", err)
+		}
 	}
 
 	foundUsers := make([]UserCharacterMapEntry, 0, len(usersSeen))
@@ -428,7 +438,7 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 
 	// Validate: current user must be participating in the target topic (via character, mask, or as author)
 	var userParticipates int
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COUNT(*) FROM topics t
 		LEFT JOIN episode_base eb ON eb.topic_id = t.id
 		WHERE t.id = ?
@@ -446,7 +456,9 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 		    )
 		  )`,
 		req.TopicId, userID, userID, userID,
-	).Scan(&userParticipates)
+	).Scan(&userParticipates); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 	if userParticipates == 0 {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not participating in this topic"})
 		c.Abort()
@@ -456,12 +468,14 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 	// Validate: all mapped characters must be in the episode character list
 	for _, charID := range req.UserMap {
 		var charParticipates int
-		_ = db.QueryRow(`
+		if err := db.QueryRow(`
 			SELECT COUNT(*) FROM episode_character ec
 			JOIN episode_base eb ON eb.id = ec.episode_id
 			WHERE eb.topic_id = ? AND ec.character_id = ?`,
 			req.TopicId, charID,
-		).Scan(&charParticipates)
+		).Scan(&charParticipates); err != nil {
+			Services.LogDBError(db, "querying episode_character", err)
+		}
 		if charParticipates == 0 {
 			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: fmt.Sprintf("Character %d is not participating in this topic", charID)})
 			c.Abort()
@@ -606,25 +620,33 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 		// Update stats directly — no notifications, no currency, no websocket broadcast.
 
 		// Global post counter
-		_, _ = db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_post_number'")
+		if _, err := db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_post_number'"); err != nil {
+			Services.LogDBError(db, "updating global_stats", err)
+		}
 		if topicType == Entities.EpisodeTopic {
-			_, _ = db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_episode_post_number'")
+			if _, err := db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_episode_post_number'"); err != nil {
+				Services.LogDBError(db, "updating global_stats", err)
+			}
 		}
 
 		// Topic post count, last-post metadata
-		_, _ = db.Exec(`
+		if _, err := db.Exec(`
 			UPDATE topics
 			SET post_number = post_number + 1,
 			    date_last_post = NOW(),
 			    last_post_author_user_id = ?
 			WHERE id = ?`,
-			resolved.userID, req.TopicId)
+			resolved.userID, req.TopicId); err != nil {
+			Services.LogDBError(db, "updating topics", err)
+		}
 
 		// Subforum last-post metadata
 		if subforumID != 0 {
 			var username string
-			_ = db.QueryRow("SELECT username FROM users WHERE id = ?", resolved.userID).Scan(&username)
-			_, _ = db.Exec(`
+			if err := db.QueryRow("SELECT username FROM users WHERE id = ?", resolved.userID).Scan(&username); err != nil {
+				Services.LogDBError(db, "querying users", err)
+			}
+			if _, err := db.Exec(`
 				UPDATE subforums
 				SET post_number              = COALESCE(post_number, 0) + 1,
 				    last_post_topic_id       = ?,
@@ -634,30 +656,40 @@ func UserDataProcessingPublish(c *gin.Context, db *sql.DB) {
 				    last_post_author_user_name = ?,
 				    show_last_topic          = false
 				WHERE id = ?`,
-				req.TopicId, topicName, postID, username, subforumID)
+				req.TopicId, topicName, postID, username, subforumID); err != nil {
+				Services.LogDBError(db, "updating subforums", err)
+			}
 		}
 
 		// User post counter
 		if topicType == Entities.EpisodeTopic {
-			_, _ = db.Exec("UPDATE users SET total_posts = total_posts + 1 WHERE id = ?", resolved.userID)
+			if _, err := db.Exec("UPDATE users SET total_posts = total_posts + 1 WHERE id = ?", resolved.userID); err != nil {
+				Services.LogDBError(db, "updating users", err)
+			}
 		} else {
-			_, _ = db.Exec("UPDATE users SET total_general_posts = total_general_posts + 1 WHERE id = ?", resolved.userID)
+			if _, err := db.Exec("UPDATE users SET total_general_posts = total_general_posts + 1 WHERE id = ?", resolved.userID); err != nil {
+				Services.LogDBError(db, "updating users", err)
+			}
 		}
 
 		// Character post counter (episode topics only)
 		if topicType == Entities.EpisodeTopic && charID != 0 {
-			_, _ = db.Exec(
+			if _, err := db.Exec(
 				"UPDATE character_base SET total_posts = total_posts + 1, date_last_post = NOW() WHERE id = ?",
-				charID)
+				charID); err != nil {
+				Services.LogDBError(db, "updating character_base", err)
+			}
 		}
 
 		publishedCount++
 	}
 
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"UPDATE user_data_processing SET status = ?, new_topic_id = ? WHERE id = ?",
 		UserDataProcessingStatusPublished, req.TopicId, req.ProcessingId,
-	)
+	); err != nil {
+		Services.LogDBError(db, "updating user_data_processing", err)
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"published_posts": publishedCount,
@@ -704,7 +736,9 @@ func UpdateUserCharacterMap(c *gin.Context, db *sql.DB) {
 	}
 
 	var existingMapJSON *string
-	_ = db.QueryRow("SELECT user_character_map FROM user_data_processing WHERE id = ?", req.ProcessingId).Scan(&existingMapJSON)
+	if err := db.QueryRow("SELECT user_character_map FROM user_data_processing WHERE id = ?", req.ProcessingId).Scan(&existingMapJSON); err != nil {
+		Services.LogDBError(db, "querying user_data_processing", err)
+	}
 	charMap, err := DecodeUserCharacterMap(existingMapJSON)
 	if err != nil {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to decode character map: " + err.Error()})

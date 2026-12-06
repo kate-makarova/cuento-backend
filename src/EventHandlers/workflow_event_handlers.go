@@ -2,9 +2,10 @@ package EventHandlers
 
 import (
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
+	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -41,7 +42,7 @@ func dispatchWorkflows(db *sql.DB, eventName string, topicID int64, subforumID i
 		eventName,
 	)
 	if err != nil {
-		fmt.Printf("WorkflowHandler: failed to query workflows: %v\n", err)
+		Logging.Errorf(Services.InstanceOf(db), "WorkflowHandler: failed to query workflows: %v", err)
 		return
 	}
 	defer rows.Close()
@@ -63,7 +64,7 @@ func dispatchWorkflows(db *sql.DB, eventName string, topicID int64, subforumID i
 		}
 		handler, ok := workflowHandlers[handlerName]
 		if !ok {
-			fmt.Printf("WorkflowHandler: unknown handler function %q\n", handlerName)
+			Logging.Errorf(Services.InstanceOf(db), "WorkflowHandler: unknown handler function %q", handlerName)
 			continue
 		}
 		handler(db, topicID, config)

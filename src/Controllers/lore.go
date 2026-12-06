@@ -29,21 +29,21 @@ type UpdateLoreTopicRequest struct {
 }
 
 type LorePageInfo struct {
-	Name            string  `json:"name"`
-	IsHidden        bool    `json:"is_hidden"`
-	Order           int     `json:"order"`
-	IsExternalLink  *bool   `json:"is_external_link"`
-	ExternalLink    *string `json:"external_link"`
+	Name           string  `json:"name"`
+	IsHidden       bool    `json:"is_hidden"`
+	Order          int     `json:"order"`
+	IsExternalLink *bool   `json:"is_external_link"`
+	ExternalLink   *string `json:"external_link"`
 }
 
 type LorePage struct {
-	Id              int64   `json:"id"`
-	PostId          *int64  `json:"post_id"`
-	Name            string  `json:"name"`
-	IsHidden        bool    `json:"is_hidden"`
-	Order           int     `json:"order"`
-	IsExternalLink  *bool   `json:"is_external_link"`
-	ExternalLink    *string `json:"external_link"`
+	Id             int64   `json:"id"`
+	PostId         *int64  `json:"post_id"`
+	Name           string  `json:"name"`
+	IsHidden       bool    `json:"is_hidden"`
+	Order          int     `json:"order"`
+	IsExternalLink *bool   `json:"is_external_link"`
+	ExternalLink   *string `json:"external_link"`
 }
 
 func GetLorePagesByTopic(c *gin.Context, db *sql.DB) {
@@ -135,7 +135,6 @@ func GetLoreTopicPosts(c *gin.Context, db *sql.DB) {
 		return
 	}
 	defer rows.Close()
-
 
 	var list []LoreTopicPostRow
 	for rows.Next() {
@@ -358,10 +357,12 @@ func UpdateLoreTopic(c *gin.Context, db *sql.DB) {
 	}
 
 	if req.Name != nil {
-		_, _ = db.Exec(
+		if _, err := db.Exec(
 			"UPDATE subforums SET last_post_topic_name = ? WHERE last_post_topic_id = ?",
 			*req.Name, topicID,
-		)
+		); err != nil {
+			Services.LogDBError(db, "updating subforums", err)
+		}
 	}
 
 	if req.Status != nil {
@@ -378,21 +379,21 @@ func UpdateLoreTopic(c *gin.Context, db *sql.DB) {
 }
 
 type CreateLorePageRequest struct {
-	TopicId         int64   `json:"topic_id" binding:"required"`
-	PostId          *int64  `json:"post_id"`
-	Name            string  `json:"name" binding:"required"`
-	IsHidden        bool    `json:"is_hidden"`
-	Order           int     `json:"order"`
-	IsExternalLink  *bool   `json:"is_external_link"`
-	ExternalLink    *string `json:"external_link"`
+	TopicId        int64   `json:"topic_id" binding:"required"`
+	PostId         *int64  `json:"post_id"`
+	Name           string  `json:"name" binding:"required"`
+	IsHidden       bool    `json:"is_hidden"`
+	Order          int     `json:"order"`
+	IsExternalLink *bool   `json:"is_external_link"`
+	ExternalLink   *string `json:"external_link"`
 }
 
 type UpdateLorePageRequest struct {
-	Name            string  `json:"name" binding:"required"`
-	IsHidden        bool    `json:"is_hidden"`
-	Order           int     `json:"order"`
-	IsExternalLink  *bool   `json:"is_external_link"`
-	ExternalLink    *string `json:"external_link"`
+	Name           string  `json:"name" binding:"required"`
+	IsHidden       bool    `json:"is_hidden"`
+	Order          int     `json:"order"`
+	IsExternalLink *bool   `json:"is_external_link"`
+	ExternalLink   *string `json:"external_link"`
 }
 
 func CreateLorePage(c *gin.Context, db *sql.DB) {
@@ -507,9 +508,11 @@ func UpdateLorePage(c *gin.Context, db *sql.DB) {
 	var p LorePage
 	var isExternalLink sql.NullBool
 	var externalLink sql.NullString
-	_ = db.QueryRow(
+	if err := db.QueryRow(
 		"SELECT id, post_id, name, is_hidden, position, is_external_link, external_link FROM lore_pages WHERE id = ?", pageID,
-	).Scan(&p.Id, &p.PostId, &p.Name, &p.IsHidden, &p.Order, &isExternalLink, &externalLink)
+	).Scan(&p.Id, &p.PostId, &p.Name, &p.IsHidden, &p.Order, &isExternalLink, &externalLink); err != nil {
+		Services.LogDBError(db, "querying lore_pages", err)
+	}
 	if isExternalLink.Valid {
 		v := isExternalLink.Bool
 		p.IsExternalLink = &v

@@ -1,7 +1,6 @@
 package Router
 
 import (
-	"fmt"
 
 	"github.com/gin-gonic/gin"
 )
@@ -67,12 +66,6 @@ func (cr *CustomRouter) PUT(relativePath string, definition string, handlers ...
 func (cr *CustomRouter) DELETE(relativePath string, definition string, handlers ...gin.HandlerFunc) gin.IRoutes {
 	cr.addRoute(RouteDefinition{Method: "DELETE", Path: relativePath, Definition: definition})
 	return cr.router.DELETE(relativePath, handlers...)
-}
-
-func (cr *CustomRouter) PrintRoutes() {
-	for _, def := range cr.definitions {
-		fmt.Printf("%s - %s - %s\n", def.Path, def.Method, def.Definition)
-	}
 }
 
 func (cr *CustomRouter) GetRoutes() []RouteDefinition {

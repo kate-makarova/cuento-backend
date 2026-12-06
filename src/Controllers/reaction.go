@@ -57,7 +57,9 @@ func BulkUploadReactions(c *gin.Context, db *sql.DB) {
 		if readErr == nil {
 			if writeErr := os.WriteFile(filepath.Join(publicDir, destName), srcData, 0644); writeErr == nil {
 				changeToWwwData(filepath.Join(publicDir, destName))
-				db.Exec("INSERT INTO reactions (url, is_active) VALUES (?, true)", destName)
+				if _, err := db.Exec("INSERT INTO reactions (url, is_active) VALUES (?, true)", destName); err != nil {
+					Services.LogDBError(db, "inserting into reactions", err)
+				}
 			}
 		}
 		c.SSEvent("progress", gin.H{"completed": i + 1, "total": total})
@@ -245,7 +247,9 @@ func ReactToPost(c *gin.Context, db *sql.DB) {
 	}
 
 	var existing int
-	_ = db.QueryRow("SELECT COUNT(*) FROM post_reaction WHERE post_id = ? AND reaction_id = ? AND user_id = ?", req.PostId, req.ReactionId, userID).Scan(&existing)
+	if err := db.QueryRow("SELECT COUNT(*) FROM post_reaction WHERE post_id = ? AND reaction_id = ? AND user_id = ?", req.PostId, req.ReactionId, userID).Scan(&existing); err != nil {
+		Services.LogDBError(db, "querying post_reaction", err)
+	}
 	if existing > 0 {
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "You have already added this reaction to the post"})
 		c.Abort()
@@ -266,9 +270,15 @@ func ReactToPost(c *gin.Context, db *sql.DB) {
 
 	var topicID int64
 	var topicName, userName, reactionUrl string
-	_ = db.QueryRow("SELECT p.topic_id, t.name FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", req.PostId).Scan(&topicID, &topicName)
-	_ = db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&userName)
-	_ = db.QueryRow("SELECT url FROM reactions WHERE id = ?", req.ReactionId).Scan(&reactionUrl)
+	if err := db.QueryRow("SELECT p.topic_id, t.name FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", req.PostId).Scan(&topicID, &topicName); err != nil {
+		Services.LogDBError(db, "querying posts", err)
+	}
+	if err := db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&userName); err != nil {
+		Services.LogDBError(db, "querying users", err)
+	}
+	if err := db.QueryRow("SELECT url FROM reactions WHERE id = ?", req.ReactionId).Scan(&reactionUrl); err != nil {
+		Services.LogDBError(db, "querying reactions", err)
+	}
 
 	Events.Publish(db, Events.ReactionCreated, Events.ReactionCreatedEvent{
 		TopicID:      topicID,

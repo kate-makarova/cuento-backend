@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"cuento-backend/src/Logging"
 	"github.com/gin-gonic/gin"
 )
 
@@ -107,15 +108,16 @@ func GetTopicsBySubforum(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-
 	// If the user has opted out of tracking new posts for this subforum, suppress the not_viewed marker.
 	notViewedUserID := userID
 	if userID != 0 {
 		var hideIndex bool
-		_ = db.QueryRow(
+		if err := db.QueryRow(
 			"SELECT hide_new_posts_index FROM user_subforum_settings WHERE user_id = ? AND subforum_id = ?",
 			userID, subforum,
-		).Scan(&hideIndex)
+		).Scan(&hideIndex); err != nil {
+			Services.LogDBError(db, "querying user_subforum_settings", err)
+		}
 		if hideIndex {
 			notViewedUserID = 0
 		}
@@ -266,7 +268,7 @@ func CreateTopic(c *gin.Context, db *sql.DB) {
 func publishPostCreated(c *gin.Context, db *sql.DB, postID int, topicID int64, subforumID int) {
 	post, err := Services.GetPostById(postID, db, Services.IsFeatureEnabled("currency", c))
 	if err != nil {
-		fmt.Printf("Error loading post %d for PostCreated: %v\n", postID, err)
+		Logging.Errorf(Services.InstanceOf(db), "Error loading post %d for PostCreated: %v", postID, err)
 		return
 	}
 	Events.Publish(db, Events.PostCreated, Events.PostCreatedEvent{
@@ -368,7 +370,9 @@ func GetPostsByTopic(c *gin.Context, db *sql.DB) {
 
 	// 2. Check if this topic pins the first post on every page
 	var isStickyFirstPost bool
-	_ = db.QueryRow("SELECT COALESCE(is_sticky_first_post, false) FROM topics WHERE id = ?", topicID).Scan(&isStickyFirstPost)
+	if err := db.QueryRow("SELECT COALESCE(is_sticky_first_post, false) FROM topics WHERE id = ?", topicID).Scan(&isStickyFirstPost); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	// 3. Construct the main query
 	baseQuery := fmt.Sprintf(`
@@ -746,7 +750,9 @@ func GetTopic(c *gin.Context, db *sql.DB) {
 
 	if currentUserID != 0 {
 		var subCount int
-		db.QueryRow("SELECT COUNT(*) FROM user_topic_subscription WHERE user_id = ? AND topic_id = ?", currentUserID, topic.Id).Scan(&subCount)
+		if err := db.QueryRow("SELECT COUNT(*) FROM user_topic_subscription WHERE user_id = ? AND topic_id = ?", currentUserID, topic.Id).Scan(&subCount); err != nil {
+			Services.LogDBError(db, "querying user_topic_subscription", err)
+		}
 		topic.IsSubscribed = subCount > 0
 	}
 
@@ -819,7 +825,9 @@ func GetTopic(c *gin.Context, db *sql.DB) {
 			// Check warnings consent for current user
 			if currentUserID != 0 {
 				var hasConsent bool
-				_ = db.QueryRow("SELECT EXISTS(SELECT 1 FROM user_episode_warnings_consent WHERE episode_id = ? AND user_id = ?)", episode.Id, currentUserID).Scan(&hasConsent)
+				if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM user_episode_warnings_consent WHERE episode_id = ? AND user_id = ?)", episode.Id, currentUserID).Scan(&hasConsent); err != nil {
+					Services.LogDBError(db, "querying user_episode_warnings_consent", err)
+				}
 				episode.WarningsConsent = hasConsent
 			}
 
@@ -834,7 +842,9 @@ func GetTopic(c *gin.Context, db *sql.DB) {
 				episode.Arc = &Entities.EpisodeArc{ID: arcID, Title: arcTitle}
 				if currentUserID != 0 {
 					var gmCount int
-					db.QueryRow("SELECT COUNT(*) FROM arc_game_masters WHERE arc_id = ? AND user_id = ?", arcID, currentUserID).Scan(&gmCount)
+					if err := db.QueryRow("SELECT COUNT(*) FROM arc_game_masters WHERE arc_id = ? AND user_id = ?", arcID, currentUserID).Scan(&gmCount); err != nil {
+						Services.LogDBError(db, "querying arc_game_masters", err)
+					}
 					episode.IsGM = gmCount > 0
 				}
 			}
@@ -1028,16 +1038,20 @@ func CreatePost(c *gin.Context, db *sql.DB) {
 				var memberCount int
 				if isMask.Valid && isMask.Bool {
 					// Masks are checked against episode_mask
-					_ = tx.QueryRow(
+					if err := tx.QueryRow(
 						"SELECT COUNT(*) FROM episode_mask WHERE episode_id = ? AND mask_id = ?",
 						episodeID, *req.CharacterProfileID,
-					).Scan(&memberCount)
+					).Scan(&memberCount); err != nil {
+						Services.LogDBError(db, "querying episode_mask", err)
+					}
 				} else if characterID != nil {
 					// Regular character profiles are checked against episode_character
-					_ = tx.QueryRow(
+					if err := tx.QueryRow(
 						"SELECT COUNT(*) FROM episode_character WHERE episode_id = ? AND character_id = ?",
 						episodeID, *characterID,
-					).Scan(&memberCount)
+					).Scan(&memberCount); err != nil {
+						Services.LogDBError(db, "querying episode_character", err)
+					}
 				}
 
 				if memberCount == 0 {
@@ -1056,7 +1070,9 @@ func CreatePost(c *gin.Context, db *sql.DB) {
 		if err := tx.QueryRow("SELECT eb.id FROM episode_base eb JOIN topics t ON t.id = eb.topic_id WHERE t.id = ?", req.TopicID).Scan(&episodeID); err == nil {
 			if err := tx.QueryRow("SELECT arc_id FROM arc_episodes WHERE episode_id = ?", episodeID).Scan(&arcID); err == nil {
 				var gmCount int
-				tx.QueryRow("SELECT COUNT(*) FROM arc_game_masters WHERE arc_id = ? AND user_id = ?", arcID, userID).Scan(&gmCount)
+				if err := tx.QueryRow("SELECT COUNT(*) FROM arc_game_masters WHERE arc_id = ? AND user_id = ?", arcID, userID).Scan(&gmCount); err != nil {
+					Services.LogDBError(db, "querying arc_game_masters", err)
+				}
 				if gmCount > 0 {
 					t := true
 					isGmPost = &t
@@ -1123,10 +1139,12 @@ func CreatePost(c *gin.Context, db *sql.DB) {
 	}
 
 	if req.FromDraftID != nil && *req.FromDraftID != "" {
-		_, _ = db.Exec(
+		if _, err := db.Exec(
 			`UPDATE post_drafts SET is_published = 1, post_id = ? WHERE draft_id = ?`,
 			postID, *req.FromDraftID,
-		)
+		); err != nil {
+			Services.LogDBError(db, "updating post_drafts", err)
+		}
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"message": "Post created successfully", "post_id": postID})
@@ -1356,7 +1374,9 @@ func UpdatePost(c *gin.Context, db *sql.DB) {
 			// For episode topics verify the character/mask is a participant
 			if Entities.TopicType(topicTypeForUpdate) == Entities.EpisodeTopic {
 				var openToEveryone bool
-				_ = db.QueryRow("SELECT open_to_everyone FROM episode_base WHERE topic_id = ?", topicIDForUpdate).Scan(&openToEveryone)
+				if err := db.QueryRow("SELECT open_to_everyone FROM episode_base WHERE topic_id = ?", topicIDForUpdate).Scan(&openToEveryone); err != nil {
+					Services.LogDBError(db, "querying episode_base", err)
+				}
 
 				if !openToEveryone {
 					var episodeID int
@@ -1367,11 +1387,15 @@ func UpdatePost(c *gin.Context, db *sql.DB) {
 					}
 					var memberCount int
 					if isMask.Valid && isMask.Bool {
-						_ = db.QueryRow("SELECT COUNT(*) FROM episode_mask WHERE episode_id = ? AND mask_id = ?",
-							episodeID, *req.CharacterProfileID).Scan(&memberCount)
+						if err := db.QueryRow("SELECT COUNT(*) FROM episode_mask WHERE episode_id = ? AND mask_id = ?",
+							episodeID, *req.CharacterProfileID).Scan(&memberCount); err != nil {
+							Services.LogDBError(db, "querying episode_mask", err)
+						}
 					} else if characterID.Valid {
-						_ = db.QueryRow("SELECT COUNT(*) FROM episode_character WHERE episode_id = ? AND character_id = ?",
-							episodeID, characterID.Int64).Scan(&memberCount)
+						if err := db.QueryRow("SELECT COUNT(*) FROM episode_character WHERE episode_id = ? AND character_id = ?",
+							episodeID, characterID.Int64).Scan(&memberCount); err != nil {
+							Services.LogDBError(db, "querying episode_character", err)
+						}
 					}
 					if memberCount == 0 {
 						_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "This character is not a participant in this scene"})
@@ -1400,10 +1424,12 @@ func UpdatePost(c *gin.Context, db *sql.DB) {
 		if !*req.UseCharacterProfile {
 			newProfileID = nil
 		}
-		_, _ = db.Exec(
+		if _, err := db.Exec(
 			"UPDATE posts SET character_profile_id = ?, use_character_profile = ? WHERE id = ?",
 			newProfileID, *req.UseCharacterProfile, postID,
-		)
+		); err != nil {
+			Services.LogDBError(db, "updating posts", err)
+		}
 
 		Events.Publish(db, Events.PostProfileChanged, Events.PostProfileChangedEvent{
 			PostID:          postID,
@@ -1434,7 +1460,6 @@ func UpdatePost(c *gin.Context, db *sql.DB) {
 
 	c.JSON(http.StatusOK, updatedPost)
 }
-
 
 func DeletePost(c *gin.Context, db *sql.DB) {
 	postID, err := strconv.Atoi(c.Param("id"))
@@ -1618,10 +1643,12 @@ func UpdateTopic(c *gin.Context, db *sql.DB) {
 	}
 
 	if req.Name != nil {
-		_, _ = db.Exec(
+		if _, err := db.Exec(
 			"UPDATE subforums SET last_post_topic_name = ? WHERE last_post_topic_id = ?",
 			*req.Name, topicID,
-		)
+		); err != nil {
+			Services.LogDBError(db, "updating subforums", err)
+		}
 	}
 
 	if req.Status != nil {
@@ -1868,7 +1895,6 @@ func GetActiveTopics(c *gin.Context, db *sql.DB) {
 	}
 	defer rows.Close()
 
-
 	var topics []ViewforumRow
 	for rows.Next() {
 		var topic ViewforumRow
@@ -1911,7 +1937,6 @@ func GetUserSubscribedTopics(c *gin.Context, db *sql.DB) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}
-
 
 	query := `
 		SELECT t.id, t.status, t.name, t.type, t.date_last_post, t.post_number,

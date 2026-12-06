@@ -160,10 +160,12 @@ func HandleWebSocket(c *gin.Context, db *sql.DB) {
 						"panel_name": msg.PanelName,
 					})
 				} else if msg.Type == "direct_message_viewed" && msg.ChatId != nil && msg.LastViewedMessageId != nil {
-					_, _ = db.Exec(
+					if _, err := db.Exec(
 						"UPDATE direct_chat_users SET last_read_message_id = ? WHERE direct_chat_id = ? AND user_id = ?",
 						msg.LastViewedMessageId, msg.ChatId, userID,
-					)
+					); err != nil {
+						Services.LogDBError(db, "updating direct_chat_users", err)
+					}
 				} else if msg.Type == "health_subscribe" {
 					site.SubscribeHealth(userID)
 				} else if msg.Type == "health_unsubscribe" {

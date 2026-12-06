@@ -164,28 +164,44 @@ func AdminUpdateAIModel(c *gin.Context, db *sql.DB) {
 	}
 
 	if req.Name != nil {
-		db.Exec("UPDATE ai_models SET name = ? WHERE id = ?", *req.Name, id)
+		if _, err := db.Exec("UPDATE ai_models SET name = ? WHERE id = ?", *req.Name, id); err != nil {
+			Services.LogDBError(db, "updating ai_models", err)
+		}
 	}
 	if req.Size != nil {
-		db.Exec("UPDATE ai_models SET size = ? WHERE id = ?", *req.Size, id)
+		if _, err := db.Exec("UPDATE ai_models SET size = ? WHERE id = ?", *req.Size, id); err != nil {
+			Services.LogDBError(db, "updating ai_models", err)
+		}
 	}
 	if req.ApiAddress != nil {
-		db.Exec("UPDATE ai_models SET api_address = ? WHERE id = ?", *req.ApiAddress, id)
+		if _, err := db.Exec("UPDATE ai_models SET api_address = ? WHERE id = ?", *req.ApiAddress, id); err != nil {
+			Services.LogDBError(db, "updating ai_models", err)
+		}
 	}
 	if req.ApiKey != nil {
-		db.Exec("UPDATE ai_models SET api_key = ? WHERE id = ?", *req.ApiKey, id)
+		if _, err := db.Exec("UPDATE ai_models SET api_key = ? WHERE id = ?", *req.ApiKey, id); err != nil {
+			Services.LogDBError(db, "updating ai_models", err)
+		}
 	}
 	if req.MachineName != nil {
-		db.Exec("UPDATE ai_models SET machine_name = ? WHERE id = ?", *req.MachineName, id)
+		if _, err := db.Exec("UPDATE ai_models SET machine_name = ? WHERE id = ?", *req.MachineName, id); err != nil {
+			Services.LogDBError(db, "updating ai_models", err)
+		}
 	}
 	if req.IsActive != nil {
-		db.Exec("UPDATE ai_models SET is_active = ? WHERE id = ?", *req.IsActive, id)
+		if _, err := db.Exec("UPDATE ai_models SET is_active = ? WHERE id = ?", *req.IsActive, id); err != nil {
+			Services.LogDBError(db, "updating ai_models", err)
+		}
 	}
 	if req.ProtocolType != nil {
-		db.Exec("UPDATE ai_models SET protocol_type = ? WHERE id = ?", *req.ProtocolType, id)
+		if _, err := db.Exec("UPDATE ai_models SET protocol_type = ? WHERE id = ?", *req.ProtocolType, id); err != nil {
+			Services.LogDBError(db, "updating ai_models", err)
+		}
 	}
 	if req.ModelType != nil {
-		db.Exec("UPDATE ai_models SET model_type = ? WHERE id = ?", *req.ModelType, id)
+		if _, err := db.Exec("UPDATE ai_models SET model_type = ? WHERE id = ?", *req.ModelType, id); err != nil {
+			Services.LogDBError(db, "updating ai_models", err)
+		}
 	}
 
 	m, err := scanAIModel(db.QueryRow(
@@ -221,7 +237,9 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 
 	switch req.Source {
 	case "db":
-		db.Exec(`UPDATE global_settings SET setting_value = 'db' WHERE setting_name = 'model_pool_source'`)
+		if _, err := db.Exec(`UPDATE global_settings SET setting_value = 'db' WHERE setting_name = 'model_pool_source'`); err != nil {
+			Services.LogDBError(db, "updating global_settings", err)
+		}
 		MCP.SwitchPool(db, MCP.NewAIModelPool(db))
 	case "openrouter":
 		if req.APIKey == "" {
@@ -229,14 +247,20 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 			c.Abort()
 			return
 		}
-		db.Exec(`UPDATE global_settings SET setting_value = 'openrouter' WHERE setting_name = 'model_pool_source'`)
-		db.Exec(`UPDATE global_settings SET setting_value = ? WHERE setting_name = 'openrouter_api_key'`, req.APIKey)
+		if _, err := db.Exec(`UPDATE global_settings SET setting_value = 'openrouter' WHERE setting_name = 'model_pool_source'`); err != nil {
+			Services.LogDBError(db, "updating global_settings", err)
+		}
+		if _, err := db.Exec(`UPDATE global_settings SET setting_value = ? WHERE setting_name = 'openrouter_api_key'`, req.APIKey); err != nil {
+			Services.LogDBError(db, "updating global_settings", err)
+		}
 		freeOnlyStr := "n"
 		if req.FreeOnly != nil {
 			if *req.FreeOnly {
 				freeOnlyStr = "y"
 			}
-			db.Exec(`UPDATE global_settings SET setting_value = ? WHERE setting_name = 'openrouter_use_free_only'`, freeOnlyStr)
+			if _, err := db.Exec(`UPDATE global_settings SET setting_value = ? WHERE setting_name = 'openrouter_use_free_only'`, freeOnlyStr); err != nil {
+				Services.LogDBError(db, "updating global_settings", err)
+			}
 		} else {
 			freeOnlyStr, _ = Services.GetGlobalSetting("openrouter_use_free_only", db)
 		}
@@ -247,8 +271,12 @@ func AdminSwitchAIPool(c *gin.Context, db *sql.DB) {
 			c.Abort()
 			return
 		}
-		db.Exec(`UPDATE global_settings SET setting_value = 'groq' WHERE setting_name = 'model_pool_source'`)
-		db.Exec(`UPDATE global_settings SET setting_value = ? WHERE setting_name = 'groq_api_key'`, req.APIKey)
+		if _, err := db.Exec(`UPDATE global_settings SET setting_value = 'groq' WHERE setting_name = 'model_pool_source'`); err != nil {
+			Services.LogDBError(db, "updating global_settings", err)
+		}
+		if _, err := db.Exec(`UPDATE global_settings SET setting_value = ? WHERE setting_name = 'groq_api_key'`, req.APIKey); err != nil {
+			Services.LogDBError(db, "updating global_settings", err)
+		}
 		MCP.SwitchPool(db, MCP.NewGroqModelPool(req.APIKey))
 	default:
 		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "unknown source: " + req.Source})

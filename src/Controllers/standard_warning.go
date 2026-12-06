@@ -228,7 +228,9 @@ func DeleteStandardWarning(c *gin.Context, db *sql.DB) {
 	// Clean up episode references only if no locales remain for this id
 	var remaining int
 	if err := db.QueryRow("SELECT COUNT(*) FROM standard_warnings WHERE id = ?", id).Scan(&remaining); err == nil && remaining == 0 {
-		_, _ = db.Exec("DELETE FROM episode_warnings WHERE warning_id = ?", id)
+		if _, err := db.Exec("DELETE FROM episode_warnings WHERE warning_id = ?", id); err != nil {
+			Services.LogDBError(db, "deleting from episode_warnings", err)
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Standard warning deleted"})

@@ -54,13 +54,13 @@ type UserProfileResponse struct {
 
 // MaskProfileListItem is a summary of a mask shown on the user profile page.
 type MaskProfileListItem struct {
-	Id                   int        `json:"id"`
-	Name                 *string    `json:"name"`
-	Avatar               *string    `json:"avatar"`
-	TotalEpisodes        int        `json:"total_episodes"`
-	TotalPosts           int        `json:"total_posts"`
-	DateLastPost         *time.Time `json:"date_last_post"`
-	DateLastPostLocalized *string   `json:"date_last_post_localized,omitempty"`
+	Id                    int        `json:"id"`
+	Name                  *string    `json:"name"`
+	Avatar                *string    `json:"avatar"`
+	TotalEpisodes         int        `json:"total_episodes"`
+	TotalPosts            int        `json:"total_posts"`
+	DateLastPost          *time.Time `json:"date_last_post"`
+	DateLastPostLocalized *string    `json:"date_last_post_localized,omitempty"`
 }
 
 // CharacterProfileListItem is a summary of a character shown on the user profile page.
@@ -818,18 +818,18 @@ func SetDoNotBlur(c *gin.Context, db *sql.DB) {
 
 // AdminUserListItem is a user entry in the admin user list, including activity stats.
 type AdminUserListItem struct {
-	Id                      int        `json:"id"`
-	Username                string     `json:"username"`
-	UserStatus              int        `json:"user_status"`
-	DateRegistered          *time.Time `json:"date_registered"`
-	DateLastVisit           *time.Time `json:"date_last_visit"`
-	CharacterCount          int        `json:"character_count"`
-	LastGamePostDate        *time.Time `json:"last_game_post_date"`
-	ArchiveDate             *time.Time `json:"archive_date"`
-	ArchiveReason           *string    `json:"archive_reason"`
-	DateRegisteredLocalized   *string  `json:"date_registered_localized,omitempty"`
-	DateLastVisitLocalized    *string  `json:"date_last_visit_localized,omitempty"`
-	LastGamePostDateLocalized *string  `json:"last_game_post_date_localized,omitempty"`
+	Id                        int        `json:"id"`
+	Username                  string     `json:"username"`
+	UserStatus                int        `json:"user_status"`
+	DateRegistered            *time.Time `json:"date_registered"`
+	DateLastVisit             *time.Time `json:"date_last_visit"`
+	CharacterCount            int        `json:"character_count"`
+	LastGamePostDate          *time.Time `json:"last_game_post_date"`
+	ArchiveDate               *time.Time `json:"archive_date"`
+	ArchiveReason             *string    `json:"archive_reason"`
+	DateRegisteredLocalized   *string    `json:"date_registered_localized,omitempty"`
+	DateLastVisitLocalized    *string    `json:"date_last_visit_localized,omitempty"`
+	LastGamePostDateLocalized *string    `json:"last_game_post_date_localized,omitempty"`
 }
 
 // GetAdminUserList returns all users with registration date, last visit, character count,
@@ -858,7 +858,6 @@ func GetAdminUserList(c *gin.Context, db *sql.DB) {
 		return
 	}
 	defer rows.Close()
-
 
 	users := []AdminUserListItem{}
 	for rows.Next() {
