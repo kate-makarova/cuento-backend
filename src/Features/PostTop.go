@@ -206,22 +206,34 @@ func UpdatePostTopHandler(c *gin.Context, db *sql.DB) {
 	}
 
 	if req.Name != nil {
-		db.Exec("UPDATE post_tops SET name = ? WHERE id = ?", *req.Name, id)
+		if _, err := db.Exec("UPDATE post_tops SET name = ? WHERE id = ?", *req.Name, id); err != nil {
+			Services.LogDBError(db, "updating post_tops", err)
+		}
 	}
 	if req.UserCount != nil {
-		db.Exec("UPDATE post_tops SET user_count = ? WHERE id = ?", *req.UserCount, id)
+		if _, err := db.Exec("UPDATE post_tops SET user_count = ? WHERE id = ?", *req.UserCount, id); err != nil {
+			Services.LogDBError(db, "updating post_tops", err)
+		}
 	}
 	if req.Days != nil {
-		db.Exec("UPDATE post_tops SET days = ? WHERE id = ?", *req.Days, id)
+		if _, err := db.Exec("UPDATE post_tops SET days = ? WHERE id = ?", *req.Days, id); err != nil {
+			Services.LogDBError(db, "updating post_tops", err)
+		}
 	}
 	if req.IsMonthly != nil {
-		db.Exec("UPDATE post_tops SET is_monthly = ? WHERE id = ?", *req.IsMonthly, id)
+		if _, err := db.Exec("UPDATE post_tops SET is_monthly = ? WHERE id = ?", *req.IsMonthly, id); err != nil {
+			Services.LogDBError(db, "updating post_tops", err)
+		}
 	}
 	if req.IsOpen != nil {
-		db.Exec("UPDATE post_tops SET is_open = ? WHERE id = ?", *req.IsOpen, id)
+		if _, err := db.Exec("UPDATE post_tops SET is_open = ? WHERE id = ?", *req.IsOpen, id); err != nil {
+			Services.LogDBError(db, "updating post_tops", err)
+		}
 	}
 	if req.StartDate != nil {
-		db.Exec("UPDATE post_tops SET start_date = ? WHERE id = ?", *req.StartDate, id)
+		if _, err := db.Exec("UPDATE post_tops SET start_date = ? WHERE id = ?", *req.StartDate, id); err != nil {
+			Services.LogDBError(db, "updating post_tops", err)
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Post top updated"})

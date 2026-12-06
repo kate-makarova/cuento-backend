@@ -9,15 +9,16 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"cuento-backend/src/Services"
 )
 
 type AiAgentResponse struct {
-	ID                    int                              `json:"id"`
-	Title                 string                           `json:"title"`
-	ShortDescription      *string                          `json:"short_description"`
-	TotalImplementations  int                              `json:"total_implementations"`
-	ActiveImplementations int                              `json:"active_implementations"`
-	Implementations       []AiAgentImplementationResponse  `json:"implementations,omitempty"`
+	ID                    int                             `json:"id"`
+	Title                 string                          `json:"title"`
+	ShortDescription      *string                         `json:"short_description"`
+	TotalImplementations  int                             `json:"total_implementations"`
+	ActiveImplementations int                             `json:"active_implementations"`
+	Implementations       []AiAgentImplementationResponse `json:"implementations,omitempty"`
 }
 
 type AiAgentImplementationResponse struct {
@@ -41,7 +42,6 @@ type UpdateAiAgentImplementationRequest struct {
 	IsActive *bool           `json:"is_active"`
 }
 
-
 // ── Agents (read-only) ────────────────────────────────────────────────────────
 
 func AdminListAiAgents(c *gin.Context, db *sql.DB) {
@@ -54,7 +54,7 @@ func AdminListAiAgents(c *gin.Context, db *sql.DB) {
 		GROUP BY a.id
 		ORDER BY a.id ASC`)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get AI agents: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get AI agents: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -77,7 +77,7 @@ func AdminListAiAgents(c *gin.Context, db *sql.DB) {
 func AdminGetAiAgent(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid AI agent ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid AI agent ID")
 		c.Abort()
 		return
 	}
@@ -93,7 +93,7 @@ func AdminGetAiAgent(c *gin.Context, db *sql.DB) {
 		GROUP BY a.id`, id).
 		Scan(&a.ID, &a.Title, &a.ShortDescription, &a.TotalImplementations, &a.ActiveImplementations)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "AI agent not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "AI agent not found")
 		c.Abort()
 		return
 	}
@@ -132,11 +132,10 @@ func scanImplementation(row *sql.Row) (AiAgentImplementationResponse, error) {
 	return impl, nil
 }
 
-
 func AdminListAiAgentImplementations(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, agent_id, title, config, is_active FROM ai_agent_implementation ORDER BY id ASC")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get implementations: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get implementations: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -163,14 +162,14 @@ func AdminListAiAgentImplementations(c *gin.Context, db *sql.DB) {
 func AdminGetAiAgentImplementation(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid implementation ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid implementation ID")
 		c.Abort()
 		return
 	}
 
 	impl, err := scanImplementation(db.QueryRow("SELECT id, agent_id, title, config, is_active FROM ai_agent_implementation WHERE id = ?", id))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Implementation not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Implementation not found")
 		c.Abort()
 		return
 	}
@@ -181,7 +180,7 @@ func AdminGetAiAgentImplementation(c *gin.Context, db *sql.DB) {
 func AdminCreateAiAgentImplementation(c *gin.Context, db *sql.DB) {
 	var req CreateAiAgentImplementationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -202,7 +201,7 @@ func AdminCreateAiAgentImplementation(c *gin.Context, db *sql.DB) {
 		req.AgentID, req.Title, configStr, isActive,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create implementation: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create implementation: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -211,7 +210,7 @@ func AdminCreateAiAgentImplementation(c *gin.Context, db *sql.DB) {
 
 	impl, err := scanImplementation(db.QueryRow("SELECT id, agent_id, title, config, is_active FROM ai_agent_implementation WHERE id = ?", newID))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch created implementation"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch created implementation")
 		c.Abort()
 		return
 	}
@@ -222,31 +221,37 @@ func AdminCreateAiAgentImplementation(c *gin.Context, db *sql.DB) {
 func AdminUpdateAiAgentImplementation(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid implementation ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid implementation ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateAiAgentImplementationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if req.Title != nil {
-		db.Exec("UPDATE ai_agent_implementation SET title = ? WHERE id = ?", *req.Title, id)
+		if _, err := db.Exec("UPDATE ai_agent_implementation SET title = ? WHERE id = ?", *req.Title, id); err != nil {
+			Services.LogDBError(db, "updating ai_agent_implementation", err)
+		}
 	}
 	if req.Config != nil {
-		db.Exec("UPDATE ai_agent_implementation SET config = ? WHERE id = ?", string(req.Config), id)
+		if _, err := db.Exec("UPDATE ai_agent_implementation SET config = ? WHERE id = ?", string(req.Config), id); err != nil {
+			Services.LogDBError(db, "updating ai_agent_implementation", err)
+		}
 	}
 	if req.IsActive != nil {
-		db.Exec("UPDATE ai_agent_implementation SET is_active = ? WHERE id = ?", *req.IsActive, id)
+		if _, err := db.Exec("UPDATE ai_agent_implementation SET is_active = ? WHERE id = ?", *req.IsActive, id); err != nil {
+			Services.LogDBError(db, "updating ai_agent_implementation", err)
+		}
 	}
 
 	impl, err := scanImplementation(db.QueryRow("SELECT id, agent_id, title, config, is_active FROM ai_agent_implementation WHERE id = ?", id))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Implementation not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Implementation not found")
 		c.Abort()
 		return
 	}
@@ -257,21 +262,21 @@ func AdminUpdateAiAgentImplementation(c *gin.Context, db *sql.DB) {
 func AdminDeleteAiAgentImplementation(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid implementation ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid implementation ID")
 		c.Abort()
 		return
 	}
 
 	res, err := db.Exec("DELETE FROM ai_agent_implementation WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete implementation: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete implementation: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rowsAffected, _ := res.RowsAffected()
 	if rowsAffected == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Implementation not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Implementation not found")
 		c.Abort()
 		return
 	}
@@ -291,7 +296,7 @@ func dispatchAgentHandler(handler string, implementationID int, db *sql.DB) (int
 func AdminCallAiAgentImplementation(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid implementation ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid implementation ID")
 		c.Abort()
 		return
 	}
@@ -305,20 +310,20 @@ func AdminCallAiAgentImplementation(c *gin.Context, db *sql.DB) {
 		WHERE i.id = ?`, id).
 		Scan(&handler, &isActive)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Implementation not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Implementation not found")
 		c.Abort()
 		return
 	}
 
 	if !isActive {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Implementation is not active"})
+		Middlewares.Fail(c, http.StatusForbidden, "Implementation is not active")
 		c.Abort()
 		return
 	}
 
 	result, err := dispatchAgentHandler(handler, id, db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
 		c.Abort()
 		return
 	}

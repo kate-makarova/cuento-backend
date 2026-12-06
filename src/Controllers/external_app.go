@@ -30,7 +30,7 @@ func generateExternalAppApiKey() (string, error) {
 func GetExternalAppList(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, name, api_key, status, user_id FROM external_apps ORDER BY id")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get external apps: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get external apps: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -41,7 +41,7 @@ func GetExternalAppList(c *gin.Context, db *sql.DB) {
 		var a Entities.ExternalApp
 		var userId sql.NullInt64
 		if err := rows.Scan(&a.Id, &a.Name, &a.ApiKey, &a.Status, &userId); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan external app: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan external app: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -66,21 +66,21 @@ func CreateExternalApp(c *gin.Context, db *sql.DB) {
 		UserId *int   `json:"user_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	apiKey, err := generateExternalAppApiKey()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate API key"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate API key")
 		c.Abort()
 		return
 	}
 
 	res, err := db.Exec("INSERT INTO external_apps (name, api_key, status, user_id) VALUES (?, ?, ?, ?)", req.Name, apiKey, req.Status, req.UserId)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create external app: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create external app: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -104,14 +104,14 @@ type ExternalAppUpdateRequest struct {
 func UpdateExternalApp(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	var req ExternalAppUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -140,14 +140,14 @@ func UpdateExternalApp(c *gin.Context, db *sql.DB) {
 	args = append(args, id)
 	res, err := db.Exec("UPDATE external_apps SET "+strings.Join(setClauses, ", ")+" WHERE id = ?", args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update external app: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update external app: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rowsAffected, _ := res.RowsAffected()
 	if rowsAffected == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "External app not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "External app not found")
 		c.Abort()
 		return
 	}
@@ -158,20 +158,20 @@ func UpdateExternalApp(c *gin.Context, db *sql.DB) {
 func DeleteExternalApp(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	var exists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM external_apps WHERE id = ?)", id).Scan(&exists); err != nil || !exists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "External app not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "External app not found")
 		c.Abort()
 		return
 	}
 
 	if _, err := db.Exec("DELETE FROM external_apps WHERE id = ?", id); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete external app: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete external app: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -188,21 +188,21 @@ type ExternalAppPermissionEntry struct {
 func GetExternalAppPermissions(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
 
 	var exists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM external_apps WHERE id = ?)", id).Scan(&exists); err != nil || !exists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "External app not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "External app not found")
 		c.Abort()
 		return
 	}
 
 	rows, err := db.Query("SELECT external_app_id, subforum_id, permission FROM external_app_permissions WHERE external_app_id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get permissions: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get permissions: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -212,7 +212,7 @@ func GetExternalAppPermissions(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var p ExternalAppPermissionEntry
 		if err := rows.Scan(&p.ExternalAppId, &p.SubforumId, &p.Permission); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan permission: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan permission: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -229,7 +229,7 @@ func GetExternalAppPermissions(c *gin.Context, db *sql.DB) {
 func AddExternalAppPermission(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
@@ -239,27 +239,27 @@ func AddExternalAppPermission(c *gin.Context, db *sql.DB) {
 		Permission Entities.ExternalAppPermission `json:"permission" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if req.Permission != Entities.ExternalAppPermissionPost && req.Permission != Entities.ExternalAppPermissionGetActiveTopics && req.Permission != Entities.ExternalAppPermissionGetFirstPost {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid permission value"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid permission value")
 		c.Abort()
 		return
 	}
 
 	var appExists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM external_apps WHERE id = ?)", id).Scan(&appExists); err != nil || !appExists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "External app not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "External app not found")
 		c.Abort()
 		return
 	}
 
 	var subforumExists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM subforums WHERE id = ?)", req.SubforumId).Scan(&subforumExists); err != nil || !subforumExists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Subforum not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Subforum not found")
 		c.Abort()
 		return
 	}
@@ -269,7 +269,7 @@ func AddExternalAppPermission(c *gin.Context, db *sql.DB) {
 		id, req.SubforumId, string(req.Permission),
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to add permission: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to add permission: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -280,7 +280,7 @@ func AddExternalAppPermission(c *gin.Context, db *sql.DB) {
 func DeleteExternalAppPermission(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
@@ -290,7 +290,7 @@ func DeleteExternalAppPermission(c *gin.Context, db *sql.DB) {
 		Permission Entities.ExternalAppPermission `json:"permission" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -300,14 +300,14 @@ func DeleteExternalAppPermission(c *gin.Context, db *sql.DB) {
 		id, req.SubforumId, string(req.Permission),
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete permission: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete permission: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	rowsAffected, _ := res.RowsAffected()
 	if rowsAffected == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Permission not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Permission not found")
 		c.Abort()
 		return
 	}

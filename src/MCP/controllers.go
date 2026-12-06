@@ -16,7 +16,7 @@ import (
 func SendMessage(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -26,13 +26,13 @@ func SendMessage(c *gin.Context, db *sql.DB) {
 		SessionID string `json:"session_id" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	if getActivePool(db) == nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusServiceUnavailable, Message: "AI is not configured"})
+		Middlewares.Fail(c, http.StatusServiceUnavailable, "AI is not configured")
 		c.Abort()
 		return
 	}
@@ -43,7 +43,7 @@ func SendMessage(c *gin.Context, db *sql.DB) {
 		userID, req.Content,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save message"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save message")
 		c.Abort()
 		return
 	}
@@ -60,7 +60,7 @@ func SendMessage(c *gin.Context, db *sql.DB) {
 		userID, payload,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to queue task"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to queue task")
 		c.Abort()
 		return
 	}
@@ -68,10 +68,12 @@ func SendMessage(c *gin.Context, db *sql.DB) {
 
 	// Count tasks ahead of this one.
 	var position int
-	_ = db.QueryRow(
+	if err := db.QueryRow(
 		`SELECT COUNT(*) FROM ai_task_queue WHERE status IN ('pending', 'processing') AND id < ?`,
 		taskID,
-	).Scan(&position)
+	).Scan(&position); err != nil {
+		Services.LogDBError(db, "querying ai_task_queue", err)
+	}
 
 	if position > 0 {
 		AddAISubscriber(db, userID, int(taskID))
@@ -85,7 +87,7 @@ func SendMessage(c *gin.Context, db *sql.DB) {
 func GetAvailableModels(c *gin.Context, db *sql.DB) {
 	models, err := ListAvailableModels(db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch models: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch models: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -115,7 +117,7 @@ func GetAIChatHistory(c *gin.Context, db *sql.DB) {
 		userID, limit,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch history"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch history")
 		c.Abort()
 		return
 	}
@@ -141,7 +143,7 @@ func GetAIChatHistory(c *gin.Context, db *sql.DB) {
 func ClearAIContext(c *gin.Context) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}

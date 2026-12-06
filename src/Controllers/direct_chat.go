@@ -15,14 +15,14 @@ import (
 func GetLastMessages(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	chatID, err := strconv.Atoi(c.Param("chatID"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid chat ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid chat ID")
 		c.Abort()
 		return
 	}
@@ -35,7 +35,7 @@ func GetLastMessages(c *gin.Context, db *sql.DB) {
 		chatID, userID,
 	).Scan(&count, &blockedSince)
 	if err != nil || count == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not a participant in this chat"})
+		Middlewares.Fail(c, http.StatusForbidden, "You are not a participant in this chat")
 		c.Abort()
 		return
 	}
@@ -64,7 +64,6 @@ func GetLastMessages(c *gin.Context, db *sql.DB) {
 		AuthorKeyId           *int       `json:"author_key_id"`
 		ReceiverKeyId         *int       `json:"receiver_key_id"`
 	}
-
 
 	scanRows := func(rows *sql.Rows) ([]Message, error) {
 		var msgs []Message
@@ -113,14 +112,14 @@ func GetLastMessages(c *gin.Context, db *sql.DB) {
 			`, chatID, n)
 		}
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get messages: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get messages: "+err.Error())
 			c.Abort()
 			return
 		}
 		defer rows.Close()
 		messages, err = scanRows(rows)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan messages: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan messages: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -130,7 +129,7 @@ func GetLastMessages(c *gin.Context, db *sql.DB) {
 	} else {
 		messageID, err := strconv.Atoi(messageIDStr)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid message ID"})
+			Middlewares.Fail(c, http.StatusBadRequest, "Invalid message ID")
 			c.Abort()
 			return
 		}
@@ -157,14 +156,14 @@ func GetLastMessages(c *gin.Context, db *sql.DB) {
 			`, chatID, messageID, n)
 		}
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get messages before: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get messages before: "+err.Error())
 			c.Abort()
 			return
 		}
 		defer beforeRows.Close()
 		before, err := scanRows(beforeRows)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan messages: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan messages: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -195,14 +194,14 @@ func GetLastMessages(c *gin.Context, db *sql.DB) {
 			`, chatID, messageID, n)
 		}
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get messages after: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get messages after: "+err.Error())
 			c.Abort()
 			return
 		}
 		defer afterRows.Close()
 		after, err := scanRows(afterRows)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan messages: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan messages: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -220,21 +219,21 @@ func GetLastMessages(c *gin.Context, db *sql.DB) {
 func GetMessagesBefore(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	chatID, err := strconv.Atoi(c.Param("chatID"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid chat ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid chat ID")
 		c.Abort()
 		return
 	}
 
 	messageID, err := strconv.Atoi(c.Param("messageID"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid message ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid message ID")
 		c.Abort()
 		return
 	}
@@ -246,7 +245,7 @@ func GetMessagesBefore(c *gin.Context, db *sql.DB) {
 		chatID, userID,
 	).Scan(&count, &blockedSince)
 	if err != nil || count == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not a participant in this chat"})
+		Middlewares.Fail(c, http.StatusForbidden, "You are not a participant in this chat")
 		c.Abort()
 		return
 	}
@@ -274,7 +273,6 @@ func GetMessagesBefore(c *gin.Context, db *sql.DB) {
 		ReceiverKeyId         *int       `json:"receiver_key_id"`
 	}
 
-
 	var rows *sql.Rows
 	if blockedSince != nil {
 		rows, err = db.Query(`
@@ -296,7 +294,7 @@ func GetMessagesBefore(c *gin.Context, db *sql.DB) {
 		`, chatID, messageID, n)
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get messages: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get messages: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -307,7 +305,7 @@ func GetMessagesBefore(c *gin.Context, db *sql.DB) {
 		var msg Message
 		var keyAuthor, keyReceiver string
 		if err := rows.Scan(&msg.Id, &msg.UserID, &msg.Username, &msg.Avatar, &msg.DateSend, &msg.DateReceived, &msg.Ciphertext, &msg.IV, &keyAuthor, &keyReceiver, &msg.AuthorKeyId, &msg.ReceiverKeyId); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan messages: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan messages: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -339,21 +337,21 @@ func GetMessagesBefore(c *gin.Context, db *sql.DB) {
 func GetMessagesAfter(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	chatID, err := strconv.Atoi(c.Param("chatID"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid chat ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid chat ID")
 		c.Abort()
 		return
 	}
 
 	messageID, err := strconv.Atoi(c.Param("messageID"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid message ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid message ID")
 		c.Abort()
 		return
 	}
@@ -365,7 +363,7 @@ func GetMessagesAfter(c *gin.Context, db *sql.DB) {
 		chatID, userID,
 	).Scan(&count, &blockedSince)
 	if err != nil || count == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not a participant in this chat"})
+		Middlewares.Fail(c, http.StatusForbidden, "You are not a participant in this chat")
 		c.Abort()
 		return
 	}
@@ -393,7 +391,6 @@ func GetMessagesAfter(c *gin.Context, db *sql.DB) {
 		ReceiverKeyId         *int       `json:"receiver_key_id"`
 	}
 
-
 	var rows *sql.Rows
 	if blockedSince != nil {
 		rows, err = db.Query(`
@@ -415,7 +412,7 @@ func GetMessagesAfter(c *gin.Context, db *sql.DB) {
 		`, chatID, messageID, n)
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get messages: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get messages: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -426,7 +423,7 @@ func GetMessagesAfter(c *gin.Context, db *sql.DB) {
 		var msg Message
 		var keyAuthor, keyReceiver string
 		if err := rows.Scan(&msg.Id, &msg.UserID, &msg.Username, &msg.Avatar, &msg.DateSend, &msg.DateReceived, &msg.Ciphertext, &msg.IV, &keyAuthor, &keyReceiver, &msg.AuthorKeyId, &msg.ReceiverKeyId); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan messages: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan messages: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -457,14 +454,14 @@ type CreateDirectChatRequest struct {
 func CreateDirectChat(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req CreateDirectChatRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -480,11 +477,11 @@ func CreateDirectChat(c *gin.Context, db *sql.DB) {
 	`, userID, req.RecipientID).Scan(&chatID)
 
 	if err == nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusConflict, Message: "A chat with this user already exists"})
+		Middlewares.Fail(c, http.StatusConflict, "A chat with this user already exists")
 		c.Abort()
 		return
 	} else if err != sql.ErrNoRows {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to find chat: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to find chat: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -494,13 +491,13 @@ func CreateDirectChat(c *gin.Context, db *sql.DB) {
 		time.Now(),
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create chat: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create chat: "+err.Error())
 		c.Abort()
 		return
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get chat ID: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get chat ID: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -511,7 +508,7 @@ func CreateDirectChat(c *gin.Context, db *sql.DB) {
 		chatID, userID, chatID, req.RecipientID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to add chat participants: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to add chat participants: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -548,14 +545,14 @@ type DirectChatResponse struct {
 func GetDirectChat(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	chatID, err := strconv.Atoi(c.Param("chatID"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid chat ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid chat ID")
 		c.Abort()
 		return
 	}
@@ -570,7 +567,7 @@ func GetDirectChat(c *gin.Context, db *sql.DB) {
 		WHERE dcu.direct_chat_id = ?
 	`, userID, chatID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get chat participants: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get chat participants: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -580,14 +577,14 @@ func GetDirectChat(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var p DirectChatParticipant
 		if err := rows.Scan(&p.Id, &p.Username, &p.Avatar, &p.PublicKey, &p.PublicKeyId, &p.LastReadMessageId); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan participant: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan participant: "+err.Error())
 			c.Abort()
 			return
 		}
 		participants = append(participants, p)
 	}
 	if len(participants) == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Chat not found or you are not a participant"})
+		Middlewares.Fail(c, http.StatusNotFound, "Chat not found or you are not a participant")
 		c.Abort()
 		return
 	}
@@ -599,7 +596,7 @@ func GetDirectChat(c *gin.Context, db *sql.DB) {
 		chatID, userID,
 	).Scan(&lastReadMessageID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get last read message: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get last read message: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -624,14 +621,14 @@ type CreateDirectChatMessageRequest struct {
 func CreateDirectChatMessage(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req CreateDirectChatMessageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -643,7 +640,7 @@ func CreateDirectChatMessage(c *gin.Context, db *sql.DB) {
 		req.ChatID, userID,
 	).Scan(&count)
 	if err != nil || count == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not a participant in this chat"})
+		Middlewares.Fail(c, http.StatusForbidden, "You are not a participant in this chat")
 		c.Abort()
 		return
 	}
@@ -654,14 +651,14 @@ func CreateDirectChatMessage(c *gin.Context, db *sql.DB) {
 		req.ChatID, userID, dateSend, req.Ciphertext, req.IV, req.KeyAuthor, req.KeyReceiver, req.AuthorKeyId, req.ReceiverKeyId,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create message: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create message: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	messageID, err := res.LastInsertId()
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get message ID: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get message ID: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -681,17 +678,17 @@ func CreateDirectChatMessage(c *gin.Context, db *sql.DB) {
 }
 
 type DirectChatListItem struct {
-	ChatID          int        `json:"chat_id"`
-	UserId          int        `json:"user_id"`
-	Username        string     `json:"username"`
-	UnreadCount     *int       `json:"unread_count"`
+	ChatID           int        `json:"chat_id"`
+	UserId           int        `json:"user_id"`
+	Username         string     `json:"username"`
+	UnreadCount      *int       `json:"unread_count"`
 	BlockedSinceDate *time.Time `json:"chat_blocked_since_date"`
 }
 
 func GetDirectChatList(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -704,7 +701,7 @@ func GetDirectChatList(c *gin.Context, db *sql.DB) {
 		WHERE dcu.user_id = ?
 	`, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get chat list: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get chat list: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -725,14 +722,14 @@ func GetDirectChatList(c *gin.Context, db *sql.DB) {
 func BlockDirectChat(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	chatID, err := strconv.Atoi(c.Param("chatID"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid chat ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid chat ID")
 		c.Abort()
 		return
 	}
@@ -743,7 +740,7 @@ func BlockDirectChat(c *gin.Context, db *sql.DB) {
 		chatID, userID,
 	).Scan(&count)
 	if err != nil || count == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not a participant in this chat"})
+		Middlewares.Fail(c, http.StatusForbidden, "You are not a participant in this chat")
 		c.Abort()
 		return
 	}
@@ -753,7 +750,7 @@ func BlockDirectChat(c *gin.Context, db *sql.DB) {
 		chatID, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to block chat: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to block chat: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -764,14 +761,14 @@ func BlockDirectChat(c *gin.Context, db *sql.DB) {
 func UnblockDirectChat(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	chatID, err := strconv.Atoi(c.Param("chatID"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid chat ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid chat ID")
 		c.Abort()
 		return
 	}
@@ -782,7 +779,7 @@ func UnblockDirectChat(c *gin.Context, db *sql.DB) {
 		chatID, userID,
 	).Scan(&count)
 	if err != nil || count == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "You are not a participant in this chat"})
+		Middlewares.Fail(c, http.StatusForbidden, "You are not a participant in this chat")
 		c.Abort()
 		return
 	}
@@ -792,7 +789,7 @@ func UnblockDirectChat(c *gin.Context, db *sql.DB) {
 		chatID, userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to unblock chat: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to unblock chat: "+err.Error())
 		c.Abort()
 		return
 	}

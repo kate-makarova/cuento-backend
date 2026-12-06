@@ -3,6 +3,7 @@ package EventHandlers
 import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Services"
 	"database/sql"
 	"fmt"
@@ -14,10 +15,12 @@ import (
 // for vector indexing in vector_search_bucket_subforum.
 func isVectorEnabled(subforumID int, bucket string, db *sql.DB) bool {
 	var count int
-	_ = db.QueryRow(
+	if err := db.QueryRow(
 		`SELECT COUNT(*) FROM vector_search_bucket_subforum WHERE subforum_id = ? AND bucket = ?`,
 		subforumID, bucket,
-	).Scan(&count)
+	).Scan(&count); err != nil {
+		Services.LogDBError(db, "querying vector_search_bucket_subforum", err)
+	}
 	return count > 0
 }
 
@@ -35,11 +38,13 @@ func postBucket(topicType Entities.TopicType) (string, bool) {
 }
 
 func updateQdrantCursor(bucket string, id int64, db *sql.DB) {
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		`INSERT INTO qdrant_ingest_cursor (bucket, last_id, date_ingested) VALUES (?, ?, NOW())
 		 ON DUPLICATE KEY UPDATE last_id = GREATEST(last_id, VALUES(last_id)), date_ingested = VALUES(date_ingested)`,
 		bucket, id,
-	)
+	); err != nil {
+		Services.LogDBError(db, "inserting into qdrant_ingest_cursor", err)
+	}
 }
 
 func RegisterQdrantEventHandlers() {
@@ -69,7 +74,7 @@ func RegisterQdrantEventHandlers() {
 				return
 			}
 			if err := Services.EnqueueEmbedding(bucket, int64(event.Post.Id), db); err != nil {
-				fmt.Printf("Error enqueueing post %d for embedding: %v\n", event.Post.Id, err)
+				Logging.Errorf(Services.InstanceOf(db), "Error enqueueing post %d for embedding: %v", event.Post.Id, err)
 			} else {
 				updateQdrantCursor(bucket, int64(event.Post.Id), db)
 			}
@@ -79,12 +84,12 @@ func RegisterQdrantEventHandlers() {
 				return
 			}
 			if err := Services.EnqueueEmbedding(bucket, int64(event.Post.Id), db); err != nil {
-				fmt.Printf("Error enqueueing post %d for re-embedding: %v\n", event.Post.Id, err)
+				Logging.Errorf(Services.InstanceOf(db), "Error enqueueing post %d for re-embedding: %v", event.Post.Id, err)
 			}
 
 		case "post_deleted":
 			if err := Services.QdrantDelete(Services.SiteFor(db), bucket, strconv.Itoa(event.Post.Id)); err != nil {
-				fmt.Printf("Error deleting post %d from Qdrant: %v\n", event.Post.Id, err)
+				Logging.Errorf(Services.InstanceOf(db), "Error deleting post %d from Qdrant: %v", event.Post.Id, err)
 			}
 		}
 	})
@@ -100,7 +105,7 @@ func RegisterQdrantEventHandlers() {
 			return
 		}
 		if err := Services.EnqueueEmbedding(Services.SonicBucketCharacters, int64(event.CharacterID), db); err != nil {
-			fmt.Printf("Error enqueueing character %d for embedding: %v\n", event.CharacterID, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error enqueueing character %d for embedding: %v", event.CharacterID, err)
 		} else {
 			updateQdrantCursor(Services.SonicBucketCharacters, int64(event.CharacterID), db)
 		}
@@ -112,7 +117,7 @@ func RegisterQdrantEventHandlers() {
 			return
 		}
 		if err := Services.QdrantDelete(Services.SiteFor(db), Services.SonicBucketCharacters, strconv.Itoa(event.CharacterID)); err != nil {
-			fmt.Printf("Error removing character %d from Qdrant: %v\n", event.CharacterID, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error removing character %d from Qdrant: %v", event.CharacterID, err)
 		}
 	})
 
@@ -125,7 +130,7 @@ func RegisterQdrantEventHandlers() {
 			return
 		}
 		if err := Services.EnqueueEmbedding(Services.SonicBucketCharacters, event.CharacterID, db); err != nil {
-			fmt.Printf("Error enqueueing character %d for re-embedding: %v\n", event.CharacterID, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error enqueueing character %d for re-embedding: %v", event.CharacterID, err)
 		}
 	})
 
@@ -140,7 +145,7 @@ func RegisterQdrantEventHandlers() {
 			return
 		}
 		if err := Services.EnqueueEmbedding(Services.SonicBucketEpisodes, event.EpisodeID, db); err != nil {
-			fmt.Printf("Error enqueueing episode %d for embedding: %v\n", event.EpisodeID, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error enqueueing episode %d for embedding: %v", event.EpisodeID, err)
 		} else {
 			updateQdrantCursor(Services.SonicBucketEpisodes, event.EpisodeID, db)
 		}
@@ -155,7 +160,7 @@ func RegisterQdrantEventHandlers() {
 			return
 		}
 		if err := Services.EnqueueEmbedding(Services.SonicBucketEpisodes, event.EpisodeID, db); err != nil {
-			fmt.Printf("Error enqueueing episode %d for re-embedding: %v\n", event.EpisodeID, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error enqueueing episode %d for re-embedding: %v", event.EpisodeID, err)
 		}
 	})
 
@@ -170,7 +175,7 @@ func RegisterQdrantEventHandlers() {
 			return
 		}
 		if err := Services.EnqueueEmbedding(Services.SonicBucketWantedPosts, event.WantedCharacterID, db); err != nil {
-			fmt.Printf("Error enqueueing wanted character %d for embedding: %v\n", event.WantedCharacterID, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error enqueueing wanted character %d for embedding: %v", event.WantedCharacterID, err)
 		} else {
 			updateQdrantCursor(Services.SonicBucketWantedPosts, event.WantedCharacterID, db)
 		}
@@ -185,7 +190,7 @@ func RegisterQdrantEventHandlers() {
 			return
 		}
 		if err := Services.EnqueueEmbedding(Services.SonicBucketWantedPosts, event.WantedCharacterID, db); err != nil {
-			fmt.Printf("Error enqueueing wanted character %d for re-embedding: %v\n", event.WantedCharacterID, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error enqueueing wanted character %d for re-embedding: %v", event.WantedCharacterID, err)
 		}
 	})
 
@@ -228,7 +233,7 @@ func RegisterQdrantEventHandlers() {
 		}
 		for bucket, ids := range postIDs {
 			if err := Services.QdrantDeleteBatch(Services.SiteFor(db), bucket, ids); err != nil {
-				fmt.Printf("Error deleting posts from Qdrant bucket %s on topic delete: %v\n", bucket, err)
+				Logging.Errorf(Services.InstanceOf(db), "Error deleting posts from Qdrant bucket %s on topic delete: %v", bucket, err)
 			}
 		}
 
@@ -270,7 +275,7 @@ func RegisterQdrantEventHandlers() {
 			ids[i] = strconv.Itoa(id)
 		}
 		if err := Services.QdrantDeleteBatch(Services.SiteFor(db), Services.SonicBucketEpisodes, ids); err != nil {
-			fmt.Printf("Error deleting episodes from Qdrant: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error deleting episodes from Qdrant: %v", err)
 		}
 	})
 
@@ -285,7 +290,7 @@ func RegisterQdrantEventHandlers() {
 			ids[i] = strconv.Itoa(id)
 		}
 		if err := Services.QdrantDeleteBatch(Services.SiteFor(db), Services.SonicBucketGeneralPosts, ids); err != nil {
-			fmt.Printf("Error deleting general posts from Qdrant: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error deleting general posts from Qdrant: %v", err)
 		}
 	})
 }

@@ -16,7 +16,7 @@ import (
 func GetSmileCategoryList(c *gin.Context, db *sql.DB) {
 	rows, err := db.Query("SELECT id, name, position FROM smile_category ORDER BY position, name")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get smile categories: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get smile categories: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -26,7 +26,7 @@ func GetSmileCategoryList(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var cat Entities.SmileCategory
 		if err := rows.Scan(&cat.Id, &cat.Name, &cat.Position); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan smile category: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan smile category: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -48,14 +48,14 @@ type SmileCategoryRequest struct {
 func CreateSmileCategory(c *gin.Context, db *sql.DB) {
 	var req SmileCategoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "name is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "name is required")
 		c.Abort()
 		return
 	}
 
 	res, err := db.Exec("INSERT INTO smile_category (name, position) VALUES (?, ?)", req.Name, req.Position)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create smile category: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create smile category: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -68,27 +68,27 @@ func UpdateSmileCategory(c *gin.Context, db *sql.DB) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
 
 	var req SmileCategoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "name is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "name is required")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("UPDATE smile_category SET name = ?, position = ? WHERE id = ?", req.Name, req.Position, id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update smile category: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update smile category: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Smile category not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Smile category not found")
 		c.Abort()
 		return
 	}
@@ -100,20 +100,20 @@ func DeleteSmileCategory(c *gin.Context, db *sql.DB) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("DELETE FROM smile_category WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete smile category: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete smile category: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Smile category not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Smile category not found")
 		c.Abort()
 		return
 	}
@@ -125,20 +125,20 @@ func DeleteSmile(c *gin.Context, db *sql.DB) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("DELETE FROM smiles WHERE id = ?", id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete smile: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete smile: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Smile not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Smile not found")
 		c.Abort()
 		return
 	}
@@ -154,27 +154,27 @@ func UpdateCategoryId(c *gin.Context, db *sql.DB) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid ID")
 		c.Abort()
 		return
 	}
 
 	var req UpdateSmileCategoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body")
 		c.Abort()
 		return
 	}
 
 	result, err := db.Exec("UPDATE smiles SET category_id = ? WHERE id = ?", req.CategoryId, id)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update smile category: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update smile category: "+err.Error())
 		c.Abort()
 		return
 	}
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Smile not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Smile not found")
 		c.Abort()
 		return
 	}
@@ -196,7 +196,7 @@ func GetSmileTree(c *gin.Context, db *sql.DB) {
 		LEFT JOIN smiles s ON s.category_id = sc.id
 		ORDER BY sc.position, sc.name, s.id`)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get smiles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get smiles: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -213,7 +213,7 @@ func GetSmileTree(c *gin.Context, db *sql.DB) {
 		var url sql.NullString
 
 		if err := rows.Scan(&catId, &catName, &catPosition, &smileId, &textForm, &url); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan smile row: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan smile row: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -248,7 +248,7 @@ func GetSmileList(c *gin.Context, db *sql.DB) {
 		LEFT JOIN smile_category sc ON sc.id = s.category_id
 		ORDER BY sc.position, sc.name, s.id`)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get smiles: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get smiles: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -261,7 +261,7 @@ func GetSmileList(c *gin.Context, db *sql.DB) {
 		var catId sql.NullInt64
 		var catName sql.NullString
 		if err := rows.Scan(&s.Id, &textForm, &s.URL, &catId, &catName); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan smile: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan smile: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -282,7 +282,7 @@ func GetSmileList(c *gin.Context, db *sql.DB) {
 func BulkUploadSmiles(c *gin.Context, db *sql.DB) {
 	file, _, err := c.Request.FormFile("file")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "file field is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "file field is required")
 		c.Abort()
 		return
 	}
@@ -290,14 +290,14 @@ func BulkUploadSmiles(c *gin.Context, db *sql.DB) {
 
 	data, err := io.ReadAll(file)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "failed to read zip"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "failed to read zip")
 		c.Abort()
 		return
 	}
 
 	tmpDir, err := extractZipToTemp(data, "smiles")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, err.Error())
 		c.Abort()
 		return
 	}
@@ -321,7 +321,9 @@ func BulkUploadSmiles(c *gin.Context, db *sql.DB) {
 
 	for _, r := range results {
 		if r.Err == nil && r.Result != nil {
-			db.Exec("INSERT INTO smiles (url, category_id) VALUES (?, ?)", r.Result.URL, categoryId)
+			if _, err := db.Exec("INSERT INTO smiles (url, category_id) VALUES (?, ?)", r.Result.URL, categoryId); err != nil {
+				Services.LogDBError(db, "inserting into smiles", err)
+			}
 		}
 	}
 
@@ -332,7 +334,7 @@ func BulkUploadSmiles(c *gin.Context, db *sql.DB) {
 func UploadSmile(c *gin.Context, db *sql.DB) {
 	file, _, err := c.Request.FormFile("file")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "file field is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "file field is required")
 		c.Abort()
 		return
 	}
@@ -340,14 +342,14 @@ func UploadSmile(c *gin.Context, db *sql.DB) {
 
 	imageData, err := io.ReadAll(file)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to read file"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to read file")
 		c.Abort()
 		return
 	}
 
 	result, err := Services.UploadImageToImgbb(imageData, db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to upload image: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to upload image: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -368,7 +370,7 @@ func UploadSmile(c *gin.Context, db *sql.DB) {
 		textForm, result.URL, categoryId,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save smile: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save smile: "+err.Error())
 		c.Abort()
 		return
 	}

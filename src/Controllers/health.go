@@ -19,7 +19,7 @@ func GetHealthData(c *gin.Context) {
 	if s := c.Query("start"); s != "" {
 		t, err := time.ParseInLocation(healthTimeLayout, s, time.Local)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "invalid start format, expected: 2006-01-02 15:04:05"})
+			Middlewares.Fail(c, http.StatusBadRequest, "invalid start format, expected: 2006-01-02 15:04:05")
 			c.Abort()
 			return
 		}
@@ -29,7 +29,7 @@ func GetHealthData(c *gin.Context) {
 	if e := c.Query("end"); e != "" {
 		t, err := time.ParseInLocation(healthTimeLayout, e, time.Local)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "invalid end format, expected: 2006-01-02 15:04:05"})
+			Middlewares.Fail(c, http.StatusBadRequest, "invalid end format, expected: 2006-01-02 15:04:05")
 			c.Abort()
 			return
 		}
@@ -37,7 +37,7 @@ func GetHealthData(c *gin.Context) {
 	}
 
 	if end.Before(start) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "end must be after start"})
+		Middlewares.Fail(c, http.StatusBadRequest, "end must be after start")
 		c.Abort()
 		return
 	}

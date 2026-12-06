@@ -14,14 +14,14 @@ import (
 func GetUnreadNotifications(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	rows, err := db.Query("SELECT id, type, title, message, data, date_created, is_read FROM notifications WHERE user_id = ? AND is_read = FALSE ORDER BY date_created DESC", userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch notifications: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch notifications: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -78,7 +78,7 @@ func GetNotificationTypes(c *gin.Context) {
 func GetNotificationSettings(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -88,7 +88,7 @@ func GetNotificationSettings(c *gin.Context, db *sql.DB) {
 		userID,
 	)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to fetch notification settings: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch notification settings: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -98,7 +98,7 @@ func GetNotificationSettings(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var s Entities.UserNotificationSetting
 		if err := rows.Scan(&s.NotificationType, &s.DisableToast, &s.DisableSound, &s.DisableAll, &s.DisablePush); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan notification setting: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan notification setting: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -121,14 +121,14 @@ func GetNotificationSettings(c *gin.Context, db *sql.DB) {
 func UpdateNotificationSetting(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
 
 	var req []Entities.UserNotificationSetting
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -141,7 +141,7 @@ func UpdateNotificationSetting(c *gin.Context, db *sql.DB) {
 			userID, s.NotificationType, s.DisableToast, s.DisableSound, s.DisableAll, s.DisablePush,
 		)
 		if err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update notification setting: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update notification setting: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -153,7 +153,7 @@ func UpdateNotificationSetting(c *gin.Context, db *sql.DB) {
 func DismissNotification(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	if userID == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusUnauthorized, Message: "Unauthorized"})
+		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
 		return
 	}
@@ -161,14 +161,14 @@ func DismissNotification(c *gin.Context, db *sql.DB) {
 	notificationIDStr := c.Param("id")
 	notificationID, err := strconv.Atoi(notificationIDStr)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid notification ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid notification ID")
 		c.Abort()
 		return
 	}
 
 	_, err = db.Exec("UPDATE notifications SET is_read = TRUE WHERE id = ? AND user_id = ?", notificationID, userID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to dismiss notification: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to dismiss notification: "+err.Error())
 		c.Abort()
 		return
 	}

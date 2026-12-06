@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"regexp"
 	"strconv"
+	"cuento-backend/src/Services"
 )
 
 var npcTagRe = regexp.MustCompile(`(?i)\[npc\s+id=["']?(\d+)["']?`)
@@ -32,11 +33,15 @@ func RegisterNpcEventHandlers() {
 		npcIDs := extractNpcIDs(event.Content)
 
 		if event.IsUpdate {
-			db.Exec("DELETE FROM npc_post WHERE post_id = ?", event.PostID)
+			if _, err := db.Exec("DELETE FROM npc_post WHERE post_id = ?", event.PostID); err != nil {
+				Services.LogDBError(db, "deleting from npc_post", err)
+			}
 		}
 
 		for _, npcID := range npcIDs {
-			db.Exec("INSERT IGNORE INTO npc_post (post_id, npc_id) VALUES (?, ?)", event.PostID, npcID)
+			if _, err := db.Exec("INSERT IGNORE INTO npc_post (post_id, npc_id) VALUES (?, ?)", event.PostID, npcID); err != nil {
+				Services.LogDBError(db, "inserting into npc_post", err)
+			}
 		}
 	})
 }

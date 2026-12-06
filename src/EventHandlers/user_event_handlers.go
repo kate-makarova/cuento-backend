@@ -2,8 +2,9 @@ package EventHandlers
 
 import (
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
+	"cuento-backend/src/Services"
 	"database/sql"
-	"fmt"
 )
 
 func RegisterUserEventHandlers() {
@@ -15,7 +16,7 @@ func RegisterUserEventHandlers() {
 		}
 		_, err := db.Exec("UPDATE users SET date_last_visit = NOW() WHERE id = ?", event.UserID)
 		if err != nil {
-			fmt.Printf("Error updating date_last_visit for user %d: %v\n", event.UserID, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating date_last_visit for user %d: %v", event.UserID, err)
 		}
 	})
 
@@ -29,13 +30,13 @@ func RegisterUserEventHandlers() {
 		// 1. Update total user number
 		_, err := db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_user_number'")
 		if err != nil {
-			fmt.Printf("Error updating global user stats: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating global user stats: %v", err)
 		}
 
 		// 2. Update last user
 		_, err = db.Exec("UPDATE global_stats SET stat_value = ?, stat_secondary = ? WHERE stat_name = 'last_user'", event.UserID, event.Username)
 		if err != nil {
-			fmt.Printf("Error updating last user global stat: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating last user global stat: %v", err)
 		}
 	})
 
@@ -44,7 +45,9 @@ func RegisterUserEventHandlers() {
 		if _, ok := data.(Events.UserWipedEvent); !ok {
 			return
 		}
-		_, _ = db.Exec("UPDATE global_stats SET stat_value = GREATEST(stat_value - 1, 0) WHERE stat_name = 'total_user_number'")
+		if _, err := db.Exec("UPDATE global_stats SET stat_value = GREATEST(stat_value - 1, 0) WHERE stat_name = 'total_user_number'"); err != nil {
+			Services.LogDBError(db, "updating global_stats", err)
+		}
 	})
 
 	// Subscriber: Update post counters and subforum stats per topic batch
@@ -54,18 +57,22 @@ func RegisterUserEventHandlers() {
 			return
 		}
 
-		_, _ = db.Exec(
+		if _, err := db.Exec(
 			"UPDATE global_stats SET stat_value = GREATEST(stat_value - ?, 0) WHERE stat_name = 'total_post_number'",
 			event.Count,
-		)
+		); err != nil {
+			Services.LogDBError(db, "updating global_stats", err)
+		}
 
-		_, _ = db.Exec(`
+		if _, err := db.Exec(`
 			UPDATE topics SET
 				post_number              = (SELECT COUNT(*) FROM posts WHERE topic_id = ? AND COALESCE(is_deleted, 0) != 1),
 				date_last_post           = (SELECT MAX(date_created) FROM posts WHERE topic_id = ? AND COALESCE(is_deleted, 0) != 1),
 				last_post_author_user_id = (SELECT author_user_id FROM posts WHERE topic_id = ? AND COALESCE(is_deleted, 0) != 1 ORDER BY date_created DESC LIMIT 1)
 			WHERE id = ?`,
-			event.TopicID, event.TopicID, event.TopicID, event.TopicID)
+			event.TopicID, event.TopicID, event.TopicID, event.TopicID); err != nil {
+			Services.LogDBError(db, "updating topics", err)
+		}
 
 		refreshSubforumStats(db, event.SubforumID)
 		Events.Publish(db, Events.SubforumUpdated, Events.SubforumUpdatedEvent{SubforumID: event.SubforumID})

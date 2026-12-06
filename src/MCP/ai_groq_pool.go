@@ -2,10 +2,10 @@ package MCP
 
 import (
 	"cuento-backend/src/Entities"
+	"cuento-backend/src/Logging"
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"sort"
 )
@@ -85,7 +85,7 @@ func (p *GroqModelPool) selectModel(minSize Entities.AIModelSize, excluded []str
 	})
 
 	chosen := candidates[0]
-	log.Printf("Groq: selected model %s (context=%d)", chosen.ID, chosen.ContextWindow)
+	Logging.Infof("", "Groq: selected model %s (context=%d)", chosen.ID, chosen.ContextWindow)
 	return NewOpenAICompatClient(p.apiKey, chosen.ID, groqBaseURL)
 }
 

@@ -3,6 +3,7 @@ package EventHandlers
 import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Services"
 	"database/sql"
 	"fmt"
@@ -13,10 +14,14 @@ import (
 
 func refreshSubforumStats(db *sql.DB, subforumID int) {
 	var topicCount int
-	_ = db.QueryRow("SELECT COUNT(*) FROM topics WHERE subforum_id = ? AND status != ?", subforumID, Entities.DeletedTopic).Scan(&topicCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM topics WHERE subforum_id = ? AND status != ?", subforumID, Entities.DeletedTopic).Scan(&topicCount); err != nil {
+		Services.LogDBError(db, "querying topics", err)
+	}
 
 	var postCount int
-	_ = db.QueryRow("SELECT COUNT(*) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE t.subforum_id = ? AND COALESCE(p.is_deleted, 0) != 1 AND t.status != ?", subforumID, Entities.DeletedTopic).Scan(&postCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM posts p JOIN topics t ON p.topic_id = t.id WHERE t.subforum_id = ? AND COALESCE(p.is_deleted, 0) != 1 AND t.status != ?", subforumID, Entities.DeletedTopic).Scan(&postCount); err != nil {
+		Services.LogDBError(db, "querying posts", err)
+	}
 
 	var lastPostID *int64
 	var lastPostTopicID *int64
@@ -39,26 +44,32 @@ func refreshSubforumStats(db *sql.DB, subforumID int) {
 		var lastTopicName *string
 		err2 := db.QueryRow("SELECT id, name FROM topics WHERE subforum_id = ? AND status != ? ORDER BY date_created DESC LIMIT 1", subforumID, Entities.DeletedTopic).Scan(&lastTopicID, &lastTopicName)
 		if err2 == sql.ErrNoRows {
-			_, _ = db.Exec(`UPDATE subforums SET topic_number = 0, post_number = 0,
+			if _, err := db.Exec(`UPDATE subforums SET topic_number = 0, post_number = 0,
 				last_post_topic_id = NULL, last_post_topic_name = NULL,
 				last_post_id = NULL, date_last_post = NULL,
 				last_post_author_user_name = NULL, show_last_topic = NULL
-				WHERE id = ?`, subforumID)
+				WHERE id = ?`, subforumID); err != nil {
+				Services.LogDBError(db, "updating subforums", err)
+			}
 		} else if err2 == nil {
-			_, _ = db.Exec(`UPDATE subforums SET topic_number = ?, post_number = ?,
+			if _, err := db.Exec(`UPDATE subforums SET topic_number = ?, post_number = ?,
 				last_post_topic_id = ?, last_post_topic_name = ?,
 				last_post_id = NULL, date_last_post = NULL,
 				last_post_author_user_name = NULL, show_last_topic = true
-				WHERE id = ?`, topicCount, postCount, lastTopicID, lastTopicName, subforumID)
+				WHERE id = ?`, topicCount, postCount, lastTopicID, lastTopicName, subforumID); err != nil {
+				Services.LogDBError(db, "updating subforums", err)
+			}
 		}
 	} else if err == nil {
-		_, _ = db.Exec(`UPDATE subforums SET topic_number = ?, post_number = ?,
+		if _, err := db.Exec(`UPDATE subforums SET topic_number = ?, post_number = ?,
 			last_post_topic_id = ?, last_post_topic_name = ?,
 			last_post_id = ?, date_last_post = ?,
 			last_post_author_user_name = ?, show_last_topic = false
 			WHERE id = ?`,
 			topicCount, postCount, lastPostTopicID, lastPostTopicName,
-			lastPostID, lastPostDate, lastPostAuthor, subforumID)
+			lastPostID, lastPostDate, lastPostAuthor, subforumID); err != nil {
+			Services.LogDBError(db, "updating subforums", err)
+		}
 	}
 }
 
@@ -94,7 +105,7 @@ func RegisterTopicEventHandlers() {
 			return
 		}
 		if _, err := MarkTopicPostsDeleted(db, event.TopicIDs); err != nil {
-			fmt.Printf("Error soft-deleting posts of deleted topics: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error soft-deleting posts of deleted topics: %v", err)
 		}
 	})
 
@@ -105,7 +116,7 @@ func RegisterTopicEventHandlers() {
 			return
 		}
 		if err := CountCreatedTopic(db, event); err != nil {
-			fmt.Printf("Error counting created topic %d: %v\n", event.TopicID, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error counting created topic %d: %v", event.TopicID, err)
 			return
 		}
 		Events.Publish(db, Events.SubforumUpdated, Events.SubforumUpdatedEvent{SubforumID: event.SubforumID})
@@ -158,10 +169,12 @@ func RegisterTopicEventHandlers() {
 			noHighlight := false
 			var h bool
 			if uid != 0 {
-				_ = db.QueryRow(
+				if err := db.QueryRow(
 					"SELECT hide_new_posts_index FROM user_subforum_settings WHERE user_id = ? AND subforum_id = ?",
 					uid, event.SubforumID,
-				).Scan(&h)
+				).Scan(&h); err != nil {
+					Services.LogDBError(db, "querying user_subforum_settings", err)
+				}
 				noHighlight = h
 			}
 			Services.SiteFor(db).Hub.SendNotification(uid, map[string]interface{}{

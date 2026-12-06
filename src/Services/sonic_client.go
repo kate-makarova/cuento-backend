@@ -4,10 +4,10 @@ import (
 	"cuento-backend/config"
 	"database/sql"
 	"fmt"
-	"log"
 	"strconv"
 	"strings"
 
+	"cuento-backend/src/Logging"
 	"github.com/expectedsh/go-sonic/sonic"
 )
 
@@ -28,13 +28,13 @@ func InitSonic() {
 	// Verify connectivity via a control connection
 	c, err := sonic.NewControl(cfg.Host, cfg.Port, cfg.Password)
 	if err != nil {
-		log.Printf("Warning: could not connect to Sonic at %s:%d — search will be unavailable: %v", cfg.Host, cfg.Port, err)
+		Logging.Warnf("", "could not connect to Sonic at %s:%d — search will be unavailable: %v", cfg.Host, cfg.Port, err)
 		return
 	}
 	_ = c.Quit()
 
 	sonicCfg = cfg
-	log.Printf("Successfully connected to Sonic at %s:%d", cfg.Host, cfg.Port)
+	Logging.Infof("", "Successfully connected to Sonic at %s:%d", cfg.Host, cfg.Port)
 }
 
 func SonicAvailable() bool {

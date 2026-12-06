@@ -21,7 +21,7 @@ type CharacterProfilePreviewRequest struct {
 func PreviewCharacterProfile(c *gin.Context, db *sql.DB) {
 	var req CharacterProfilePreviewRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -35,12 +35,12 @@ func PreviewCharacterProfile(c *gin.Context, db *sql.DB) {
 		Values:      profileFieldContents(req.CustomFields),
 	}, localizer, db)
 	if errors.Is(err, sql.ErrNoRows) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Character not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Character not found")
 		c.Abort()
 		return
 	}
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to build profile preview: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to build profile preview: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -66,7 +66,7 @@ func profileFieldContents(customFields map[string]interface{}) map[string]interf
 func rejectProfileForbiddenTags(c *gin.Context, db *sql.DB, values map[string]interface{}, signature string) bool {
 	bbErr, err := Services.FindProfileForbiddenTag(values, signature, db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to check profile tags: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check profile tags: "+err.Error())
 		c.Abort()
 		return true
 	}
@@ -74,7 +74,7 @@ func rejectProfileForbiddenTags(c *gin.Context, db *sql.DB, values map[string]in
 		return false
 	}
 	Services.LocalizeBBCodeError(bbErr, Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang))
-	_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: bbErr.Message})
+	Middlewares.Fail(c, http.StatusBadRequest, bbErr.Message)
 	c.Abort()
 	return true
 }

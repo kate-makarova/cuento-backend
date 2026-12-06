@@ -36,7 +36,7 @@ func GetStandardWarnings(c *gin.Context, db *sql.DB) {
 
 	rows, err := db.Query("SELECT id, locale, name, description, rating_language, rating_violence, rating_sex FROM standard_warnings WHERE locale = ? ORDER BY id", locale)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get standard warnings: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get standard warnings: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -46,7 +46,7 @@ func GetStandardWarnings(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var w Entities.StandardWarning
 		if err := rows.Scan(&w.Id, &w.Locale, &w.Name, &w.Description, &w.RatingLanguage, &w.RatingViolence, &w.RatingSex); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan standard warning: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan standard warning: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -63,7 +63,7 @@ func GetStandardWarnings(c *gin.Context, db *sql.DB) {
 func GetEpisodeWarnings(c *gin.Context, db *sql.DB) {
 	episodeId, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid episode id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode id")
 		c.Abort()
 		return
 	}
@@ -77,7 +77,7 @@ func GetEpisodeWarnings(c *gin.Context, db *sql.DB) {
 		ORDER BY sw.id
 	`, episodeId, locale)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to get episode warnings: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get episode warnings: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -87,7 +87,7 @@ func GetEpisodeWarnings(c *gin.Context, db *sql.DB) {
 	for rows.Next() {
 		var w Entities.StandardWarning
 		if err := rows.Scan(&w.Id, &w.Locale, &w.Name, &w.Description, &w.RatingLanguage, &w.RatingViolence, &w.RatingSex); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to scan warning: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan warning: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -104,7 +104,7 @@ func GetEpisodeWarnings(c *gin.Context, db *sql.DB) {
 func CreateStandardWarning(c *gin.Context, db *sql.DB) {
 	var req CreateStandardWarningRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -114,7 +114,7 @@ func CreateStandardWarning(c *gin.Context, db *sql.DB) {
 		id = *req.Id
 	} else {
 		if err := db.QueryRow("SELECT COALESCE(MAX(id), 0) + 1 FROM standard_warnings").Scan(&id); err != nil {
-			_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to generate warning id: " + err.Error()})
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to generate warning id: "+err.Error())
 			c.Abort()
 			return
 		}
@@ -124,7 +124,7 @@ func CreateStandardWarning(c *gin.Context, db *sql.DB) {
 		"INSERT INTO standard_warnings (id, locale, name, description, rating_language, rating_violence, rating_sex) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		id, req.Locale, req.Name, req.Description, req.RatingLanguage, req.RatingViolence, req.RatingSex,
 	); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to create standard warning: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create standard warning: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -143,7 +143,7 @@ func CreateStandardWarning(c *gin.Context, db *sql.DB) {
 func UpdateStandardWarning(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
@@ -151,7 +151,7 @@ func UpdateStandardWarning(c *gin.Context, db *sql.DB) {
 
 	var req UpdateStandardWarningRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request body: " + err.Error()})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -188,14 +188,14 @@ func UpdateStandardWarning(c *gin.Context, db *sql.DB) {
 	args = append(args, id, locale)
 	res, err := db.Exec("UPDATE standard_warnings SET "+strings.Join(setClauses, ", ")+" WHERE id = ? AND locale = ?", args...)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to update standard warning: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update standard warning: "+err.Error())
 		c.Abort()
 		return
 	}
 
 	affected, _ := res.RowsAffected()
 	if affected == 0 {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Standard warning not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Standard warning not found")
 		c.Abort()
 		return
 	}
@@ -206,7 +206,7 @@ func UpdateStandardWarning(c *gin.Context, db *sql.DB) {
 func DeleteStandardWarning(c *gin.Context, db *sql.DB) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid id"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid id")
 		c.Abort()
 		return
 	}
@@ -214,13 +214,13 @@ func DeleteStandardWarning(c *gin.Context, db *sql.DB) {
 
 	var exists bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM standard_warnings WHERE id = ? AND locale = ?)", id, locale).Scan(&exists); err != nil || !exists {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusNotFound, Message: "Standard warning not found"})
+		Middlewares.Fail(c, http.StatusNotFound, "Standard warning not found")
 		c.Abort()
 		return
 	}
 
 	if _, err := db.Exec("DELETE FROM standard_warnings WHERE id = ? AND locale = ?", id, locale); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to delete standard warning: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete standard warning: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -228,7 +228,9 @@ func DeleteStandardWarning(c *gin.Context, db *sql.DB) {
 	// Clean up episode references only if no locales remain for this id
 	var remaining int
 	if err := db.QueryRow("SELECT COUNT(*) FROM standard_warnings WHERE id = ?", id).Scan(&remaining); err == nil && remaining == 0 {
-		_, _ = db.Exec("DELETE FROM episode_warnings WHERE warning_id = ?", id)
+		if _, err := db.Exec("DELETE FROM episode_warnings WHERE warning_id = ?", id); err != nil {
+			Services.LogDBError(db, "deleting from episode_warnings", err)
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Standard warning deleted"})

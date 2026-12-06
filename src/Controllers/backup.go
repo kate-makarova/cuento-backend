@@ -13,7 +13,7 @@ import (
 
 func BackupDB(c *gin.Context) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Forbidden"})
+		Middlewares.Fail(c, http.StatusForbidden, "Forbidden")
 		c.Abort()
 		return
 	}
@@ -24,28 +24,28 @@ func BackupDB(c *gin.Context) {
 	c.Status(http.StatusOK)
 
 	if err := Services.MysqldumpToWriter(Services.SiteFrom(c).DB, c.Writer); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Backup failed: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Backup failed: "+err.Error())
 		c.Abort()
 	}
 }
 
 func RestoreDB(c *gin.Context) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Forbidden"})
+		Middlewares.Fail(c, http.StatusForbidden, "Forbidden")
 		c.Abort()
 		return
 	}
 
 	file, _, err := c.Request.FormFile("file")
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "SQL file is required"})
+		Middlewares.Fail(c, http.StatusBadRequest, "SQL file is required")
 		c.Abort()
 		return
 	}
 	defer file.Close()
 
 	if err := Services.MysqlRestoreFromReader(Services.SiteFrom(c).DB, file); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Restore failed: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Restore failed: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -54,9 +54,9 @@ func RestoreDB(c *gin.Context) {
 }
 
 type BackupFileResponse struct {
-	ID                  string `json:"id"`
-	Name                string `json:"name"`
-	CreatedTime         string `json:"created_time"`
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
+	CreatedTime          string `json:"created_time"`
 	CreatedTimeLocalized string `json:"created_time_localized,omitempty"`
 }
 
@@ -75,14 +75,14 @@ type GDriveBackupSettings struct {
 
 func GetGDriveBackupSettings(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Forbidden"})
+		Middlewares.Fail(c, http.StatusForbidden, "Forbidden")
 		c.Abort()
 		return
 	}
 
 	row, err := Services.GetBackupSettings(db)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to load settings"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load settings")
 		c.Abort()
 		return
 	}
@@ -134,14 +134,14 @@ type UpdateGDriveBackupSettingsRequest struct {
 
 func UpdateGDriveBackupSettings(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Forbidden"})
+		Middlewares.Fail(c, http.StatusForbidden, "Forbidden")
 		c.Abort()
 		return
 	}
 
 	var req UpdateGDriveBackupSettingsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Invalid request"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request")
 		c.Abort()
 		return
 	}
@@ -154,7 +154,7 @@ func UpdateGDriveBackupSettings(c *gin.Context, db *sql.DB) {
 	}
 
 	if err := Services.SaveBackupSettings(req.Enabled, req.Frequency, req.Keep, req.FolderID, req.ClientID, req.ClientSecret, req.RefreshToken, db); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Failed to save settings"})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save settings")
 		c.Abort()
 		return
 	}
@@ -164,14 +164,14 @@ func UpdateGDriveBackupSettings(c *gin.Context, db *sql.DB) {
 
 func DownloadGDriveBackup(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Forbidden"})
+		Middlewares.Fail(c, http.StatusForbidden, "Forbidden")
 		c.Abort()
 		return
 	}
 
 	fileID := c.Param("fileId")
 	if fileID == "" {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusBadRequest, Message: "Missing file ID"})
+		Middlewares.Fail(c, http.StatusBadRequest, "Missing file ID")
 		c.Abort()
 		return
 	}
@@ -179,7 +179,7 @@ func DownloadGDriveBackup(c *gin.Context, db *sql.DB) {
 	provider := Services.NewGDriveProvider(db)
 	reader, filename, err := provider.Download(fileID)
 	if err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Download failed: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Download failed: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -193,12 +193,12 @@ func DownloadGDriveBackup(c *gin.Context, db *sql.DB) {
 
 func TriggerGDriveBackup(c *gin.Context, db *sql.DB) {
 	if !Services.IsSuperuser(c) {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusForbidden, Message: "Forbidden"})
+		Middlewares.Fail(c, http.StatusForbidden, "Forbidden")
 		c.Abort()
 		return
 	}
 	if err := Services.RunCloudBackup(db); err != nil {
-		_ = c.Error(&Middlewares.AppError{Code: http.StatusInternalServerError, Message: "Backup failed: " + err.Error()})
+		Middlewares.Fail(c, http.StatusInternalServerError, "Backup failed: "+err.Error())
 		c.Abort()
 		return
 	}

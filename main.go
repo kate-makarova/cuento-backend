@@ -6,12 +6,15 @@ import (
 	"cuento-backend/src/EventHandlers"
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Features"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/MCP"
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Router"
 	"cuento-backend/src/Services"
-	"fmt"
+	"io"
+	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -19,6 +22,14 @@ import (
 )
 
 func main() {
+	if err := Logging.Init(Logging.DefaultDir); err != nil {
+		panic(err.Error())
+	}
+	Logging.StartRetention(Logging.DefaultDir)
+	// Gin's route listing and debug notes stay out of the log; its warnings go to it.
+	gin.DefaultWriter = io.Discard
+	gin.DefaultErrorWriter = log.Writer()
+
 	if err := Services.InitSites(); err != nil {
 		panic(err.Error())
 	}
@@ -39,13 +50,14 @@ func main() {
 	// Start MCP Server
 	go func() {
 		if err := MCP.StartMCPServer(":8081"); err != nil {
-			fmt.Printf("MCP server error: %v\n", err)
+			Logging.Errorf("", "MCP server stopped: %v", err)
 		}
 	}()
 
 	startActivityCleanup()
 
-	r := gin.Default()
+	r := gin.New()
+	r.Use(Middlewares.RecoveryMiddleware())
 	if err := r.SetTrustedProxies(Middlewares.TrustedProxies()); err != nil {
 		panic("invalid TRUSTED_PROXIES: " + err.Error())
 	}
@@ -237,6 +249,18 @@ func main() {
 	publicRouter.GET("/faction-children/:parent_id/get", "Get child factions by parent ID", func(c *gin.Context) {
 		Controllers.GetFactionChildren(c, Services.SiteFrom(c).DB)
 	})
+	optionalAuthRouter.GET("/faction/:faction_id", "Get a faction for its public page", func(c *gin.Context) {
+		Controllers.GetFactionPage(c, Services.SiteFrom(c).DB)
+	})
+	optionalAuthRouter.GET("/chronologies", "List chronologies, optionally of one faction", func(c *gin.Context) {
+		Controllers.ListChronologies(c, Services.SiteFrom(c).DB)
+	})
+	optionalAuthRouter.GET("/chronology/:id", "Get a chronology", func(c *gin.Context) {
+		Controllers.GetChronology(c, Services.SiteFrom(c).DB)
+	})
+	optionalAuthRouter.GET("/chronology/:id/events", "Get a page of a chronology's events", func(c *gin.Context) {
+		Controllers.GetChronologyEvents(c, Services.SiteFrom(c).DB)
+	})
 	publicRouter.GET("/draft/:session_key/main_style.css", "Get main CSS content for a design draft by session key", func(c *gin.Context) {
 		Controllers.GetDesignDraftMainCss(c, Services.SiteFrom(c).DB)
 	})
@@ -423,6 +447,27 @@ func main() {
 	})
 	protectedRouter.GET("/faction/delete/:id", "Delete faction by ID", func(c *gin.Context) {
 		Controllers.DeleteFaction(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology/create", "Create a chronology", func(c *gin.Context) {
+		Controllers.CreateChronology(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology/update/:id", "Update a chronology", func(c *gin.Context) {
+		Controllers.UpdateChronology(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology/delete/:id", "Delete a chronology", func(c *gin.Context) {
+		Controllers.DeleteChronology(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/chronology/:id/episode-values/:episode_id", "Get which event values a scene provides for a chronology", func(c *gin.Context) {
+		Controllers.GetChronologyEpisodeValues(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology/:id/event/create", "Add an event to a chronology", func(c *gin.Context) {
+		Controllers.CreateChronologyEvent(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology-event/update/:id", "Update a chronology event", func(c *gin.Context) {
+		Controllers.UpdateChronologyEvent(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/chronology-event/delete/:id", "Delete a chronology event", func(c *gin.Context) {
+		Controllers.DeleteChronologyEvent(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.POST("/global-settings/update", "Update global settings", func(c *gin.Context) {
 		Controllers.UpdateGlobalSettings(c, Services.SiteFrom(c).DB)
@@ -1005,6 +1050,12 @@ func main() {
 	publicRouter.POST("/factions/free-format-date", "Get free format date templates for factions by character IDs", func(c *gin.Context) {
 		Controllers.GetFactionFreeFormatDateByCharacters(c, Services.SiteFrom(c).DB)
 	})
+	publicRouter.GET("/calendars", "List calendar (free format date setting) ids and names", func(c *gin.Context) {
+		Controllers.ListFreeFormatDateSettingOptions(c, Services.SiteFrom(c).DB)
+	})
+	publicRouter.GET("/calendar/:id", "Get a calendar (free format date setting)", func(c *gin.Context) {
+		Controllers.GetFreeFormatDateSetting(c, Services.SiteFrom(c).DB)
+	})
 	publicRouter.GET("/faction-settings/list", "Get list of all faction settings ordered by level", func(c *gin.Context) {
 		Controllers.GetFactionSettings(c, Services.SiteFrom(c).DB)
 	})
@@ -1319,7 +1370,11 @@ func main() {
 		Controllers.HandleWebSocket(c, Services.SiteFrom(c).DB)
 	})
 
-	r.Run() // listen and serve on 0.0.0.0:8080
+	Logging.Infof("", "server starting on :8080")
+	if err := r.Run(); err != nil { // listen and serve on 0.0.0.0:8080
+		Logging.Errorf("", "server stopped: %v", err)
+		os.Exit(1)
+	}
 }
 
 // startSite starts the background work of one forum.

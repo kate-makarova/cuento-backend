@@ -2,8 +2,8 @@ package Services
 
 import (
 	"context"
+	"cuento-backend/src/Logging"
 	"database/sql"
-	"log"
 	"time"
 )
 
@@ -22,11 +22,11 @@ func cleanPublishedPostDrafts(db *sql.DB) {
 		  AND date_created < NOW() - INTERVAL 1 MONTH
 	`)
 	if err != nil {
-		log.Printf("Draft cleanup: %v", err)
+		Logging.Errorf(InstanceOf(db), "Draft cleanup: %v", err)
 		return
 	}
 	n, _ := res.RowsAffected()
 	if n > 0 {
-		log.Printf("Draft cleanup: deleted %d published post drafts", n)
+		Logging.Infof(InstanceOf(db), "Draft cleanup: deleted %d published post drafts", n)
 	}
 }

@@ -5,10 +5,10 @@ import (
 	"cuento-backend/config"
 	"database/sql"
 	"fmt"
-	"log"
 	"strconv"
 	"strings"
 
+	"cuento-backend/src/Logging"
 	openai "github.com/openai/openai-go"
 	"github.com/openai/openai-go/option"
 	"github.com/qdrant/go-client/qdrant"
@@ -63,14 +63,14 @@ func InitQdrant() {
 		APIKey: cfg.APIKey,
 	})
 	if err != nil {
-		log.Printf("Warning: could not connect to Qdrant at %s:%d: %v", cfg.Host, cfg.Port, err)
+		Logging.Warnf("", "could not connect to Qdrant at %s:%d: %v", cfg.Host, cfg.Port, err)
 		return
 	}
 	for _, site := range ready {
 		ensureQdrantCollections(client, site)
 	}
 	qdrantClient = client
-	log.Printf("Qdrant initialized at %s:%d", cfg.Host, cfg.Port)
+	Logging.Infof("", "Qdrant initialized at %s:%d", cfg.Host, cfg.Port)
 }
 
 // initEmbedder configures site.embedder from the site's ai_api_key and ai_name settings.
@@ -78,7 +78,7 @@ func InitQdrant() {
 func initEmbedder(site *Site) bool {
 	aiKey, err := GetGlobalSetting("ai_api_key", site.DB)
 	if err != nil || aiKey == "" {
-		log.Printf("Warning: ai_api_key not set in settings — Qdrant vector search will be unavailable")
+		Logging.Warnf(site.Name, "ai_api_key not set in settings — Qdrant vector search will be unavailable")
 		return false
 	}
 
@@ -87,7 +87,7 @@ func initEmbedder(site *Site) bool {
 	if baseURL, ok := OpenAIBaseURLs[aiName]; ok && baseURL != "" {
 		opts = append(opts, option.WithBaseURL(baseURL))
 	} else if _, supported := OpenAIBaseURLs[aiName]; !supported {
-		log.Printf("Warning: ai_name=%q does not support OpenAI-compatible embeddings — Qdrant vector search will be unavailable", aiName)
+		Logging.Warnf(site.Name, "ai_name=%q does not support OpenAI-compatible embeddings — Qdrant vector search will be unavailable", aiName)
 		return false
 	}
 	site.embedder = embedder{
@@ -108,15 +108,15 @@ func ensureQdrantCollections(client *qdrant.Client, site *Site) {
 		name := site.QdrantCollection(bucket)
 		exists, err := client.CollectionExists(ctx, name)
 		if err != nil {
-			log.Printf("Warning: could not check Qdrant collection %s: %v", name, err)
+			Logging.Warnf(site.Name, "could not check Qdrant collection %s: %v", name, err)
 			continue
 		}
 		if exists {
 			info, err := client.GetCollectionInfo(ctx, name)
 			if err == nil && info.GetConfig().GetParams().GetVectorsConfig().GetParams().GetSize() != dims {
-				log.Printf("Qdrant collection %s has wrong dimensions, recreating", name)
+				Logging.Warnf(site.Name, "Qdrant collection %s has wrong dimensions, recreating", name)
 				if err := client.DeleteCollection(ctx, name); err != nil {
-					log.Printf("Warning: could not delete Qdrant collection %s: %v", name, err)
+					Logging.Warnf(site.Name, "could not delete Qdrant collection %s: %v", name, err)
 					continue
 				}
 				exists = false
@@ -130,7 +130,7 @@ func ensureQdrantCollections(client *qdrant.Client, site *Site) {
 					Distance: qdrant.Distance_Cosine,
 				}),
 			}); err != nil {
-				log.Printf("Warning: could not create Qdrant collection %s: %v", name, err)
+				Logging.Warnf(site.Name, "could not create Qdrant collection %s: %v", name, err)
 				continue
 			}
 		}

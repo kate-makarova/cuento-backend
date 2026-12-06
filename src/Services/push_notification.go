@@ -4,8 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
 
+	"cuento-backend/src/Logging"
 	webpush "github.com/SherClockHolmes/webpush-go"
 )
 
@@ -56,7 +56,7 @@ func SendPushToUser(db *sql.DB, userID int, notificationType, title, message str
 		"SELECT endpoint, p256dh, auth FROM user_push_subscriptions WHERE user_id = ?", userID,
 	)
 	if err != nil {
-		log.Printf("SendPushToUser: loading subscriptions for user %d: %v", userID, err)
+		Logging.Errorf(InstanceOf(db), "SendPushToUser: loading subscriptions for user %d: %v", userID, err)
 		return
 	}
 	defer rows.Close()
@@ -90,16 +90,18 @@ func SendPushToUser(db *sql.DB, userID int, notificationType, title, message str
 			Urgency:         webpush.UrgencyHigh,
 		})
 		if err != nil {
-			log.Printf("SendPushToUser: sending to user %d endpoint %s: %v", userID, endpoint, err)
+			Logging.Errorf(InstanceOf(db), "SendPushToUser: sending to user %d endpoint %s: %v", userID, endpoint, err)
 			continue
 		}
 		resp.Body.Close()
 		// Remove expired/invalid subscriptions (410 Gone, 404 Not Found).
 		if resp.StatusCode == 410 || resp.StatusCode == 404 {
-			db.Exec(
+			if _, err := db.Exec(
 				"DELETE FROM user_push_subscriptions WHERE user_id = ? AND endpoint = ?",
 				userID, endpoint,
-			)
+			); err != nil {
+				LogDBError(db, "deleting from user_push_subscriptions", err)
+			}
 		}
 	}
 }

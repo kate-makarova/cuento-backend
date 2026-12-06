@@ -3,10 +3,10 @@ package Services
 import (
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"os"
 	"strings"
 
+	"cuento-backend/src/Logging"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"golang.org/x/text/language"
 )
@@ -30,7 +30,7 @@ func ReloadI18n() error {
 	for _, entry := range entries {
 		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".json") {
 			if _, err := bundle.LoadMessageFile(i18nLocalesDir + "/" + entry.Name()); err != nil {
-				fmt.Printf("[i18n] skipping %s: %v\n", entry.Name(), err)
+				Logging.Warnf("", "[i18n] skipping %s: %v", entry.Name(), err)
 			}
 		}
 	}

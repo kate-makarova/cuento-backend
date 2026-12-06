@@ -2,6 +2,7 @@ package Services
 
 import (
 	"bytes"
+	"cuento-backend/src/Logging"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -110,7 +111,7 @@ func UploadImageToImgbb(imageData []byte, db *sql.DB) (*ImageUploadResult, error
 	}
 
 	if !imgbbResp.Success {
-		fmt.Printf("imgbb error response: %s\n", string(respBody))
+		Logging.Errorf(InstanceOf(db), "imgbb error response: %s", string(respBody))
 		return nil, fmt.Errorf("imgbb upload failed with status %d", imgbbResp.Status)
 	}
 

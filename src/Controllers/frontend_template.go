@@ -21,7 +21,7 @@ type frontendComponentResponse struct {
 }
 
 func abortTemplateRequest(c *gin.Context, code int, message string) {
-	_ = c.Error(&Middlewares.AppError{Code: code, Message: message})
+	Middlewares.Fail(c, code, message)
 	c.Abort()
 }
 

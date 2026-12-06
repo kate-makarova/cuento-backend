@@ -4,6 +4,7 @@ import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Features"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Services"
 	"database/sql"
 	"fmt"
@@ -32,10 +33,12 @@ func RegisterPostEventHandlers() {
 		userIDs := Services.SiteFor(db).Hub.GetUserIDsOnPage("topic", topicIDStr)
 
 		var totalPosts int
-		db.QueryRow(
+		if err := db.QueryRow(
 			"SELECT COUNT(*) FROM posts WHERE topic_id = ? AND (is_deleted IS NULL OR is_deleted != 1)",
 			event.TopicID,
-		).Scan(&totalPosts)
+		).Scan(&totalPosts); err != nil {
+			Services.LogDBError(db, "querying posts", err)
+		}
 
 		// Render base HTML once (parse + NPC resolution + linkify), then apply hide blocks per user
 		domain, _ := Services.GetGlobalSetting("domain", db)
@@ -102,7 +105,7 @@ func RegisterPostEventHandlers() {
 			event.Post.DateCreated, *event.Post.CharacterProfile.CharacterId,
 		)
 		if err != nil {
-			fmt.Printf("Error updating character stats: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating character stats: %v", err)
 		}
 	})
 
@@ -115,7 +118,7 @@ func RegisterPostEventHandlers() {
 
 		postCount, isGame, err := IncrementUserPostCount(db, event)
 		if err != nil {
-			fmt.Printf("Error updating user post count: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating user post count: %v", err)
 			return
 		}
 
@@ -160,7 +163,7 @@ func RegisterPostEventHandlers() {
 			// A deleted post lowers the count, so the same count can be reached again: pay it once.
 			if paid, err := MilestoneAlreadyPaid(db, event.UserID, milestones.keys(), postCount); err != nil || paid {
 				if err != nil {
-					fmt.Printf("Error checking paid milestones: %v\n", err)
+					Logging.Errorf(Services.InstanceOf(db), "Error checking paid milestones: %v", err)
 				}
 				return
 			}
@@ -173,23 +176,25 @@ func RegisterPostEventHandlers() {
 
 			tx, err := db.Begin()
 			if err != nil {
-				fmt.Printf("Error starting milestone transaction: %v\n", err)
+				Logging.Errorf(Services.InstanceOf(db), "Error starting milestone transaction: %v", err)
 				return
 			}
 			defer tx.Rollback()
 
 			if err := recordCurrencyTransaction(tx, event.UserID, Features.CurrencyTransactionIncome, amount, m.key, map[string]int{"post_count": postCount}); err != nil {
-				fmt.Printf("Error awarding milestone currency: %v\n", err)
+				Logging.Errorf(Services.InstanceOf(db), "Error awarding milestone currency: %v", err)
 				return
 			}
 
 			if err := tx.Commit(); err != nil {
-				fmt.Printf("Error committing milestone transaction: %v\n", err)
+				Logging.Errorf(Services.InstanceOf(db), "Error committing milestone transaction: %v", err)
 				return
 			}
 
 			var newTotal int
-			_ = db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", event.UserID).Scan(&newTotal)
+			if err := db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", event.UserID).Scan(&newTotal); err != nil {
+				Services.LogDBError(db, "querying currency_user_account", err)
+			}
 
 			Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 				UserID:  event.UserID,
@@ -240,7 +245,7 @@ func RegisterPostEventHandlers() {
 		`
 		rows, err := db.Query(query, event.TopicID, event.Post.AuthorUserId)
 		if err != nil {
-			fmt.Printf("Error fetching episode participants: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error fetching episode participants: %v", err)
 			return
 		}
 		defer rows.Close()
@@ -286,24 +291,30 @@ func RegisterPostEventHandlers() {
 		// 1. Determine topic type.
 		var topicType Entities.TopicType
 		if err := db.QueryRow("SELECT type FROM topics WHERE id = ?", event.TopicID).Scan(&topicType); err != nil {
-			fmt.Printf("Error fetching topic type on post delete: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error fetching topic type on post delete: %v", err)
 			return
 		}
 
 		// 2. Decrement global stats.
-		_, _ = db.Exec("UPDATE global_stats SET stat_value = GREATEST(stat_value - 1, 0) WHERE stat_name = 'total_post_number'")
+		if _, err := db.Exec("UPDATE global_stats SET stat_value = GREATEST(stat_value - 1, 0) WHERE stat_name = 'total_post_number'"); err != nil {
+			Services.LogDBError(db, "updating global_stats", err)
+		}
 		if topicType == Entities.EpisodeTopic {
-			_, _ = db.Exec("UPDATE global_stats SET stat_value = GREATEST(stat_value - 1, 0) WHERE stat_name = 'total_episode_post_number'")
+			if _, err := db.Exec("UPDATE global_stats SET stat_value = GREATEST(stat_value - 1, 0) WHERE stat_name = 'total_episode_post_number'"); err != nil {
+				Services.LogDBError(db, "updating global_stats", err)
+			}
 		}
 
 		// 3. Recalculate topic stats (post count + last post).
-		_, _ = db.Exec(`
+		if _, err := db.Exec(`
 			UPDATE topics SET
 				post_number            = (SELECT COUNT(*) FROM posts WHERE topic_id = ? AND COALESCE(is_deleted, 0) != 1),
 				date_last_post         = (SELECT MAX(date_created) FROM posts WHERE topic_id = ? AND COALESCE(is_deleted, 0) != 1),
 				last_post_author_user_id = (SELECT author_user_id FROM posts WHERE topic_id = ? AND COALESCE(is_deleted, 0) != 1 ORDER BY date_created DESC LIMIT 1)
 			WHERE id = ?`,
-			event.TopicID, event.TopicID, event.TopicID, event.TopicID)
+			event.TopicID, event.TopicID, event.TopicID, event.TopicID); err != nil {
+			Services.LogDBError(db, "updating topics", err)
+		}
 
 		// 4. Recalculate subforum stats (post count + last post).
 		refreshSubforumStats(db, event.SubforumID)
@@ -311,9 +322,13 @@ func RegisterPostEventHandlers() {
 
 		// 5. Decrement author's post count.
 		if topicType == Entities.EpisodeTopic {
-			_, _ = db.Exec("UPDATE users SET total_posts = GREATEST(total_posts - 1, 0) WHERE id = ?", event.Post.AuthorUserId)
+			if _, err := db.Exec("UPDATE users SET total_posts = GREATEST(total_posts - 1, 0) WHERE id = ?", event.Post.AuthorUserId); err != nil {
+				Services.LogDBError(db, "updating users", err)
+			}
 		} else {
-			_, _ = db.Exec("UPDATE users SET total_general_posts = GREATEST(total_general_posts - 1, 0) WHERE id = ?", event.Post.AuthorUserId)
+			if _, err := db.Exec("UPDATE users SET total_general_posts = GREATEST(total_general_posts - 1, 0) WHERE id = ?", event.Post.AuthorUserId); err != nil {
+				Services.LogDBError(db, "updating users", err)
+			}
 		}
 
 		// 6. Decrement character post count (episode posts only).
@@ -325,7 +340,7 @@ func RegisterPostEventHandlers() {
 				WHERE p.id = ?`, event.Post.Id).Scan(&characterID)
 			if err == nil && characterID > 0 {
 				if err := DecrementCharacterPostStats(db, characterID); err != nil {
-					fmt.Printf("Error updating character stats on post delete: %v\n", err)
+					Logging.Errorf(Services.InstanceOf(db), "Error updating character stats on post delete: %v", err)
 				}
 			}
 		}
@@ -339,7 +354,7 @@ func RegisterPostEventHandlers() {
 		}
 		reversal, err := ReverseGamePostReward(db, event.Post.Id)
 		if err != nil {
-			fmt.Printf("Error reversing reward of deleted post %d: %v\n", event.Post.Id, err)
+			Logging.Errorf(Services.InstanceOf(db), "Error reversing reward of deleted post %d: %v", event.Post.Id, err)
 			return
 		}
 		if reversal == nil {
@@ -383,7 +398,7 @@ func RegisterPostEventHandlers() {
 				date_last_post = ?
 		`, event.Post.AuthorUserId, event.Post.DateCreated, event.Post.DateCreated)
 		if err != nil {
-			fmt.Printf("Error updating mask stats: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating mask stats: %v", err)
 		}
 
 		// The author's total_posts is incremented by the user post count subscriber, for masks too.
@@ -401,7 +416,7 @@ func RegisterPostEventHandlers() {
 
 		tx, err := db.Begin()
 		if err != nil {
-			fmt.Printf("Error starting mask currency transaction: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error starting mask currency transaction: %v", err)
 			return
 		}
 		defer tx.Rollback()
@@ -409,17 +424,19 @@ func RegisterPostEventHandlers() {
 		err = recordCurrencyTransaction(tx, event.Post.AuthorUserId, Features.CurrencyTransactionIncome, amount, "currency_income_game_post",
 			map[string]int{"topic_id": int(event.TopicID), "post_id": event.Post.Id})
 		if err != nil {
-			fmt.Printf("Error writing mask currency transaction: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error writing mask currency transaction: %v", err)
 			return
 		}
 
 		if err := tx.Commit(); err != nil {
-			fmt.Printf("Error committing mask currency transaction: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error committing mask currency transaction: %v", err)
 			return
 		}
 
 		var newTotal int
-		_ = db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", event.Post.AuthorUserId).Scan(&newTotal)
+		if err := db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", event.Post.AuthorUserId).Scan(&newTotal); err != nil {
+			Services.LogDBError(db, "querying currency_user_account", err)
+		}
 
 		Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 			UserID:  event.Post.AuthorUserId,
@@ -471,7 +488,7 @@ func RegisterPostEventHandlers() {
 
 		tx, err := db.Begin()
 		if err != nil {
-			fmt.Printf("Error starting transaction for currency award: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error starting transaction for currency award: %v", err)
 			return
 		}
 		defer tx.Rollback()
@@ -479,17 +496,19 @@ func RegisterPostEventHandlers() {
 		err = recordCurrencyTransaction(tx, event.Post.AuthorUserId, Features.CurrencyTransactionIncome, amount, "currency_income_game_post",
 			map[string]int{"topic_id": int(event.TopicID), "post_id": event.Post.Id})
 		if err != nil {
-			fmt.Printf("Error writing currency transaction record: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error writing currency transaction record: %v", err)
 			return
 		}
 
 		if err := tx.Commit(); err != nil {
-			fmt.Printf("Error committing currency award transaction: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error committing currency award transaction: %v", err)
 			return
 		}
 
 		var newTotal int
-		_ = db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", event.Post.AuthorUserId).Scan(&newTotal)
+		if err := db.QueryRow("SELECT amount FROM currency_user_account WHERE user_id = ?", event.Post.AuthorUserId).Scan(&newTotal); err != nil {
+			Services.LogDBError(db, "querying currency_user_account", err)
+		}
 
 		Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 			UserID:  event.Post.AuthorUserId,
@@ -514,13 +533,15 @@ func RegisterPostEventHandlers() {
 
 		allTopicIDs := append(event.SourceTopicIDs, event.TargetTopicID)
 		for _, topicID := range allTopicIDs {
-			_, _ = db.Exec(`
+			if _, err := db.Exec(`
 				UPDATE topics SET
 					post_number              = (SELECT COUNT(*) FROM posts WHERE topic_id = ? AND COALESCE(is_deleted, 0) != 1),
 					date_last_post           = (SELECT MAX(date_created) FROM posts WHERE topic_id = ? AND COALESCE(is_deleted, 0) != 1),
 					last_post_author_user_id = (SELECT author_user_id FROM posts WHERE topic_id = ? AND COALESCE(is_deleted, 0) != 1 ORDER BY date_created DESC LIMIT 1)
 				WHERE id = ?`,
-				topicID, topicID, topicID, topicID)
+				topicID, topicID, topicID, topicID); err != nil {
+				Services.LogDBError(db, "updating topics", err)
+			}
 		}
 
 		// Mark target topic as full if the cap is now reached.
@@ -532,10 +553,12 @@ func RegisterPostEventHandlers() {
 			event.TargetTopicID,
 		).Scan(&targetPostNumber, &targetTopicName, &targetSubforumID); err == nil {
 			if targetPostNumber >= Entities.TopicPostCap {
-				_, _ = db.Exec(
+				if _, err := db.Exec(
 					"UPDATE topics SET status = ? WHERE id = ? AND status != ?",
 					Entities.FullTopic, event.TargetTopicID, Entities.FullTopic,
-				)
+				); err != nil {
+					Services.LogDBError(db, "updating topics", err)
+				}
 				Events.Publish(db, Events.TopicFull, Events.TopicFullEvent{
 					TopicID:    int64(event.TargetTopicID),
 					SubforumID: targetSubforumID,
@@ -564,15 +587,17 @@ func RegisterPostEventHandlers() {
 
 		if event.OldCharacterID != nil {
 			if err := DecrementCharacterPostStats(db, int64(*event.OldCharacterID)); err != nil {
-				fmt.Printf("Error updating old character stats on profile change: %v\n", err)
+				Logging.Errorf(Services.InstanceOf(db), "Error updating old character stats on profile change: %v", err)
 			}
 		}
 
 		if event.NewCharacterID != nil {
-			_, _ = db.Exec(
+			if _, err := db.Exec(
 				"UPDATE character_base SET total_posts = total_posts + 1, date_last_post = GREATEST(COALESCE(date_last_post, ?), ?) WHERE id = ?",
 				event.PostDateCreated, event.PostDateCreated, *event.NewCharacterID,
-			)
+			); err != nil {
+				Services.LogDBError(db, "updating character_base", err)
+			}
 		}
 	})
 
@@ -600,7 +625,7 @@ func CountCreatedPost(db *sql.DB, event Events.PostCreatedEvent) {
 	// 1. Update Global Stats
 	_, err := db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_post_number'")
 	if err != nil {
-		fmt.Printf("Error updating global post stats: %v\n", err)
+		Logging.Errorf(Services.InstanceOf(db), "Error updating global post stats: %v", err)
 	}
 
 	// Check if topic is an episode
@@ -609,7 +634,7 @@ func CountCreatedPost(db *sql.DB, event Events.PostCreatedEvent) {
 	if err == nil && topicType == Entities.EpisodeTopic {
 		_, err = db.Exec("UPDATE global_stats SET stat_value = stat_value + 1 WHERE stat_name = 'total_episode_post_number'")
 		if err != nil {
-			fmt.Printf("Error updating global episode post stats: %v\n", err)
+			Logging.Errorf(Services.InstanceOf(db), "Error updating global episode post stats: %v", err)
 		}
 	}
 
@@ -623,7 +648,7 @@ func CountCreatedPost(db *sql.DB, event Events.PostCreatedEvent) {
 		WHERE id = ?`,
 		event.Post.AuthorUserId, Entities.TopicPostCap, Entities.FullTopic, event.TopicID)
 	if err != nil {
-		fmt.Printf("Error updating topic stats: %v\n", err)
+		Logging.Errorf(Services.InstanceOf(db), "Error updating topic stats: %v", err)
 	}
 
 	var newPostNumber int
@@ -644,21 +669,21 @@ func CountCreatedPost(db *sql.DB, event Events.PostCreatedEvent) {
 	var username string
 	err = db.QueryRow("SELECT username FROM users WHERE id = ?", event.Post.AuthorUserId).Scan(&username)
 	if err != nil {
-		fmt.Printf("Error fetching username for stats: %v\n", err)
+		Logging.Errorf(Services.InstanceOf(db), "Error fetching username for stats: %v", err)
 		return
 	}
 
 	var topicTitle string
 	err = db.QueryRow("SELECT name FROM topics WHERE id = ?", event.TopicID).Scan(&topicTitle)
 	if err != nil {
-		fmt.Printf("Error fetching topic title for stats: %v\n", err)
+		Logging.Errorf(Services.InstanceOf(db), "Error fetching topic title for stats: %v", err)
 		return
 	}
 
 	_, err = db.Exec("UPDATE subforums SET post_number = COALESCE(post_number, 0) + 1, last_post_topic_id = ?, last_post_topic_name = ?, last_post_id = ?, date_last_post = NOW(), last_post_author_user_name = ?, show_last_topic = false WHERE id = ?",
 		event.TopicID, topicTitle, event.Post.Id, username, event.SubforumID)
 	if err != nil {
-		fmt.Printf("Error updating subforum stats: %v\n", err)
+		Logging.Errorf(Services.InstanceOf(db), "Error updating subforum stats: %v", err)
 	}
 
 	Events.Publish(db, Events.SubforumUpdated, Events.SubforumUpdatedEvent{SubforumID: event.SubforumID})

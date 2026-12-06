@@ -3,9 +3,9 @@ package EventHandlers
 import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Services"
 	"database/sql"
-	"fmt"
 )
 
 func RegisterAbsenceTimerEventHandlers() {
@@ -54,7 +54,7 @@ func RegisterAbsenceTimerEventHandlers() {
 			event.UserID, event.UserID, Entities.ActiveEpisode,
 		)
 		if err != nil {
-			fmt.Printf("UserAbsenceStarted: failed to query co-participants for user %d: %v\n", event.UserID, err)
+			Logging.Errorf(Services.InstanceOf(db), "UserAbsenceStarted: failed to query co-participants for user %d: %v", event.UserID, err)
 			return
 		}
 		defer rows.Close()

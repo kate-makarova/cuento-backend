@@ -13,8 +13,11 @@ func AddTopicActivityLog(db dbExecer, userID int, topicID int64, event string, o
 	if userID != 0 {
 		uid = userID
 	}
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"INSERT INTO topic_activity_log (user_id, topic_id, event, old_state, new_state) VALUES (?, ?, ?, ?, ?)",
 		uid, topicID, event, oldState, newState,
-	)
+	); err != nil {
+		sqlDB, _ := db.(*sql.DB) // nil for a transaction, which does not know its forum
+		LogDBError(sqlDB, "inserting into topic_activity_log", err)
+	}
 }

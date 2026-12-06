@@ -1,8 +1,8 @@
 package Services
 
 import (
+	"cuento-backend/src/Logging"
 	"database/sql"
-	"log"
 	"time"
 )
 
@@ -27,11 +27,13 @@ func recalculateAbsenceTimerStart(characterID int, db *sql.DB) {
 		WHERE cb.id = ?
 	`, characterID).Scan(&charStatus, &userID, &topicCreatedAt, &lastPost)
 	if err != nil {
-		log.Printf("AbsenceTimerStart: failed to load character %d: %v", characterID, err)
+		Logging.Errorf(InstanceOf(db), "AbsenceTimerStart: failed to load character %d: %v", characterID, err)
 		return
 	}
 	if charStatus != 0 { // not ActiveCharacter
-		_, _ = db.Exec("DELETE FROM absence_timer_start WHERE character_id = ?", characterID)
+		if _, err := db.Exec("DELETE FROM absence_timer_start WHERE character_id = ?", characterID); err != nil {
+			LogDBError(db, "deleting from absence_timer_start", err)
+		}
 		return
 	}
 
@@ -52,7 +54,7 @@ func recalculateAbsenceTimerStart(characterID int, db *sql.DB) {
 		WHERE ec.character_id = ? AND eb.episode_status = 0
 	`, characterID, characterID)
 	if err != nil {
-		log.Printf("AbsenceTimerStart: failed to query episodes for character %d: %v", characterID, err)
+		Logging.Errorf(InstanceOf(db), "AbsenceTimerStart: failed to query episodes for character %d: %v", characterID, err)
 		return
 	}
 
@@ -83,7 +85,7 @@ func recalculateAbsenceTimerStart(characterID int, db *sql.DB) {
 			startDate = topicCreatedAt
 		}
 		var lastClosure *time.Time
-		_ = db.QueryRow(`
+		if err := db.QueryRow(`
 			SELECT MAX(tal.date)
 			FROM topic_activity_log tal
 			JOIN episode_base eb ON eb.topic_id = tal.topic_id
@@ -91,7 +93,9 @@ func recalculateAbsenceTimerStart(characterID int, db *sql.DB) {
 			WHERE ec.character_id = ?
 			  AND tal.event = 'episode_status_changed'
 			  AND tal.new_state IN (1, 2)
-		`, characterID).Scan(&lastClosure)
+		`, characterID).Scan(&lastClosure); err != nil {
+			LogDBError(db, "querying topic_activity_log", err)
+		}
 		if lastClosure != nil && lastClosure.After(startDate) {
 			startDate = *lastClosure
 		}
@@ -108,7 +112,9 @@ func recalculateAbsenceTimerStart(characterID int, db *sql.DB) {
 			}
 		}
 		if allByCharacter {
-			_, _ = db.Exec("DELETE FROM absence_timer_start WHERE character_id = ?", characterID)
+			if _, err := db.Exec("DELETE FROM absence_timer_start WHERE character_id = ?", characterID); err != nil {
+				LogDBError(db, "deleting from absence_timer_start", err)
+			}
 			return
 		}
 		// Timer starts from the later of: character's own last post, or earliest unanswered post.
@@ -126,7 +132,7 @@ func recalculateAbsenceTimerStart(characterID int, db *sql.DB) {
 	startDate = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 0, 0, 0, 0, startDate.Location())
 
 	var extraDays int
-	_ = db.QueryRow(`
+	if err := db.QueryRow(`
 		SELECT COALESCE(SUM(
 			GREATEST(0, DATEDIFF(LEAST(absence_end_date, NOW()), GREATEST(absence_start_date, ?)) + 1)
 		), 0)
@@ -134,12 +140,16 @@ func recalculateAbsenceTimerStart(characterID int, db *sql.DB) {
 		WHERE user_id = ? AND is_deleted = 0
 		AND absence_end_date >= ?
 		AND absence_start_date <= NOW()
-	`, startDate, userID, startDate).Scan(&extraDays)
+	`, startDate, userID, startDate).Scan(&extraDays); err != nil {
+		LogDBError(db, "querying absent_users", err)
+	}
 
-	_, _ = db.Exec(
+	if _, err := db.Exec(
 		"INSERT INTO absence_timer_start (character_id, start_date, extra_days) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE start_date = ?, extra_days = ?",
 		characterID, startDate, extraDays, startDate, extraDays,
-	)
+	); err != nil {
+		LogDBError(db, "inserting into absence_timer_start", err)
+	}
 }
 
 // RecalculateAbsenceTimerStart recomputes when the archiving countdown begins for a character.
@@ -199,7 +209,7 @@ func InitializeAbsenceTimerStart(db *sql.DB) {
 		WHERE cb.character_status = 0 AND ats.character_id IS NULL
 	`)
 	if err != nil {
-		log.Printf("AbsenceTimerStart init: failed to query characters: %v", err)
+		Logging.Errorf(InstanceOf(db), "AbsenceTimerStart init: failed to query characters: %v", err)
 		return
 	}
 	var charIDs []int
@@ -213,7 +223,7 @@ func InitializeAbsenceTimerStart(db *sql.DB) {
 	if len(charIDs) == 0 {
 		return
 	}
-	log.Printf("AbsenceTimerStart init: backfilling %d character(s)", len(charIDs))
+	Logging.Infof(InstanceOf(db), "AbsenceTimerStart init: backfilling %d character(s)", len(charIDs))
 	for _, id := range charIDs {
 		recalculateAbsenceTimerStart(id, db)
 	}
