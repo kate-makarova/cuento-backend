@@ -33,6 +33,18 @@ type FactionInfo struct {
 	Level int    `json:"level"`
 }
 
+// FactionPage is a faction as its public page shows it.
+type FactionPage struct {
+	Id              int           `json:"id"`
+	Name            string        `json:"name"`
+	Level           int           `json:"level"`
+	Icon            *string       `json:"icon"`
+	DescriptionHtml string        `json:"description_html"`
+	ParentId        *int          `json:"parent_id"`
+	ParentName      *string       `json:"parent_name"`
+	FactionStatus   FactionStatus `json:"faction_status"`
+}
+
 type FactionShort struct {
 	Id   int    `json:"id"`
 	Name string `json:"name"`

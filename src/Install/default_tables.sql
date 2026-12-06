@@ -508,6 +508,47 @@ create table factions
     constraint fk_factions_free_format_date foreign key (free_format_date_id) references free_format_date_settings (id) on delete set null
 );
 
+create table chronologies
+(
+    id                        int auto_increment primary key,
+    title                     varchar(255) not null,
+    faction_id                int          null,
+    free_format_date_id       int          not null,
+    episode_date_field        varchar(255) null,
+    episode_description_field varchar(255) null,
+    created_by                int          not null,
+    created_at                datetime     default CURRENT_TIMESTAMP not null,
+    index idx_chronologies_faction (faction_id),
+    constraint fk_chronologies_faction foreign key (faction_id) references factions (id) on delete set null,
+    constraint fk_chronologies_free_format_date foreign key (free_format_date_id) references free_format_date_settings (id)
+);
+
+create table chronology_events
+(
+    id            bigint unsigned auto_increment primary key,
+    chronology_id int             not null,
+    episode_id    bigint unsigned null,
+    title         varchar(255)    null,
+    date          json            null,
+    date_sort     bigint          null,
+    description   text            null,
+    created_by    int             not null,
+    created_at    datetime        default CURRENT_TIMESTAMP not null,
+    constraint chronology_events_episode_unique unique (chronology_id, episode_id),
+    index idx_chronology_events_sort (chronology_id, date_sort),
+    constraint fk_chronology_events_chronology foreign key (chronology_id) references chronologies (id) on delete cascade,
+    constraint fk_chronology_events_episode foreign key (episode_id) references episode_base (id) on delete cascade
+);
+
+create table chronology_event_characters
+(
+    event_id     bigint unsigned not null,
+    character_id bigint unsigned not null,
+    primary key (event_id, character_id),
+    constraint fk_chronology_event_characters_event foreign key (event_id) references chronology_events (id) on delete cascade,
+    constraint fk_chronology_event_characters_character foreign key (character_id) references character_base (id) on delete cascade
+);
+
 create table character_faction
 (
     character_id bigint unsigned null,
