@@ -403,6 +403,17 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.GET("/smile/delete/:id", func(c *gin.Context) { Controllers.DeleteUserSmile(c, db) })
 	protected.GET("/admin/smile/list", func(c *gin.Context) { Controllers.GetSmileList(c, db) })
 	protected.POST("/admin/smile/update-category/:id", func(c *gin.Context) { Controllers.UpdateCategoryId(c, db) })
+	protected.POST("/episode/deactivate/:id", func(c *gin.Context) { Controllers.DeactivateEpisode(c, db) })
+	protected.POST("/episode/:id/status", func(c *gin.Context) { Controllers.UpdateEpisodeStatus(c, db) })
+	protected.POST("/episode/activate/:id", func(c *gin.Context) { Controllers.ActivateEpisode(c, db) })
+	protected.POST("/wanted-character/deactivate/:id", func(c *gin.Context) { Controllers.DeactivateWantedCharacter(c, db) })
+	protected.POST("/wanted-character/activate/:id", func(c *gin.Context) { Controllers.ActivateWantedCharacter(c, db) })
+	protected.POST("/character/decline/:id", func(c *gin.Context) { Controllers.DeclineCharacter(c, db) })
+	protected.POST("/user/archive", func(c *gin.Context) { Controllers.ArchiveAccount(c, db) })
+	protected.GET("/admin/workflow/list", func(c *gin.Context) { Controllers.AdminListWorkflows(c, db) })
+	protected.POST("/admin/workflow/create", func(c *gin.Context) { Controllers.AdminCreateWorkflow(c, db) })
+	protected.POST("/admin/workflow/update/:id", func(c *gin.Context) { Controllers.AdminUpdateWorkflow(c, db) })
+	protected.DELETE("/admin/workflow/delete/:id", func(c *gin.Context) { Controllers.AdminDeleteWorkflow(c, db) })
 	return r
 }
 

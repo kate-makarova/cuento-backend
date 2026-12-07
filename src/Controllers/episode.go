@@ -1153,6 +1153,13 @@ func DeactivateEpisode(c *gin.Context, db *sql.DB) {
 		Services.LogDBError(db, "querying topics", err)
 	}
 
+	Events.Publish(db, Events.EpisodeStatusChanged, Events.EpisodeStatusChangedEvent{
+		EpisodeID:  id,
+		TopicID:    deactivateTopicID,
+		SubforumID: deactivateSubforumID,
+		OldStatus:  Entities.EpisodeStatus(deactivateOldEpisodeStatus),
+		NewStatus:  Entities.InactiveEpisode,
+	})
 	if deactivateTopicID > 0 && deactivateOldStatus != int(Entities.InactiveTopic) {
 		Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{
 			TopicID:    deactivateTopicID,
@@ -1291,6 +1298,13 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 
 	go Services.RecalculateAbsenceTimerStartForEpisode(id, db)
 
+	Events.Publish(db, Events.EpisodeStatusChanged, Events.EpisodeStatusChangedEvent{
+		EpisodeID:  id,
+		TopicID:    updateStatusTopicID,
+		SubforumID: updateStatusSubforumID,
+		OldStatus:  Entities.EpisodeStatus(updateStatusOldEpisodeStatus),
+		NewStatus:  status,
+	})
 	if updateStatusTopicID > 0 && updateStatusOldStatus != int(topicStatus) {
 		Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{
 			TopicID:    updateStatusTopicID,
@@ -1368,6 +1382,13 @@ func ActivateEpisode(c *gin.Context, db *sql.DB) {
 		Services.LogDBError(db, "querying topics", err)
 	}
 
+	Events.Publish(db, Events.EpisodeStatusChanged, Events.EpisodeStatusChangedEvent{
+		EpisodeID:  id,
+		TopicID:    activateTopicID,
+		SubforumID: activateSubforumID,
+		OldStatus:  Entities.EpisodeStatus(activateOldEpisodeStatus),
+		NewStatus:  Entities.ActiveEpisode,
+	})
 	if activateTopicID > 0 && activateOldStatus == int(Entities.InactiveTopic) {
 		Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{
 			TopicID:    activateTopicID,
