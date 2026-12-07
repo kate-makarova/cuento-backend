@@ -24,16 +24,69 @@ func RegisterWorkflowEventHandlers() {
 		if !ok {
 			return
 		}
-		dispatchWorkflows(db, string(Events.TopicStatusChanged), event.TopicID, event.SubforumID, func(eventConfig json.RawMessage) bool {
-			var cfg struct {
-				NewStatus *int `json:"new_status"`
-			}
-			if err := json.Unmarshal(eventConfig, &cfg); err != nil || cfg.NewStatus == nil {
-				return true
-			}
-			return event.NewStatus == *cfg.NewStatus
-		})
+		dispatchWorkflows(db, string(Events.TopicStatusChanged), event.TopicID, event.SubforumID,
+			matchStatusChange(event.OldStatus, event.NewStatus))
 	})
+
+	Events.Subscribe(Events.EpisodeStatusChanged, func(db *sql.DB, data Events.EventData) {
+		event, ok := data.(Events.EpisodeStatusChangedEvent)
+		if !ok {
+			return
+		}
+		dispatchWorkflows(db, string(Events.EpisodeStatusChanged), event.TopicID, event.SubforumID,
+			matchStatusChange(int(event.OldStatus), int(event.NewStatus)))
+	})
+
+	Events.Subscribe(Events.WantedCharacterStatusChanged, func(db *sql.DB, data Events.EventData) {
+		event, ok := data.(Events.WantedCharacterStatusChangedEvent)
+		if !ok {
+			return
+		}
+		dispatchWorkflows(db, string(Events.WantedCharacterStatusChanged), event.TopicID, event.SubforumID,
+			matchStatusChange(int(event.OldStatus), int(event.NewStatus)))
+	})
+
+	Events.Subscribe(Events.CharacterStatusChanged, func(db *sql.DB, data Events.EventData) {
+		event, ok := data.(Events.CharacterStatusChangedEvent)
+		if !ok {
+			return
+		}
+		// Publishers of CharacterStatusChanged do not all know the sheet topic, so it is resolved here.
+		var topicID int64
+		var subforumID int
+		err := db.QueryRow(
+			"SELECT t.id, t.subforum_id FROM character_base cb JOIN topics t ON t.id = cb.topic_id WHERE cb.id = ?",
+			event.CharacterID,
+		).Scan(&topicID, &subforumID)
+		if err == sql.ErrNoRows {
+			return
+		}
+		if err != nil {
+			Logging.Errorf(Services.InstanceOf(db), "WorkflowHandler: loading sheet topic of character %d: %v", event.CharacterID, err)
+			return
+		}
+		dispatchWorkflows(db, string(Events.CharacterStatusChanged), topicID, subforumID,
+			matchStatusChange(int(event.OldStatus), int(event.NewStatus)))
+	})
+}
+
+// matchStatusChange returns an event_config filter for status-change triggers. Both
+// old_status and new_status are optional; a missing one matches any value. A config
+// that is not valid JSON matches nothing, so a broken filter never runs its action.
+func matchStatusChange(oldStatus, newStatus int) func(json.RawMessage) bool {
+	return func(eventConfig json.RawMessage) bool {
+		var cfg struct {
+			OldStatus *int `json:"old_status"`
+			NewStatus *int `json:"new_status"`
+		}
+		if err := json.Unmarshal(eventConfig, &cfg); err != nil {
+			return false
+		}
+		if cfg.OldStatus != nil && *cfg.OldStatus != oldStatus {
+			return false
+		}
+		return cfg.NewStatus == nil || *cfg.NewStatus == newStatus
+	}
 }
 
 func dispatchWorkflows(db *sql.DB, eventName string, topicID int64, subforumID int, matchEventConfig func(json.RawMessage) bool) {

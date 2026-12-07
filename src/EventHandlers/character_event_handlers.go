@@ -219,7 +219,7 @@ func RegisterCharacterEventHandlers() {
 
 // DeactivateTwoPersonEpisodes inactivates every active episode in which the character is one of exactly
 // two participants, logs each change in topic_activity_log (game stats and the absence timer read it)
-// and publishes TopicStatusChanged for topics that were not already inactive.
+// and publishes EpisodeStatusChanged, plus TopicStatusChanged for topics that were not already inactive.
 func DeactivateTwoPersonEpisodes(db *sql.DB, characterID int) error {
 	rows, err := db.Query(`
 		SELECT eb.id, eb.topic_id, t.subforum_id, t.status
@@ -252,6 +252,13 @@ func DeactivateTwoPersonEpisodes(db *sql.DB, characterID int) error {
 			Logging.Errorf(Services.InstanceOf(db), "Error deactivating episode %d: %v", ep.id, err)
 			continue
 		}
+		Events.Publish(db, Events.EpisodeStatusChanged, Events.EpisodeStatusChangedEvent{
+			EpisodeID:  ep.id,
+			TopicID:    ep.topicID,
+			SubforumID: ep.subforumID,
+			OldStatus:  Entities.ActiveEpisode,
+			NewStatus:  Entities.InactiveEpisode,
+		})
 		if ep.oldTopicStatus != int(Entities.InactiveTopic) {
 			Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{
 				TopicID:    ep.topicID,

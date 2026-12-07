@@ -686,6 +686,13 @@ func deactivateWantedCharacterInTx(tx *sql.Tx, db *sql.DB, wantedCharID int) (wa
 }
 
 func publishWantedCharDeactivatedEvents(db *sql.DB, res wantedCharDeactivationResult) {
+	Events.Publish(db, Events.WantedCharacterStatusChanged, Events.WantedCharacterStatusChangedEvent{
+		WantedCharacterID: res.WantedCharID,
+		TopicID:           res.TopicID,
+		SubforumID:        res.SubforumID,
+		OldStatus:         Entities.WantedCharacterStatus(res.OldWantedCharStatus),
+		NewStatus:         Entities.InactiveWantedCharacter,
+	})
 	if res.TopicID > 0 && res.OldTopicStatus != int(Entities.InactiveTopic) {
 		Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{
 			TopicID:    res.TopicID,
@@ -755,9 +762,10 @@ func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	}
 
 	var wcActivateTopicID int64
+	var wcActivateSubforumID int
 	var wcActivateOldTopicStatus int
 	var wcActivateOldWcStatus int
-	if err := db.QueryRow("SELECT t.id, t.status, wcb.wanted_character_status FROM topics t JOIN wanted_character_base wcb ON wcb.topic_id = t.id WHERE wcb.id = ?", id).Scan(&wcActivateTopicID, &wcActivateOldTopicStatus, &wcActivateOldWcStatus); err != nil {
+	if err := db.QueryRow("SELECT t.id, t.subforum_id, t.status, wcb.wanted_character_status FROM topics t JOIN wanted_character_base wcb ON wcb.topic_id = t.id WHERE wcb.id = ?", id).Scan(&wcActivateTopicID, &wcActivateSubforumID, &wcActivateOldTopicStatus, &wcActivateOldWcStatus); err != nil {
 		Services.LogDBError(db, "querying topics", err)
 	}
 
@@ -801,6 +809,22 @@ func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
+	}
+
+	Events.Publish(db, Events.WantedCharacterStatusChanged, Events.WantedCharacterStatusChangedEvent{
+		WantedCharacterID: id,
+		TopicID:           wcActivateTopicID,
+		SubforumID:        wcActivateSubforumID,
+		OldStatus:         Entities.WantedCharacterStatus(wcActivateOldWcStatus),
+		NewStatus:         Entities.ActiveWantedCharacter,
+	})
+	if wcActivateTopicID > 0 && wcActivateOldTopicStatus == int(Entities.InactiveTopic) {
+		Events.Publish(db, Events.TopicStatusChanged, Events.TopicStatusChangedEvent{
+			TopicID:    wcActivateTopicID,
+			SubforumID: wcActivateSubforumID,
+			OldStatus:  wcActivateOldTopicStatus,
+			NewStatus:  int(Entities.ActiveTopic),
+		})
 	}
 
 	var topicStatus Entities.TopicStatus
