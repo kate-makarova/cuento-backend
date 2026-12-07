@@ -1200,18 +1200,11 @@ func ArchiveAccount(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var archiveActiveCharIDs []int
-	if archiveRows, err := db.Query(
-		"SELECT id FROM character_base WHERE user_id = ? AND character_status = ?",
-		userID, Entities.ActiveCharacter,
-	); err == nil {
-		for archiveRows.Next() {
-			var cid int
-			if archiveRows.Scan(&cid) == nil {
-				archiveActiveCharIDs = append(archiveActiveCharIDs, cid)
-			}
-		}
-		archiveRows.Close()
+	archiveChangedChars, err := charactersLeavingStatus(db, userID, Entities.InactiveCharacter)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load characters: "+err.Error())
+		c.Abort()
+		return
 	}
 
 	_, err = tx.Exec("UPDATE character_base SET character_status = ? WHERE user_id = ?", Entities.InactiveCharacter, userID)
@@ -1227,11 +1220,11 @@ func ArchiveAccount(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	for _, cid := range archiveActiveCharIDs {
+	for _, ch := range archiveChangedChars {
 		Events.Publish(db, Events.CharacterStatusChanged, Events.CharacterStatusChangedEvent{
-			CharacterID: cid,
+			CharacterID: ch.id,
 			UserID:      userID,
-			OldStatus:   Entities.ActiveCharacter,
+			OldStatus:   ch.oldStatus,
 			NewStatus:   Entities.InactiveCharacter,
 		})
 	}
@@ -1306,18 +1299,11 @@ func BanUser(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var banActiveCharIDs []int
-	if banRows, err := db.Query(
-		"SELECT id FROM character_base WHERE user_id = ? AND character_status = ?",
-		userID, Entities.ActiveCharacter,
-	); err == nil {
-		for banRows.Next() {
-			var cid int
-			if banRows.Scan(&cid) == nil {
-				banActiveCharIDs = append(banActiveCharIDs, cid)
-			}
-		}
-		banRows.Close()
+	banChangedChars, err := charactersLeavingStatus(db, userID, Entities.InactiveCharacter)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load characters: "+err.Error())
+		c.Abort()
+		return
 	}
 
 	_, err = tx.Exec("UPDATE character_base SET character_status = ? WHERE user_id = ?", Entities.InactiveCharacter, userID)
@@ -1333,11 +1319,11 @@ func BanUser(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	for _, cid := range banActiveCharIDs {
+	for _, ch := range banChangedChars {
 		Events.Publish(db, Events.CharacterStatusChanged, Events.CharacterStatusChangedEvent{
-			CharacterID: cid,
+			CharacterID: ch.id,
 			UserID:      userID,
-			OldStatus:   Entities.ActiveCharacter,
+			OldStatus:   ch.oldStatus,
 			NewStatus:   Entities.InactiveCharacter,
 		})
 	}
@@ -1476,4 +1462,31 @@ func UserAutocomplete(c *gin.Context, db *sql.DB) {
 	}
 
 	c.JSON(http.StatusOK, users)
+}
+
+type characterStatusChange struct {
+	id        int
+	oldStatus Entities.CharacterStatus
+}
+
+// charactersLeavingStatus lists the user's characters whose status differs from newStatus,
+// i.e. the ones a bulk update to newStatus will actually change.
+func charactersLeavingStatus(db *sql.DB, userID int, newStatus Entities.CharacterStatus) ([]characterStatusChange, error) {
+	rows, err := db.Query(
+		"SELECT id, character_status FROM character_base WHERE user_id = ? AND character_status != ?",
+		userID, newStatus,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("loading characters of user %d: %w", userID, err)
+	}
+	defer rows.Close()
+	var changes []characterStatusChange
+	for rows.Next() {
+		var ch characterStatusChange
+		if err := rows.Scan(&ch.id, &ch.oldStatus); err != nil {
+			return nil, fmt.Errorf("reading characters of user %d: %w", userID, err)
+		}
+		changes = append(changes, ch)
+	}
+	return changes, rows.Err()
 }
