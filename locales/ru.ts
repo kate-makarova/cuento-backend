@@ -114,6 +114,7 @@ export const TRANSLATIONS_RU = {
   "postform.smileLimitReached": "Достигнут лимит загруженных смайликов. Удалите какие-нибудь, чтобы загрузить новые.",
   "postform.smileTooLarge": "Размер смайлика не должен превышать 512 КБ.",
   "postform.smileUploadFailed": "Не удалось загрузить смайлик.",
+  "postform.smileUploading": "Загрузка смайлика…",
   "postform.account": "Аккаунт",
   "postform.send": "Отправить",
   "postform.useAutosave": "Автосохранение",

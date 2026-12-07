@@ -1158,6 +1158,7 @@ export const TRANSLATIONS_EN = {
   "postform.smileLimitReached": "You have reached the limit of uploaded smiles. Delete some to upload new ones.",
   "postform.smileTooLarge": "Smile image must be at most 512 KB.",
   "postform.smileUploadFailed": "Failed to upload the smile.",
+  "postform.smileUploading": "Uploading smile…",
   "postform.spoilerCancel": "Cancel",
   "postform.spoilerInsert": "Insert",
   "postform.spoilerTitle": "Spoiler title",
