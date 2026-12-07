@@ -18,6 +18,9 @@ var imgbbImageExts = map[string]bool{
 	".gif": true, ".webp": true, ".bmp": true,
 }
 
+// ImgbbUploadURL is the imgbb upload endpoint; a variable so tests can point it at a stub server.
+var ImgbbUploadURL = "https://api.imgbb.com/1/upload"
+
 type ImgbbClient struct{}
 
 func (ImgbbClient) BulkUploadSupport() bool { return false }
@@ -87,7 +90,7 @@ func UploadImageToImgbb(imageData []byte, db *sql.DB) (*ImageUploadResult, error
 	}
 	writer.Close()
 
-	req, err := http.NewRequest("POST", "https://api.imgbb.com/1/upload?key="+apiKey, &body)
+	req, err := http.NewRequest("POST", ImgbbUploadURL+"?key="+apiKey, &body)
 	if err != nil {
 		return nil, err
 	}

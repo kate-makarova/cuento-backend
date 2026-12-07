@@ -39,6 +39,8 @@ role_id,type,permission
 2,0,/episode/update/:id
 2,0,/features
 2,0,/image/upload
+2,0,/smile/upload
+2,0,/smile/delete/:id
 2,0,/mask/:id
 2,0,/mask/create
 2,0,/mask/update/:id
@@ -201,8 +203,6 @@ role_id,type,permission
 3,0,/admin/qdrant/status
 3,0,/admin/qdrant/subforum-matrix
 3,0,/admin/qdrant/subforum-matrix/update
-3,0,/admin/smile/bulk-upload
-3,0,/admin/smile/upload
 3,0,/character-claim/delete/:id
 3,0,/admin/claim-record/:id/close
 3,0,/admin/character-list

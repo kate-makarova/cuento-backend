@@ -110,9 +110,6 @@ func main() {
 	publicRouter.GET("/entity/fields/:entity_type", "Get field names for an entity type", func(c *gin.Context) {
 		Controllers.GetEntityFields(c, Services.SiteFrom(c).DB)
 	})
-	publicRouter.GET("/smiles", "Get smile categories with their smiles", func(c *gin.Context) {
-		Controllers.GetSmileTree(c, Services.SiteFrom(c).DB)
-	})
 	publicRouter.GET("/user/list", "Get list of active users and their characters", func(c *gin.Context) {
 		Controllers.GetUserList(c, Services.SiteFrom(c).DB)
 	})
@@ -174,6 +171,9 @@ func main() {
 	optionalAuthRouter := Router.NewProtectedCustomRouter(optionalAuthGroup)
 	optionalAuthRouter.GET("/user/profile/:userID", "Get user profile details", func(c *gin.Context) {
 		Controllers.GetUserProfile(c, Services.SiteFrom(c).DB)
+	})
+	optionalAuthRouter.GET("/smiles", "Get smile categories with their smiles, plus the current user's uploaded smiles", func(c *gin.Context) {
+		Controllers.GetSmileTree(c, Services.SiteFrom(c).DB)
 	})
 	optionalAuthRouter.GET("/global-settings", "Get all global settings", func(c *gin.Context) {
 		Controllers.GetGlobalSettings(c, Services.SiteFrom(c).DB)
@@ -805,6 +805,12 @@ func main() {
 	})
 	protectedRouter.POST("/image/upload", "Upload an image to imgbb", func(c *gin.Context) {
 		Controllers.UploadImage(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/smile/upload", "Upload a smile image for the current user", func(c *gin.Context) {
+		Controllers.UploadUserSmile(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/smile/delete/:id", "Delete one of the current user's uploaded smiles", func(c *gin.Context) {
+		Controllers.DeleteUserSmile(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.POST("/category/create", "Create a new category", func(c *gin.Context) {
 		Controllers.CreateCategory(c, Services.SiteFrom(c).DB)
