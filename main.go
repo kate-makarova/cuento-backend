@@ -261,6 +261,12 @@ func main() {
 	optionalAuthRouter.GET("/chronology/:id/events", "Get a page of a chronology's events", func(c *gin.Context) {
 		Controllers.GetChronologyEvents(c, Services.SiteFrom(c).DB)
 	})
+	optionalAuthRouter.GET("/playlist/:id", "Get a playlist with its tracks", func(c *gin.Context) {
+		Controllers.GetPlaylist(c, Services.SiteFrom(c).DB)
+	})
+	optionalAuthRouter.GET("/associations/:entity_type/:entity_id", "Get the playlists attached to a character, wanted character or scene", func(c *gin.Context) {
+		Controllers.GetTargetAssociations(c, Services.SiteFrom(c).DB)
+	})
 	publicRouter.GET("/draft/:session_key/main_style.css", "Get main CSS content for a design draft by session key", func(c *gin.Context) {
 		Controllers.GetDesignDraftMainCss(c, Services.SiteFrom(c).DB)
 	})
@@ -468,6 +474,42 @@ func main() {
 	})
 	protectedRouter.POST("/chronology-event/delete/:id", "Delete a chronology event", func(c *gin.Context) {
 		Controllers.DeleteChronologyEvent(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/playlists/mine", "List the current user's playlists", func(c *gin.Context) {
+		Controllers.ListMyPlaylists(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/playlist/create", "Create a playlist", func(c *gin.Context) {
+		Controllers.CreatePlaylist(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/playlist/update/:id", "Rename a playlist", func(c *gin.Context) {
+		Controllers.UpdatePlaylist(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/playlist/delete/:id", "Delete a playlist", func(c *gin.Context) {
+		Controllers.DeletePlaylist(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/playlist/:id/entry/create", "Add a track to a playlist", func(c *gin.Context) {
+		Controllers.CreatePlaylistEntry(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/playlist-entry/update/:id", "Update a playlist track", func(c *gin.Context) {
+		Controllers.UpdatePlaylistEntry(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/playlist-entry/delete/:id", "Delete a playlist track", func(c *gin.Context) {
+		Controllers.DeletePlaylistEntry(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/playlist-entry/move/:id", "Move a playlist track up or down", func(c *gin.Context) {
+		Controllers.MovePlaylistEntry(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/association/create", "Attach a playlist to a character, wanted character or scene", func(c *gin.Context) {
+		Controllers.CreateAssociation(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/association/approve/:id", "Approve a proposed playlist", func(c *gin.Context) {
+		Controllers.ApproveAssociation(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/association/decline/:id", "Decline a proposed playlist", func(c *gin.Context) {
+		Controllers.DeclineAssociation(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/association/delete/:id", "Detach a playlist", func(c *gin.Context) {
+		Controllers.DeleteAssociation(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.POST("/global-settings/update", "Update global settings", func(c *gin.Context) {
 		Controllers.UpdateGlobalSettings(c, Services.SiteFrom(c).DB)

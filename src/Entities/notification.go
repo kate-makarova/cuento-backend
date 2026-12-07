@@ -167,6 +167,26 @@ type AIMessageNotification struct {
 	Data NotificationAIMessage `json:"data"`
 }
 
+// NotificationPlaylist is the data of playlist_proposal (a playlist proposed for the
+// recipient's character, wanted character or episode) and playlist_added (a playlist added to an
+// episode the recipient plays in). UserId/UserName is who proposed or added it.
+type NotificationPlaylist struct {
+	AssociationId int    `json:"association_id"`
+	PlaylistId    int    `json:"playlist_id"`
+	PlaylistName  string `json:"playlist_name"`
+	EntityType    string `json:"entity_type"`
+	EntityId      int    `json:"entity_id"`
+	EntityName    string `json:"entity_name"`
+	TopicId       *int   `json:"topic_id"`
+	UserId        int    `json:"user_id"`
+	UserName      string `json:"user_name"`
+}
+
+type PlaylistNotification struct {
+	NotificationBase
+	Data NotificationPlaylist `json:"data"`
+}
+
 // TypedNotification decodes the stored data JSON into the struct for the
 // notification's type. Unknown types and undecodable data return the bare base.
 func TypedNotification(base NotificationBase, dataJSON []byte) interface{} {
@@ -204,6 +224,9 @@ func TypedNotification(base NotificationBase, dataJSON []byte) interface{} {
 		n, data = t, &t.Data
 	case "ai_message":
 		t := &AIMessageNotification{NotificationBase: base}
+		n, data = t, &t.Data
+	case "playlist_proposal", "playlist_added":
+		t := &PlaylistNotification{NotificationBase: base}
 		n, data = t, &t.Data
 	default:
 		return base

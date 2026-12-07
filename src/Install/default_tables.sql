@@ -1467,6 +1467,57 @@ create table user_topic_subscription
     constraint fk_user_topic_sub_topic foreign key (topic_id) references topics (id) on delete cascade
 );
 
+create table playlists
+(
+    id         int auto_increment primary key,
+    name       varchar(255) not null,
+    created_by int          not null,
+    created_at datetime     default CURRENT_TIMESTAMP not null,
+    index idx_playlists_created_by (created_by),
+    constraint fk_playlists_user foreign key (created_by) references users (id) on delete cascade
+);
+
+create table playlist_entries
+(
+    id          int auto_increment primary key,
+    playlist_id int           not null,
+    title       varchar(255)  null,
+    url         varchar(2048) not null,
+    source_site varchar(32)   null,
+    position    int           not null,
+    created_at  datetime      default CURRENT_TIMESTAMP not null,
+    index idx_playlist_entries_position (playlist_id, position),
+    constraint fk_playlist_entries_playlist foreign key (playlist_id) references playlists (id) on delete cascade
+);
+
+-- Exactly one of character_id / wanted_character_id / episode_id is set (the service enforces it too).
+create table playlist_associations
+(
+    id                  int auto_increment primary key,
+    playlist_id         int             not null,
+    character_id        bigint unsigned null,
+    wanted_character_id int             null,
+    episode_id          bigint unsigned null,
+    status              varchar(16)     not null,
+    proposed_by         int             not null,
+    reviewed_by         int             null,
+    created_at          datetime        default CURRENT_TIMESTAMP not null,
+    reviewed_at         datetime        null,
+    constraint playlist_associations_character_unique unique (playlist_id, character_id),
+    constraint playlist_associations_wanted_unique unique (playlist_id, wanted_character_id),
+    constraint playlist_associations_episode_unique unique (playlist_id, episode_id),
+    index idx_playlist_associations_character (character_id),
+    index idx_playlist_associations_wanted (wanted_character_id),
+    index idx_playlist_associations_episode (episode_id),
+    constraint fk_playlist_associations_playlist foreign key (playlist_id) references playlists (id) on delete cascade,
+    constraint fk_playlist_associations_character foreign key (character_id) references character_base (id) on delete cascade,
+    constraint fk_playlist_associations_wanted foreign key (wanted_character_id) references wanted_character_base (id) on delete cascade,
+    constraint fk_playlist_associations_episode foreign key (episode_id) references episode_base (id) on delete cascade,
+    constraint fk_playlist_associations_proposer foreign key (proposed_by) references users (id) on delete cascade,
+    constraint fk_playlist_associations_reviewer foreign key (reviewed_by) references users (id) on delete set null,
+    constraint playlist_associations_one_target check ((character_id is not null) + (wanted_character_id is not null) + (episode_id is not null) = 1)
+);
+
 -- Admin-initiated password reset: stores the one-time 6-digit PIN and the
 -- security_code token that authorises CompletePasswordReset after PIN verification.
 create table admin_password_resets

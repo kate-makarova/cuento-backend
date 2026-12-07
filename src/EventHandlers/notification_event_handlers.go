@@ -41,6 +41,10 @@ func RegisterNotificationEventHandlers() {
 			title = "New Post in Subscribed Topic"
 		case "ai_message":
 			title = "You have a message from AI"
+		case "playlist_proposal":
+			title = "Playlist proposed"
+		case "playlist_added":
+			title = "New scene playlist added"
 		}
 
 		res, err := db.Exec("INSERT INTO notifications (user_id, type, title, message, data, date_created, is_read) VALUES (?, ?, ?, ?, ?, NOW(), FALSE)",
