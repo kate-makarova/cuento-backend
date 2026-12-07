@@ -35,6 +35,10 @@ var BackendPermissions = map[string]string{
 	"create_chronology":              "permission.create_chronology",
 	"edit_own_chronology":            "permission.edit_own_chronology",
 	"edit_others_chronology":         "permission.edit_others_chronology",
+	"create_playlist":                "permission.create_playlist",
+	"edit_own_playlist":              "permission.edit_own_playlist",
+	"edit_others_playlist":           "permission.edit_others_playlist",
+	"see_associations":               "permission.see_associations",
 }
 
 var SubforumPermissions = map[string]string{

@@ -132,6 +132,112 @@ func opensOrClosesLink(tag string, inLink bool) bool {
 var audioExtRegexp = regexp.MustCompile(`(?i)\.(mp3|ogg|wav|flac|aac|m4a|opus|webm)(\?.*)?$`)
 var cssDimensionRe = regexp.MustCompile(`^[a-zA-Z0-9.%\-]+$`)
 
+// audioPlayerTag builds the player for an [audio] link: an <audio> element for a direct audio
+// file (empty sourceSite) or a streaming service's embed iframe. ok is false when the link does
+// not fit the source.
+// Attribute values are left raw: HTMLTag.Compile escapes them, so escaping here too would turn
+// "&" into "&amp;amp;" and break links with several query parameters.
+func audioPlayerTag(sourceSite, rawURL string) (*bbcode.HTMLTag, bool) {
+	out := bbcode.NewHTMLTag("")
+	if sourceSite == "" {
+		if !audioExtRegexp.MatchString(rawURL) {
+			return out, false
+		}
+		out.Name = "audio"
+		out.Attrs["src"] = rawURL
+		out.Attrs["controls"] = "true"
+		out.Attrs["preload"] = "metadata"
+		return out, true
+	}
+
+	type embedCfg struct {
+		src    string
+		height string
+		allow  string
+	}
+	var cfg embedCfg
+
+	switch strings.ToLower(sourceSite) {
+	case "soundcloud":
+		if !soundcloudRe.MatchString(rawURL) {
+			return out, false
+		}
+		cfg = embedCfg{
+			src:    "https://w.soundcloud.com/player/?url=" + url.QueryEscape(rawURL),
+			height: "166",
+			allow:  "autoplay",
+		}
+	case "spotify":
+		m := spotifyRe.FindStringSubmatch(rawURL)
+		if len(m) < 3 {
+			return out, false
+		}
+		cfg = embedCfg{
+			src:    "https://open.spotify.com/embed/" + m[1] + "/" + m[2],
+			height: "152",
+			allow:  "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture",
+		}
+	case "archive":
+		m := archiveRe.FindStringSubmatch(rawURL)
+		if len(m) < 2 {
+			return out, false
+		}
+		cfg = embedCfg{
+			src:    "https://archive.org/embed/" + m[1],
+			height: "60",
+			allow:  "autoplay",
+		}
+	case "bandcamp":
+		if !bandcampEmbedRe.MatchString(rawURL) {
+			return out, false
+		}
+		cfg = embedCfg{
+			src:    rawURL,
+			height: "120",
+			allow:  "autoplay",
+		}
+	default:
+		return out, false
+	}
+
+	out.Name = "iframe"
+	out.Attrs["src"] = cfg.src
+	out.Attrs["width"] = "100%"
+	out.Attrs["height"] = cfg.height
+	out.Attrs["frameborder"] = "0"
+	out.Attrs["allow"] = cfg.allow
+	out.Attrs["loading"] = "lazy"
+	return out, true
+}
+
+// IsValidAudioLink reports whether an [audio] tag with this source and link renders a player,
+// and the link is an absolute http(s) URL. Links with square brackets are refused so the link
+// cannot close or open BBCode tags.
+func IsValidAudioLink(sourceSite, rawURL string) bool {
+	if strings.ContainsAny(rawURL, "[]") || strings.ContainsAny(sourceSite, "[] =") {
+		return false
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return false
+	}
+	_, ok := audioPlayerTag(sourceSite, rawURL)
+	return ok
+}
+
+// AudioBBCode is the [audio] tag the post toolbar inserts for this source and link.
+func AudioBBCode(sourceSite, rawURL string) string {
+	if sourceSite == "" {
+		return "[audio]" + rawURL + "[/audio]"
+	}
+	return "[audio source_site=" + sourceSite + "]" + rawURL + "[/audio]"
+}
+
+// RenderAudioPlayer renders an audio link exactly as a post renders its [audio] tag.
+func RenderAudioPlayer(sourceSite, rawURL string) string {
+	return ParseBBCode(AudioBBCode(sourceSite, rawURL))
+}
+
 var allowedDivStyleProps = map[string]bool{
 	"border":          true,
 	"background":      true,
@@ -482,7 +588,7 @@ func sanitizeStyle(raw string) string {
 func applyStyle(node *bbcode.BBCodeNode, out *bbcode.HTMLTag) {
 	if raw, ok := getRawArg(node, "style"); ok {
 		if sanitized := sanitizeStyle(raw); sanitized != "" {
-			out.Attrs["style"] = html.EscapeString(sanitized)
+			out.Attrs["style"] = sanitized // HTMLTag.Compile escapes attribute values
 		}
 	}
 }
@@ -699,87 +805,14 @@ func GetBBCompiler() bbcode.Compiler {
 			title = "Spoiler"
 		}
 
-		out.Attrs["data-title"] = html.EscapeString(title)
+		out.Attrs["data-title"] = title // HTMLTag.Compile escapes attribute values
 
 		return out, true
 	})
 
 	compiler.SetTag("audio", func(node *bbcode.BBCodeNode) (*bbcode.HTMLTag, bool) {
-		out := bbcode.NewHTMLTag("")
-		rawURL := strings.TrimSpace(bbcode.CompileText(node))
-
-		sourceSite, hasSourceSite := getRawArg(node, "source_site")
-		if !hasSourceSite {
-			// File-based audio (<audio> element)
-			if !audioExtRegexp.MatchString(rawURL) {
-				return out, false
-			}
-			out.Name = "audio"
-			out.Attrs["src"] = html.EscapeString(rawURL)
-			out.Attrs["controls"] = "true"
-			out.Attrs["preload"] = "metadata"
-			return out, true
-		}
-
-		// Streaming service embeds (<iframe>)
-		type embedCfg struct {
-			src    string
-			height string
-			allow  string
-		}
-		var cfg embedCfg
-
-		switch strings.ToLower(sourceSite) {
-		case "soundcloud":
-			if !soundcloudRe.MatchString(rawURL) {
-				return out, false
-			}
-			cfg = embedCfg{
-				src:    "https://w.soundcloud.com/player/?url=" + url.QueryEscape(rawURL),
-				height: "166",
-				allow:  "autoplay",
-			}
-		case "spotify":
-			m := spotifyRe.FindStringSubmatch(rawURL)
-			if len(m) < 3 {
-				return out, false
-			}
-			cfg = embedCfg{
-				src:    "https://open.spotify.com/embed/" + m[1] + "/" + m[2],
-				height: "152",
-				allow:  "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture",
-			}
-		case "archive":
-			m := archiveRe.FindStringSubmatch(rawURL)
-			if len(m) < 2 {
-				return out, false
-			}
-			cfg = embedCfg{
-				src:    "https://archive.org/embed/" + m[1],
-				height: "60",
-				allow:  "autoplay",
-			}
-		case "bandcamp":
-			if !bandcampEmbedRe.MatchString(rawURL) {
-				return out, false
-			}
-			cfg = embedCfg{
-				src:    rawURL,
-				height: "120",
-				allow:  "autoplay",
-			}
-		default:
-			return out, false
-		}
-
-		out.Name = "iframe"
-		out.Attrs["src"] = html.EscapeString(cfg.src)
-		out.Attrs["width"] = "100%"
-		out.Attrs["height"] = cfg.height
-		out.Attrs["frameborder"] = "0"
-		out.Attrs["allow"] = cfg.allow
-		out.Attrs["loading"] = "lazy"
-		return out, true
+		sourceSite, _ := getRawArg(node, "source_site")
+		return audioPlayerTag(sourceSite, strings.TrimSpace(bbcode.CompileText(node)))
 	})
 
 	compiler.SetTag("video", func(node *bbcode.BBCodeNode) (*bbcode.HTMLTag, bool) {

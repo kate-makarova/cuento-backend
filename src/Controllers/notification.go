@@ -38,6 +38,8 @@ func GetUnreadNotifications(c *gin.Context, db *sql.DB) {
 		"absence_started":       {},
 		"episode_status_change": {},
 		"ai_message":            {},
+		"playlist_proposal":     {},
+		"playlist_added":        {},
 	}
 
 	for rows.Next() {
@@ -71,6 +73,8 @@ func GetNotificationTypes(c *gin.Context) {
 		"reaction",
 		"topic_subscriptions",
 		"ai_message",
+		"playlist_proposal",
+		"playlist_added",
 	}
 	c.JSON(http.StatusOK, types)
 }
