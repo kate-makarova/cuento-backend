@@ -17,18 +17,8 @@ func UploadImage(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	file, _, err := c.Request.FormFile("file")
-	if err != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "file field is required")
-		c.Abort()
-		return
-	}
-	defer file.Close()
-
-	imageData, err := io.ReadAll(file)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to read file")
-		c.Abort()
+	imageData, ok := readUploadedFile(c)
+	if !ok {
 		return
 	}
 
@@ -56,4 +46,23 @@ func UploadImage(c *gin.Context, db *sql.DB) {
 		"url":           result.URL,
 		"thumbnail_url": result.ThumbnailURL,
 	})
+}
+
+// readUploadedFile reads the multipart "file" field; on failure it writes the error response and returns false.
+func readUploadedFile(c *gin.Context) ([]byte, bool) {
+	file, _, err := c.Request.FormFile("file")
+	if err != nil {
+		Middlewares.Fail(c, http.StatusBadRequest, "file field is required")
+		c.Abort()
+		return nil, false
+	}
+	defer file.Close()
+
+	data, err := io.ReadAll(file)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to read file")
+		c.Abort()
+		return nil, false
+	}
+	return data, true
 }

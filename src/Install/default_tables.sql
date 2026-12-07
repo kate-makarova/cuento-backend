@@ -982,7 +982,9 @@ create table smiles
     text_form   varchar(50)  null,
     url         varchar(255) not null,
     category_id int          null,
-    constraint fk_smiles_category foreign key (category_id) references smile_category (id) on delete set null
+    user_id     int          null,
+    constraint fk_smiles_category foreign key (category_id) references smile_category (id) on delete set null,
+    constraint fk_smiles_user foreign key (user_id) references users (id) on delete cascade
 );
 
 create table lore_pages

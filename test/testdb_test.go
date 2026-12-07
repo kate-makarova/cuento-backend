@@ -356,6 +356,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	optional.GET("/chronologies", func(c *gin.Context) { Controllers.ListChronologies(c, db) })
 	optional.GET("/chronology/:id", func(c *gin.Context) { Controllers.GetChronology(c, db) })
 	optional.GET("/chronology/:id/events", func(c *gin.Context) { Controllers.GetChronologyEvents(c, db) })
+	optional.GET("/smiles", func(c *gin.Context) { Controllers.GetSmileTree(c, db) })
 
 	protected := r.Group("/")
 	protected.Use(Middlewares.AuthMiddleware(), Middlewares.PermissionsMiddleware(), Middlewares.UserLocaleMiddleware())
@@ -398,6 +399,10 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/admin/frontend-templates/component/save", func(c *gin.Context) { Controllers.SaveFrontendComponentTemplate(c, db) })
 	protected.POST("/admin/frontend-templates/component/:id/publish", func(c *gin.Context) { Controllers.PublishFrontendComponentTemplate(c, db) })
 	protected.POST("/admin/frontend-templates/component/unpublish/*name", func(c *gin.Context) { Controllers.UnpublishFrontendComponentTemplate(c, db) })
+	protected.POST("/smile/upload", func(c *gin.Context) { Controllers.UploadUserSmile(c, db) })
+	protected.GET("/smile/delete/:id", func(c *gin.Context) { Controllers.DeleteUserSmile(c, db) })
+	protected.GET("/admin/smile/list", func(c *gin.Context) { Controllers.GetSmileList(c, db) })
+	protected.POST("/admin/smile/update-category/:id", func(c *gin.Context) { Controllers.UpdateCategoryId(c, db) })
 	return r
 }
 
