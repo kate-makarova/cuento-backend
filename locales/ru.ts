@@ -850,6 +850,7 @@ export const TRANSLATIONS_RU = {
   "directchat.selectChat": "Выберите чат из списка, чтобы начать переписку",
   "viewtopic.copyLink": "Скопировать ссылку",
   "viewtopic.addReaction": "Добавить реакцию",
+  "viewtopic.removeReaction": "Убрать реакцию",
   "viewtopic.newPostsOnAnotherPage": "На другой странице есть новые сообщения",
   "viewtopic.search": "Поиск",
   "viewtopic.searchNoResults": "Результаты не найдены",
