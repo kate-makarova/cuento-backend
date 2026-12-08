@@ -338,6 +338,8 @@ export const TRANSLATIONS_RU = {
   "postform.tooltipDescription": "Текст подсказки",
   "postform.tooltipHint": "В тексте подсказки работают [b], [i] и [u].",
   "postform.tooltipInsert": "Вставить",
+  "postform.tooltipRemove": "Убрать подсказку",
+  "postform.tooltipSave": "Сохранить",
   "postform.tooltipText": "Видимый текст",
   "footer.poweredBy": "Работает на Cuento",
   "footer.privacyPolicy": "Политика конфиденциальности",
