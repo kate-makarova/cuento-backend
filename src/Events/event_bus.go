@@ -23,6 +23,7 @@ const (
 	WantedCharacterCreated       EventType = "WantedCharacterCreated"
 	StaticFileUploaded           EventType = "StaticFileUploaded"
 	ReactionCreated              EventType = "ReactionCreated"
+	ReactionDeleted              EventType = "ReactionDeleted"
 	TopicsMoved                  EventType = "TopicsMoved"
 	TopicsDeleted                EventType = "TopicsDeleted"
 	EpisodeTopicsDeleted         EventType = "EpisodeTopicsDeleted"
@@ -275,6 +276,13 @@ type ReactionCreatedEvent struct {
 	Url          string `json:"url"`
 	UserID       int    `json:"user_id"`
 	UserName     string `json:"user_name"`
+}
+
+type ReactionDeletedEvent struct {
+	TopicID    int64 `json:"topic_id"`
+	PostID     int   `json:"post_id"`
+	ReactionID int   `json:"reaction_id"`
+	UserID     int   `json:"user_id"`
 }
 
 type NpcUsedEvent struct {
