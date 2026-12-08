@@ -968,6 +968,8 @@ func GetBBCompiler() bbcode.Compiler {
 		return out, false
 	})
 
+	compiler.SetTag("tooltip", compileTooltip)
+
 	compiler.SetTag("hide", func(node *bbcode.BBCodeNode) (*bbcode.HTMLTag, bool) {
 		out := bbcode.NewHTMLTag("")
 		out.Name = "hide-block"
