@@ -933,8 +933,11 @@ func main() {
 	publicRouter.GET("/reaction/list/active", "Get list of active reactions", func(c *gin.Context) {
 		Controllers.GetActiveReactionList(c, Services.SiteFrom(c).DB)
 	})
-	optionalAuthRouter.POST("/post-reaction/create", "React to a post", func(c *gin.Context) {
+	protectedRouter.POST("/post-reaction/create", "React to a post", func(c *gin.Context) {
 		Controllers.ReactToPost(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/post-reaction/delete", "Remove your own reaction from a post", func(c *gin.Context) {
+		Controllers.RemovePostReaction(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.GET("/static-file/list/:file_type", "Get last 3 static files by type", func(c *gin.Context) {
 		Controllers.GetStaticFileList(c, Services.SiteFrom(c).DB)

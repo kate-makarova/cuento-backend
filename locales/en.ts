@@ -1519,6 +1519,7 @@ export const TRANSLATIONS_EN = {
   "viewforum.topic": "Topic",
   "viewforum.topicView": "topic view",
   "viewtopic.addReaction": "Add reaction",
+  "viewtopic.removeReaction": "Remove reaction",
   "viewtopic.character": "Character",
   "viewtopic.copyLink": "Copy link",
   "viewtopic.deactivateConfirmText": "This will close the topic and hide the post form. Are you sure?",

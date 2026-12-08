@@ -234,9 +234,31 @@ func ReactToPost(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var postAuthorID int
-	if err := db.QueryRow("SELECT author_user_id FROM posts WHERE id = ?", req.PostId).Scan(&postAuthorID); err != nil {
+	var postAuthorID, subforumID int
+	var topicID int64
+	var topicName string
+	err := db.QueryRow(
+		"SELECT p.author_user_id, p.topic_id, t.name, t.subforum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?",
+		req.PostId,
+	).Scan(&postAuthorID, &topicID, &topicName, &subforumID)
+	if err == sql.ErrNoRows {
 		Middlewares.Fail(c, http.StatusNotFound, "Post not found")
+		c.Abort()
+		return
+	}
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get post: "+err.Error())
+		c.Abort()
+		return
+	}
+	canRead, err := Services.HasPermission(userID, fmt.Sprintf("subforum_read:%d", subforumID), db)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check permissions: "+err.Error())
+		c.Abort()
+		return
+	}
+	if !canRead {
+		Middlewares.Fail(c, http.StatusForbidden, "You cannot react to posts in this subforum")
 		c.Abort()
 		return
 	}
@@ -256,7 +278,7 @@ func ReactToPost(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	_, err := db.Exec(
+	_, err = db.Exec(
 		"INSERT INTO post_reaction (post_id, reaction_id, user_id) VALUES (?, ?, ?)",
 		req.PostId, req.ReactionId, userID,
 	)
@@ -268,11 +290,7 @@ func ReactToPost(c *gin.Context, db *sql.DB) {
 
 	c.JSON(http.StatusCreated, gin.H{"post_id": req.PostId, "reaction_id": req.ReactionId, "user_id": userID})
 
-	var topicID int64
-	var topicName, userName, reactionUrl string
-	if err := db.QueryRow("SELECT p.topic_id, t.name FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", req.PostId).Scan(&topicID, &topicName); err != nil {
-		Services.LogDBError(db, "querying posts", err)
-	}
+	var userName, reactionUrl string
 	if err := db.QueryRow("SELECT username FROM users WHERE id = ?", userID).Scan(&userName); err != nil {
 		Services.LogDBError(db, "querying users", err)
 	}
@@ -289,5 +307,58 @@ func ReactToPost(c *gin.Context, db *sql.DB) {
 		Url:          reactionUrl,
 		UserID:       userID,
 		UserName:     userName,
+	})
+}
+
+type RemovePostReactionRequest struct {
+	PostId     int `json:"post_id" binding:"required"`
+	ReactionId int `json:"reaction_id" binding:"required"`
+}
+
+// RemovePostReaction deletes the caller's own reaction from a post. Removing a
+// reaction that is not there succeeds without changes, so retries are safe.
+func RemovePostReaction(c *gin.Context, db *sql.DB) {
+	var req RemovePostReactionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
+		c.Abort()
+		return
+	}
+
+	userID := Services.GetUserIdFromContext(c)
+	if userID == 0 {
+		Middlewares.Fail(c, http.StatusUnauthorized, "Authentication required")
+		c.Abort()
+		return
+	}
+
+	res, err := db.Exec("DELETE FROM post_reaction WHERE post_id = ? AND reaction_id = ? AND user_id = ?", req.PostId, req.ReactionId, userID)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to remove reaction: "+err.Error())
+		c.Abort()
+		return
+	}
+	removed, err := res.RowsAffected()
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to remove reaction: "+err.Error())
+		c.Abort()
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"post_id": req.PostId, "reaction_id": req.ReactionId, "removed": removed > 0})
+	if removed == 0 {
+		return
+	}
+
+	var topicID int64
+	if err := db.QueryRow("SELECT topic_id FROM posts WHERE id = ?", req.PostId).Scan(&topicID); err != nil {
+		Services.LogDBError(db, "querying posts", err)
+		return
+	}
+	Events.Publish(db, Events.ReactionDeleted, Events.ReactionDeletedEvent{
+		TopicID:    topicID,
+		PostID:     req.PostId,
+		ReactionID: req.ReactionId,
+		UserID:     userID,
 	})
 }

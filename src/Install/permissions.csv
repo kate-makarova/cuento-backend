@@ -50,6 +50,7 @@ role_id,type,permission
 2,0,/notifications/settings/update
 2,0,/notifications/unread
 2,0,/post-reaction/create
+2,0,/post-reaction/delete
 2,0,/post-top/:id
 2,0,/post/:id
 2,0,/post/create

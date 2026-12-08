@@ -413,6 +413,8 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/admin/frontend-templates/component/save", func(c *gin.Context) { Controllers.SaveFrontendComponentTemplate(c, db) })
 	protected.POST("/admin/frontend-templates/component/:id/publish", func(c *gin.Context) { Controllers.PublishFrontendComponentTemplate(c, db) })
 	protected.POST("/admin/frontend-templates/component/unpublish/*name", func(c *gin.Context) { Controllers.UnpublishFrontendComponentTemplate(c, db) })
+	protected.POST("/post-reaction/create", func(c *gin.Context) { Controllers.ReactToPost(c, db) })
+	protected.POST("/post-reaction/delete", func(c *gin.Context) { Controllers.RemovePostReaction(c, db) })
 	protected.POST("/smile/upload", func(c *gin.Context) { Controllers.UploadUserSmile(c, db) })
 	protected.GET("/smile/delete/:id", func(c *gin.Context) { Controllers.DeleteUserSmile(c, db) })
 	protected.GET("/admin/smile/list", func(c *gin.Context) { Controllers.GetSmileList(c, db) })
