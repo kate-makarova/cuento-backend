@@ -1227,6 +1227,8 @@ export const TRANSLATIONS_EN = {
   "postform.tooltipDescription": "Tooltip text",
   "postform.tooltipHint": "[b], [i] and [u] work in the tooltip text.",
   "postform.tooltipInsert": "Insert",
+  "postform.tooltipRemove": "Remove tooltip",
+  "postform.tooltipSave": "Save",
   "postform.tooltipText": "Visible text",
   "postform.underline": "Underline",
   "postform.uploadImage": "Upload image",
