@@ -129,7 +129,14 @@ func MysqlRestoreFromReader(db *sql.DB, r io.Reader) error {
 	if cfg == nil {
 		return errUnknownDatabase
 	}
-	return runMysqlClient(cfg, "mysql", []string{cfg.Name}, r, nil)
+	return MysqlLoadConfig(cfg, nil, r)
+}
+
+// MysqlLoadConfig runs the SQL read from r in the database cfg connects to, for databases the
+// server has not opened. options are mysql client options, such as --sandbox.
+func MysqlLoadConfig(cfg *config.DBConfig, options []string, r io.Reader) error {
+	args := append(append([]string(nil), options...), cfg.Name)
+	return runMysqlClient(cfg, "mysql", args, r, nil)
 }
 
 // MysqldumpToWriter writes an SQL dump of db.
