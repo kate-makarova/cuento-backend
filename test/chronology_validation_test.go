@@ -71,6 +71,12 @@ func TestValidateChronologyEventInput(t *testing.T) {
 		{"linked, episode gives no date", Services.ChronologyEventInput{EpisodeId: &episode}, Services.EpisodeEventValues{Description: true}, Services.ErrEventDateRequired},
 		{"linked, manual date fills the gap", Services.ChronologyEventInput{EpisodeId: &episode, Date: date}, Services.EpisodeEventValues{Description: true}, nil},
 		{"linked, episode gives no description", Services.ChronologyEventInput{EpisodeId: &episode}, Services.EpisodeEventValues{Date: true}, Services.ErrEventDescriptionRequired},
+		{"linked, overrides the description without one", Services.ChronologyEventInput{EpisodeId: &episode, OverrideDescription: true}, both, Services.ErrEventDescriptionRequired},
+		{"linked, overrides the description", Services.ChronologyEventInput{EpisodeId: &episode, OverrideDescription: true, Description: "Mine"}, both, nil},
+		{"group, no description needed", Services.ChronologyEventInput{IsEventGroup: true, Title: "The War", Date: date}, Services.EpisodeEventValues{}, nil},
+		{"group, no start date", Services.ChronologyEventInput{IsEventGroup: true, Title: "The War"}, Services.EpisodeEventValues{}, Services.ErrEventDateRequired},
+		{"group, no title", Services.ChronologyEventInput{IsEventGroup: true, Date: date}, Services.EpisodeEventValues{}, Services.ErrEventTitleLength},
+		{"group linked to an episode", Services.ChronologyEventInput{IsEventGroup: true, EpisodeId: &episode}, both, Services.ErrEventGroupEpisode},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

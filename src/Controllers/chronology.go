@@ -31,20 +31,26 @@ func (r ChronologyRequest) input() Services.ChronologyInput {
 }
 
 type ChronologyEventRequest struct {
-	EpisodeId    *int64                 `json:"episode_id"`
-	Title        string                 `json:"title"`
-	Date         map[string]interface{} `json:"date"`
-	Description  string                 `json:"description"`
-	CharacterIds []int                  `json:"character_ids"`
+	EpisodeId           *int64                 `json:"episode_id"`
+	Title               string                 `json:"title"`
+	Date                map[string]interface{} `json:"date"`
+	Description         string                 `json:"description"`
+	CharacterIds        []int                  `json:"character_ids"`
+	OverrideDescription bool                   `json:"override_description"`
+	IsEventGroup        bool                   `json:"is_event_group"`
+	ParentEventGroup    *int64                 `json:"parent_event_group"`
 }
 
 func (r ChronologyEventRequest) input() Services.ChronologyEventInput {
 	return Services.ChronologyEventInput{
-		EpisodeId:    r.EpisodeId,
-		Title:        r.Title,
-		Date:         r.Date,
-		Description:  r.Description,
-		CharacterIds: r.CharacterIds,
+		EpisodeId:           r.EpisodeId,
+		Title:               r.Title,
+		Date:                r.Date,
+		Description:         r.Description,
+		CharacterIds:        r.CharacterIds,
+		OverrideDescription: r.OverrideDescription,
+		IsEventGroup:        r.IsEventGroup,
+		ParentEventGroup:    r.ParentEventGroup,
 	}
 }
 
@@ -70,6 +76,12 @@ var chronologyErrors = []struct {
 	{Services.ErrEventEpisodeForbidden, http.StatusForbidden, "chronology.error.episode_forbidden"},
 	{Services.ErrEventEpisodeLinked, http.StatusConflict, "chronology.error.episode_linked"},
 	{Services.ErrEventCharacterNotFound, http.StatusBadRequest, "chronology.error.character_not_found"},
+	{Services.ErrEventGroupEpisode, http.StatusBadRequest, "chronology.error.group_episode"},
+	{Services.ErrEventParentNotFound, http.StatusBadRequest, "chronology.error.parent_not_found"},
+	{Services.ErrEventParentNotGroup, http.StatusBadRequest, "chronology.error.parent_not_group"},
+	{Services.ErrEventParentCycle, http.StatusBadRequest, "chronology.error.parent_cycle"},
+	{Services.ErrEventTooDeep, http.StatusBadRequest, "chronology.error.too_deep"},
+	{Services.ErrEventGroupHasEvents, http.StatusConflict, "chronology.error.group_has_events"},
 }
 
 // failChronology answers a service error with its status and localized message, or 500.
@@ -294,6 +306,23 @@ func GetChronologyEpisodeValues(c *gin.Context, db *sql.DB) {
 		return
 	}
 	c.JSON(http.StatusOK, values)
+}
+
+// GetChronologyEventGroups lists the chronology's event groups for the event form's parent picker.
+func GetChronologyEventGroups(c *gin.Context, db *sql.DB) {
+	id, ok := intParam(c, "id")
+	if !ok {
+		return
+	}
+	if _, ok := loadEditableChronology(c, id, db); !ok {
+		return
+	}
+	groups, err := Services.GetChronologyEventGroups(id, db)
+	if err != nil {
+		failChronology(c, err, "Failed to load event groups")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"groups": groups})
 }
 
 func CreateChronologyEvent(c *gin.Context, db *sql.DB) {

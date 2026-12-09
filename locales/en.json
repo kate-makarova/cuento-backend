@@ -88,6 +88,12 @@
   "chronology.error.episode_forbidden": "You do not have access to this scene.",
   "chronology.error.episode_linked": "This scene is already in the chronology.",
   "chronology.error.character_not_found": "One of the selected characters does not exist.",
+  "chronology.error.group_episode": "An event group cannot be linked to a scene.",
+  "chronology.error.parent_not_found": "The parent group does not exist in this chronology.",
+  "chronology.error.parent_not_group": "The chosen parent is not an event group.",
+  "chronology.error.parent_cycle": "An event group cannot be placed inside itself.",
+  "chronology.error.too_deep": "Events can be nested at most three levels deep.",
+  "chronology.error.group_has_events": "This group still has events inside, so it must stay a group.",
   "permission.can_create_story_arc": "Can create story arc",
 
   "frontend_component.src_app_components_header.description": "The top part of the page from title to divider",
