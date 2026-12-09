@@ -21,16 +21,22 @@ var (
 	ErrEventEpisodeForbidden    = errors.New("no access to the episode")
 	ErrEventEpisodeLinked       = errors.New("the episode is already in this chronology")
 	ErrEventCharacterNotFound   = errors.New("character not found")
+	ErrEventGroupEpisode        = errors.New("an event group cannot be linked to an episode")
 )
 
 // ChronologyEventInput is an event as it is created or updated. Date is the payload of the
 // free-format date input ({format_string, placeholders, ...}); nil means no date.
+// OverrideDescription makes a linked event show its own description instead of the episode's.
+// ParentEventGroup places the event inside an event group; nil puts it at the top level.
 type ChronologyEventInput struct {
-	EpisodeId    *int64
-	Title        string
-	Date         map[string]interface{}
-	Description  string
-	CharacterIds []int
+	EpisodeId           *int64
+	Title               string
+	Date                map[string]interface{}
+	Description         string
+	CharacterIds        []int
+	OverrideDescription bool
+	IsEventGroup        bool
+	ParentEventGroup    *int64
 }
 
 // EpisodeEventValues says which event values a linked episode provides itself.
@@ -41,8 +47,13 @@ type EpisodeEventValues struct {
 
 // ValidateChronologyEventInput checks that an event has everything it needs. A manual event
 // needs a title, a date and a description. An event linked to an episode needs a date and a
-// description only where the episode does not provide them.
+// description only where the episode does not provide them, and a description whenever it
+// overrides the episode's. An event group is manual and needs a title and a (start) date; its
+// description is optional.
 func ValidateChronologyEventInput(in ChronologyEventInput, fromEpisode EpisodeEventValues) error {
+	if in.IsEventGroup && in.EpisodeId != nil {
+		return ErrEventGroupEpisode
+	}
 	if in.EpisodeId == nil {
 		if n := utf8.RuneCountInString(strings.TrimSpace(in.Title)); n == 0 || n > 255 {
 			return ErrEventTitleLength
@@ -51,7 +62,8 @@ func ValidateChronologyEventInput(in ChronologyEventInput, fromEpisode EpisodeEv
 	if !fromEpisode.Date && !hasFreeFormatDateValue(in.Date) {
 		return ErrEventDateRequired
 	}
-	if !fromEpisode.Description && strings.TrimSpace(in.Description) == "" {
+	needsDescription := !in.IsEventGroup && (!fromEpisode.Description || in.OverrideDescription)
+	if needsDescription && strings.TrimSpace(in.Description) == "" {
 		return ErrEventDescriptionRequired
 	}
 	return nil
@@ -151,10 +163,14 @@ func GetEpisodeEventValues(ch Entities.Chronology, episodeID int64, userID int, 
 }
 
 // prepareChronologyEvent validates an event and normalizes it: a linked event keeps no title or
-// characters of its own (they come from the episode), and character ids are de-duplicated.
+// characters of its own (they come from the episode), only a linked event can override a
+// description, and character ids are de-duplicated.
 func prepareChronologyEvent(ch Entities.Chronology, in *ChronologyEventInput, eventID int64, userID int, db *sql.DB) error {
 	in.Title = strings.TrimSpace(in.Title)
 	in.Description = strings.TrimSpace(in.Description)
+	if in.EpisodeId == nil {
+		in.OverrideDescription = false
+	}
 
 	var fromEpisode EpisodeEventValues
 	if in.EpisodeId != nil {
@@ -263,8 +279,14 @@ func CreateChronologyEvent(ch Entities.Chronology, in ChronologyEventInput, user
 	}
 	defer tx.Rollback()
 
-	res, err := tx.Exec("INSERT INTO chronology_events (chronology_id, episode_id, title, description, created_by) VALUES (?, ?, ?, ?, ?)",
-		ch.Id, in.EpisodeId, nullIfEmpty(in.Title), nullIfEmpty(in.Description), userID)
+	level, err := placeChronologyEvent(tx, ch.Id, 0, in)
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.Exec(`INSERT INTO chronology_events
+		(chronology_id, episode_id, title, description, override_description, is_event_group, parent_event_group, level, created_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ch.Id, in.EpisodeId, nullIfEmpty(in.Title), nullIfEmpty(in.Description), in.OverrideDescription, in.IsEventGroup, in.ParentEventGroup, level, userID)
 	if err != nil {
 		return 0, fmt.Errorf("inserting event: %w", err)
 	}
@@ -292,9 +314,19 @@ func UpdateChronologyEvent(ch Entities.Chronology, eventID int64, in ChronologyE
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec("UPDATE chronology_events SET episode_id = ?, title = ?, description = ? WHERE id = ? AND chronology_id = ?",
-		in.EpisodeId, nullIfEmpty(in.Title), nullIfEmpty(in.Description), eventID, ch.Id); err != nil {
+	level, err := placeChronologyEvent(tx, ch.Id, eventID, in)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE chronology_events SET episode_id = ?, title = ?, description = ?, override_description = ?,
+			is_event_group = ?, parent_event_group = ?, level = ?
+		WHERE id = ? AND chronology_id = ?`,
+		in.EpisodeId, nullIfEmpty(in.Title), nullIfEmpty(in.Description), in.OverrideDescription,
+		in.IsEventGroup, in.ParentEventGroup, level, eventID, ch.Id); err != nil {
 		return fmt.Errorf("updating event %d: %w", eventID, err)
+	}
+	if err := relevelChronologyEventDescendants(tx, eventID, level); err != nil {
+		return err
 	}
 	if _, err := tx.Exec("DELETE FROM chronology_event_characters WHERE event_id = ?", eventID); err != nil {
 		return fmt.Errorf("clearing characters of event %d: %w", eventID, err)
@@ -308,9 +340,18 @@ func UpdateChronologyEvent(ch Entities.Chronology, eventID int64, in ChronologyE
 	return nil
 }
 
-// DeleteChronologyEvent removes an event; its character rows go with it (cascade).
+// DeleteChronologyEvent removes an event and, for an event group, every event nested in it;
+// their character rows go with them (cascade).
 func DeleteChronologyEvent(eventID int64, db *sql.DB) error {
-	if _, err := db.Exec("DELETE FROM chronology_events WHERE id = ?", eventID); err != nil {
+	descendants, err := chronologyEventDescendants(db, eventID)
+	if err != nil {
+		return err
+	}
+	args := []interface{}{eventID}
+	for _, d := range descendants {
+		args = append(args, d.id)
+	}
+	if _, err := db.Exec("DELETE FROM chronology_events WHERE id IN ("+inPlaceholders(len(args))+")", args...); err != nil {
 		return fmt.Errorf("deleting event %d: %w", eventID, err)
 	}
 	return nil

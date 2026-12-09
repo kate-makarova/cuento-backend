@@ -379,6 +379,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/chronology/delete/:id", func(c *gin.Context) { Controllers.DeleteChronology(c, db) })
 	protected.POST("/chronology/:id/event/create", func(c *gin.Context) { Controllers.CreateChronologyEvent(c, db) })
 	protected.GET("/chronology/:id/episode-values/:episode_id", func(c *gin.Context) { Controllers.GetChronologyEpisodeValues(c, db) })
+	protected.GET("/chronology/:id/event-groups", func(c *gin.Context) { Controllers.GetChronologyEventGroups(c, db) })
 	protected.POST("/chronology-event/update/:id", func(c *gin.Context) { Controllers.UpdateChronologyEvent(c, db) })
 	protected.POST("/chronology-event/delete/:id", func(c *gin.Context) { Controllers.DeleteChronologyEvent(c, db) })
 	protected.GET("/playlists/mine", func(c *gin.Context) { Controllers.ListMyPlaylists(c, db) })

@@ -88,6 +88,12 @@
   "chronology.error.episode_forbidden": "У вас нет доступа к этому эпизоду.",
   "chronology.error.episode_linked": "Этот эпизод уже есть в хронологии.",
   "chronology.error.character_not_found": "Один из выбранных персонажей не существует.",
+  "chronology.error.group_episode": "Группу событий нельзя связать с эпизодом.",
+  "chronology.error.parent_not_found": "Родительская группа не найдена в этой хронологии.",
+  "chronology.error.parent_not_group": "Выбранный родитель не является группой событий.",
+  "chronology.error.parent_cycle": "Группу событий нельзя поместить внутрь неё самой.",
+  "chronology.error.too_deep": "События можно вкладывать не более чем на три уровня.",
+  "chronology.error.group_has_events": "В группе ещё есть события, поэтому она должна остаться группой.",
   "permission.can_create_story_arc": "Создавать сюжетные арки",
 
   "frontend_component.src_app_components_header.description": "Верхняя часть страницы от заголовка до разделителя",

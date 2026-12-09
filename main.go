@@ -466,6 +466,9 @@ func main() {
 	protectedRouter.GET("/chronology/:id/episode-values/:episode_id", "Get which event values a scene provides for a chronology", func(c *gin.Context) {
 		Controllers.GetChronologyEpisodeValues(c, Services.SiteFrom(c).DB)
 	})
+	protectedRouter.GET("/chronology/:id/event-groups", "List a chronology's event groups", func(c *gin.Context) {
+		Controllers.GetChronologyEventGroups(c, Services.SiteFrom(c).DB)
+	})
 	protectedRouter.POST("/chronology/:id/event/create", "Add an event to a chronology", func(c *gin.Context) {
 		Controllers.CreateChronologyEvent(c, Services.SiteFrom(c).DB)
 	})

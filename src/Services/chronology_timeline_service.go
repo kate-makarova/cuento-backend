@@ -11,20 +11,34 @@ import (
 
 // chronologyEventRow is one event row of the timeline query, before display values are chosen.
 type chronologyEventRow struct {
-	id                 int64
-	episodeID          sql.NullInt64
-	topicID            sql.NullInt64
-	title              sql.NullString
-	episodeName        sql.NullString
-	date               sql.NullString
-	description        sql.NullString
-	episodeDate        sql.NullString
-	episodeDescription sql.NullString
+	id                  int64
+	episodeID           sql.NullInt64
+	topicID             sql.NullInt64
+	title               sql.NullString
+	episodeName         sql.NullString
+	date                sql.NullString
+	description         sql.NullString
+	episodeDate         sql.NullString
+	episodeDescription  sql.NullString
+	overrideDescription bool
+	isEventGroup        bool
+	parentEventGroup    sql.NullInt64
+	level               int
 }
 
-// GetChronologyEvents returns one page of a chronology's events ordered by date (descending
-// unless ascending), with undated events last, and whether there are more. Events linked to
-// episodes the viewer cannot read, or to deleted episodes, are left out.
+// chronologyEventQuery reads a chronology's events for one viewer in display order: by date
+// (descending unless ascending), undated events last.
+type chronologyEventQuery struct {
+	ch        Entities.Chronology
+	mapping   episodeFieldMapping
+	visible   []int
+	ascending bool
+	db        *sql.DB
+}
+
+// GetChronologyEvents returns one page of a chronology's top-level events, each with the events
+// nested in it, and whether there are more top-level events. Events linked to episodes the
+// viewer cannot read, or to deleted episodes, are left out.
 func GetChronologyEvents(ch Entities.Chronology, viewerID int, ascending bool, page int, db *sql.DB) ([]Entities.ChronologyEvent, bool, error) {
 	if page < 1 {
 		page = 1
@@ -37,87 +51,140 @@ func GetChronologyEvents(ch Entities.Chronology, viewerID int, ascending bool, p
 	if err != nil {
 		return nil, false, fmt.Errorf("loading visible subforums: %w", err)
 	}
+	q := chronologyEventQuery{ch: ch, mapping: mapping, visible: visible, ascending: ascending, db: db}
 
-	rows, err := queryChronologyEvents(ch, mapping, visible, ascending, page, db)
+	topRows, err := q.run("", nil, "ce.parent_event_group IS NULL", nil,
+		"LIMIT ? OFFSET ?", []interface{}{chronologyEventPageSize + 1, (page - 1) * chronologyEventPageSize})
 	if err != nil {
 		return nil, false, err
 	}
-	hasMore := len(rows) > chronologyEventPageSize
+	hasMore := len(topRows) > chronologyEventPageSize
 	if hasMore {
-		rows = rows[:chronologyEventPageSize]
+		topRows = topRows[:chronologyEventPageSize]
 	}
-
-	events := make([]Entities.ChronologyEvent, len(rows))
-	for i, r := range rows {
-		events[i] = buildChronologyEvent(r, mapping, ch.FreeFormatDateId)
-	}
-	if err := attachChronologyEventCharacters(events, db); err != nil {
+	nestedRows, err := q.nestedIn(topRows)
+	if err != nil {
 		return nil, false, err
 	}
-	return events, hasMore, nil
+
+	top := q.build(topRows)
+	nested := q.build(nestedRows)
+	all := make([]Entities.ChronologyEvent, 0, len(top)+len(nested))
+	all = append(append(all, top...), nested...)
+	if err := attachChronologyEventCharacters(all, db); err != nil {
+		return nil, false, err
+	}
+	return nestChronologyEvents(all[:len(top)], all[len(top):]), hasMore, nil
 }
 
-func queryChronologyEvents(ch Entities.Chronology, mapping episodeFieldMapping, visibleSubforums []int, ascending bool, page int, db *sql.DB) ([]chronologyEventRow, error) {
-	var args []interface{}
-	episodeSort := "NULL"
-	if mapping.DateField != "" {
-		episodeSort = episodeSortExpr(mapping.DateField)
-		args = append(args, ch.FreeFormatDateId)
+// nestedIn returns the events nested, at any depth, in the groups among rows.
+func (q chronologyEventQuery) nestedIn(rows []chronologyEventRow) ([]chronologyEventRow, error) {
+	var groupIDs []interface{}
+	for _, r := range rows {
+		if r.isEventGroup {
+			groupIDs = append(groupIDs, r.id)
+		}
 	}
-	args = append(args, ch.Id)
+	if len(groupIDs) == 0 {
+		return nil, nil
+	}
+	cte := `WITH RECURSIVE tree (id) AS (
+			SELECT id FROM chronology_events WHERE parent_event_group IN (` + inPlaceholders(len(groupIDs)) + `)
+			UNION ALL
+			SELECT ce.id FROM chronology_events ce JOIN tree ON ce.parent_event_group = tree.id
+		) `
+	return q.run(cte, groupIDs, "ce.id IN (SELECT id FROM tree)", nil, "", nil)
+}
+
+// run reads the chronology's events matching scope, in display order. prefix goes before the
+// SELECT (a CTE the scope can use) and suffix after the ORDER BY; each comes with its arguments.
+func (q chronologyEventQuery) run(prefix string, prefixArgs []interface{}, scope string, scopeArgs []interface{}, suffix string, suffixArgs []interface{}) ([]chronologyEventRow, error) {
+	args := append([]interface{}{}, prefixArgs...)
+	episodeSort := "NULL"
+	if q.mapping.DateField != "" {
+		episodeSort = episodeSortExpr(q.mapping.DateField)
+		args = append(args, q.ch.FreeFormatDateId)
+	}
+	args = append(args, q.ch.Id)
+	args = append(args, scopeArgs...)
 
 	visibility := "ce.episode_id IS NULL"
-	if len(visibleSubforums) > 0 {
-		visibility = fmt.Sprintf("(ce.episode_id IS NULL OR (t.status <> ? AND t.subforum_id IN (%s)))", inPlaceholders(len(visibleSubforums)))
+	if len(q.visible) > 0 {
+		visibility = fmt.Sprintf("(ce.episode_id IS NULL OR (t.status <> ? AND t.subforum_id IN (%s)))", inPlaceholders(len(q.visible)))
 		args = append(args, Entities.DeletedTopic)
-		for _, id := range visibleSubforums {
+		for _, id := range q.visible {
 			args = append(args, id)
 		}
 	}
+	args = append(args, suffixArgs...)
 
 	direction := "DESC"
-	if ascending {
+	if q.ascending {
 		direction = "ASC"
 	}
-	query := fmt.Sprintf(`SELECT id, episode_id, topic_id, title, episode_name, date, description, episode_date, episode_description FROM (
+	query := fmt.Sprintf(`%sSELECT id, episode_id, topic_id, title, episode_name, date, description, episode_date, episode_description,
+			override_description, is_event_group, parent_event_group, level FROM (
 			SELECT ce.id, ce.episode_id, eb.topic_id, ce.title, eb.name AS episode_name, ce.date, ce.description,
 			       %s AS episode_date, %s AS episode_description,
+			       ce.override_description, ce.is_event_group, ce.parent_event_group, ce.level,
 			       COALESCE(%s, ce.date_sort) AS sort_key
 			FROM chronology_events ce
 			LEFT JOIN episode_base eb ON eb.id = ce.episode_id
 			LEFT JOIN topics t ON t.id = eb.topic_id
 			LEFT JOIN episode_flattened ef ON ef.entity_id = eb.id
-			WHERE ce.chronology_id = ? AND %s
+			WHERE ce.chronology_id = ? AND %s AND %s
 		) x
 		ORDER BY x.sort_key IS NULL, x.sort_key %s, x.id %s
-		LIMIT ? OFFSET ?`,
-		episodeColumn(mapping.DateField), episodeColumn(mapping.DescriptionField), episodeSort, visibility, direction, direction)
-	args = append(args, chronologyEventPageSize+1, (page-1)*chronologyEventPageSize)
+		%s`,
+		prefix, episodeColumn(q.mapping.DateField), episodeColumn(q.mapping.DescriptionField), episodeSort,
+		scope, visibility, direction, direction, suffix)
 
-	rows, err := db.Query(query, args...)
+	rows, err := q.db.Query(query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("listing events of chronology %d: %w", ch.Id, err)
+		return nil, fmt.Errorf("listing events of chronology %d: %w", q.ch.Id, err)
 	}
 	defer rows.Close()
 
 	var out []chronologyEventRow
 	for rows.Next() {
 		var r chronologyEventRow
-		if err := rows.Scan(&r.id, &r.episodeID, &r.topicID, &r.title, &r.episodeName, &r.date, &r.description, &r.episodeDate, &r.episodeDescription); err != nil {
+		if err := rows.Scan(&r.id, &r.episodeID, &r.topicID, &r.title, &r.episodeName, &r.date, &r.description,
+			&r.episodeDate, &r.episodeDescription, &r.overrideDescription, &r.isEventGroup, &r.parentEventGroup, &r.level); err != nil {
 			return nil, fmt.Errorf("scanning event: %w", err)
 		}
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("listing events of chronology %d: %w", ch.Id, err)
+		return nil, fmt.Errorf("listing events of chronology %d: %w", q.ch.Id, err)
 	}
 	return out, nil
 }
 
+func (q chronologyEventQuery) build(rows []chronologyEventRow) []Entities.ChronologyEvent {
+	events := make([]Entities.ChronologyEvent, len(rows))
+	for i, r := range rows {
+		events[i] = buildChronologyEvent(r, q.mapping, q.ch.FreeFormatDateId)
+	}
+	return events
+}
+
 // buildChronologyEvent picks the displayed values: the episode's where the event is linked and
-// the episode provides them, the event's own otherwise.
+// the episode provides them, the event's own otherwise. A description the event overrides is
+// always its own.
 func buildChronologyEvent(r chronologyEventRow, mapping episodeFieldMapping, calendarID int) Entities.ChronologyEvent {
-	ev := Entities.ChronologyEvent{Id: r.id, Title: r.title.String, Characters: []Entities.ShortCharacter{}}
+	ev := Entities.ChronologyEvent{
+		Id:                  r.id,
+		Title:               r.title.String,
+		Characters:          []Entities.ShortCharacter{},
+		Children:            []Entities.ChronologyEvent{},
+		OverrideDescription: r.overrideDescription,
+		IsEventGroup:        r.isEventGroup,
+		Level:               r.level,
+	}
+	if r.parentEventGroup.Valid {
+		parent := r.parentEventGroup.Int64
+		ev.ParentEventGroup = &parent
+	}
 	linked := r.episodeID.Valid
 	if linked {
 		episodeID, topicID := r.episodeID.Int64, r.topicID.Int64
@@ -138,7 +205,8 @@ func buildChronologyEvent(r chronologyEventRow, mapping episodeFieldMapping, cal
 		ev.ManualDescription = &r.description.String
 		ev.DescriptionHtml = ParseBBCode(r.description.String)
 	}
-	if text := strings.TrimSpace(r.episodeDescription.String); linked && text != "" {
+	overridden := r.overrideDescription && r.description.Valid
+	if text := strings.TrimSpace(r.episodeDescription.String); linked && text != "" && !overridden {
 		ev.DescriptionFromEpisode = true
 		if mapping.DescriptionIsBBCode {
 			ev.DescriptionHtml = ParseBBCode(text)
