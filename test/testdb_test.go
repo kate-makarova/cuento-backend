@@ -430,6 +430,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.GET("/admin/workflow/list", func(c *gin.Context) { Controllers.AdminListWorkflows(c, db) })
 	protected.POST("/admin/workflow/create", func(c *gin.Context) { Controllers.AdminCreateWorkflow(c, db) })
 	protected.POST("/admin/workflow/update/:id", func(c *gin.Context) { Controllers.AdminUpdateWorkflow(c, db) })
+	protected.POST("/global-settings/update", func(c *gin.Context) { Controllers.UpdateGlobalSettings(c, db) })
 	protected.DELETE("/admin/workflow/delete/:id", func(c *gin.Context) { Controllers.AdminDeleteWorkflow(c, db) })
 	return r
 }

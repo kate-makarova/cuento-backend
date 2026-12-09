@@ -47,7 +47,8 @@ type Site struct {
 	stopped bool
 	jobs    sync.WaitGroup
 
-	embedder          embedder
+	// embedder is replaced when the site's AI settings change; nil while vector search is off.
+	embedder          atomic.Pointer[embedder]
 	runtimeTemplates  runtimeTemplatesCache
 	healthSubscribers healthSubscriberSet
 	aiQueueWake       chan struct{}
@@ -204,12 +205,11 @@ func (s *Site) IsSuperuserID(userID int) bool {
 }
 
 // embedder turns text into vectors for the site's Qdrant collections, with the provider
-// configured in the site's settings. Unset (ready == false) when vector search is unavailable.
+// configured in the site's settings.
 type embedder struct {
 	client openai.Client
 	model  string
 	dims   uint64
-	ready  bool
 }
 
 type runtimeTemplatesCache struct {

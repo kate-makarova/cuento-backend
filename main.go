@@ -34,7 +34,6 @@ func main() {
 		panic(err.Error())
 	}
 	Services.InitSonic()
-	Services.InitQdrant()
 	if err := Services.InitI18n("locales"); err != nil {
 		panic("failed to load i18n bundles: " + err.Error())
 	}
@@ -1439,6 +1438,7 @@ func startSite(site *Services.Site) {
 	// Backfill absence_timer_start for any active characters that don't have an entry yet.
 	site.Go(func(context.Context) { Services.InitializeAbsenceTimerStart(db) })
 	site.Go(func(context.Context) { Services.GetOrCreateVAPIDKeys(db) })
+	site.Go(func(context.Context) { Services.InitSiteVectorSearch(site) })
 
 	// Start archiving warning notifier (checks daily, sends notifications at 10/5/3/2/1 days before archiving)
 	Services.StartArchivingNotifier(db)
