@@ -74,3 +74,23 @@ func TestMysqldumpConfig_RealServer(t *testing.T) {
 		t.Errorf("the dump has no CREATE TABLE; it starts %.200q", out.String())
 	}
 }
+
+// Runs the real mysql client against the database in the DB_* environment. --sandbox must stop a
+// dump from running shell commands, and plain SQL must still run.
+func TestMysqlLoadConfig_RealServer(t *testing.T) {
+	if _, err := exec.LookPath("mysql"); err != nil || os.Getenv("DB_NAME") == "" {
+		t.Skip("needs mysql and DB_* settings")
+	}
+	cfg := config.LoadDBConfig()
+	if err := MysqlLoadConfig(cfg, []string{"--sandbox"}, strings.NewReader("SELECT 1;\n")); err != nil {
+		t.Fatalf("plain SQL: %v", err)
+	}
+	marker := t.TempDir() + "/ran"
+	err := MysqlLoadConfig(cfg, []string{"--sandbox"}, strings.NewReader("\\! touch "+marker+"\n"))
+	if err == nil {
+		t.Error("a shell command in sandbox mode did not fail")
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Error("the shell command ran despite --sandbox")
+	}
+}
