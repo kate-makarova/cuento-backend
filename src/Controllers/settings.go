@@ -1,6 +1,7 @@
 package Controllers
 
 import (
+	"context"
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/MCP"
 	"cuento-backend/src/Middlewares"
@@ -114,6 +115,21 @@ func UpdateGlobalSettings(c *gin.Context, db *sql.DB) {
 			break
 		}
 	}
+	if changesEmbeddings(req) {
+		site := Services.SiteFor(db)
+		site.Go(func(context.Context) { Services.InitSiteVectorSearch(site) })
+	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Settings updated"})
+}
+
+// changesEmbeddings reports whether the request changes a setting that picks the embedding
+// provider of vector search.
+func changesEmbeddings(req []Entities.Setting) bool {
+	for _, s := range req {
+		if s.SettingName == "ai_api_key" || s.SettingName == "ai_name" {
+			return true
+		}
+	}
+	return false
 }
