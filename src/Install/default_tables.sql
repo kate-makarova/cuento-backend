@@ -1273,6 +1273,10 @@ CREATE TABLE locales
     front_end_file_name VARCHAR(100) NOT NULL,
     back_end_file_name  VARCHAR(100) NOT NULL,
     is_installed        TINYINT(1)   NOT NULL DEFAULT 0,
+    -- Unused since runtime locales. Kept because update-db never drops columns, so updated forums
+    -- still have them, and the platform import refuses a dump with columns this schema lacks.
+    installed_file_size_fe BIGINT NULL DEFAULT NULL,
+    installed_file_size_be BIGINT NULL DEFAULT NULL,
     frontend_translations MEDIUMTEXT NULL DEFAULT NULL,
     backend_translations  MEDIUMTEXT NULL DEFAULT NULL
 );
