@@ -50,6 +50,7 @@ type Site struct {
 	// embedder is replaced when the site's AI settings change; nil while vector search is off.
 	embedder          atomic.Pointer[embedder]
 	runtimeTemplates  runtimeTemplatesCache
+	locales           localeCache
 	healthSubscribers healthSubscriberSet
 	aiQueueWake       chan struct{}
 }
@@ -214,7 +215,7 @@ type embedder struct {
 
 type runtimeTemplatesCache struct {
 	sync.Mutex
-	script *RuntimeTemplatesScript
+	script *CachedPayload
 }
 
 type healthSubscriberSet struct {

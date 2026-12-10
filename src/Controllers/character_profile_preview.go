@@ -26,7 +26,7 @@ func PreviewCharacterProfile(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	localizer := Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang)
+	localizer := Services.GetUserLocaleFromContext(c).Localizer()
 	profile, err := Services.BuildCharacterProfilePreview(Services.ProfilePreviewInput{
 		CharacterID: req.CharacterID,
 		MaskName:    req.MaskName,
@@ -73,7 +73,7 @@ func rejectProfileForbiddenTags(c *gin.Context, db *sql.DB, values map[string]in
 	if bbErr == nil {
 		return false
 	}
-	Services.LocalizeBBCodeError(bbErr, Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang))
+	Services.LocalizeBBCodeError(bbErr, Services.GetUserLocaleFromContext(c).Localizer())
 	Middlewares.Fail(c, http.StatusBadRequest, bbErr.Message)
 	c.Abort()
 	return true

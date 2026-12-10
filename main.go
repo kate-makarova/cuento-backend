@@ -1233,6 +1233,12 @@ func main() {
 	publicRouter.GET("/locales", "Get list of available locales", func(c *gin.Context) {
 		Controllers.GetLocales(c, Services.SiteFrom(c).DB)
 	})
+	publicRouter.GET("/locale/runtime.js", "Installed languages as a script for the frontend", func(c *gin.Context) {
+		Controllers.GetLocalesScript(c, Services.SiteFrom(c).DB)
+	})
+	publicRouter.GET("/locale/translations/:code", "Frontend strings of an installed language", func(c *gin.Context) {
+		Controllers.GetLocaleTranslations(c, Services.SiteFrom(c).DB)
+	})
 	protectedRouter.GET("/admin/locale/:id/download/frontend", "Download frontend locale file", func(c *gin.Context) {
 		Controllers.DownloadFrontEndLocaleFile(c, Services.SiteFrom(c).DB)
 	})
@@ -1242,16 +1248,16 @@ func main() {
 	protectedRouter.POST("/admin/locale/upload", "Upload a new locale (.ts and .json files)", func(c *gin.Context) {
 		Controllers.UploadLocale(c, Services.SiteFrom(c).DB)
 	})
-	protectedRouter.POST("/admin/locale/:id/reupload", "Replace frontend and/or backend locale files on the server", func(c *gin.Context) {
+	protectedRouter.POST("/admin/locale/:id/reupload", "Replace a locale's frontend and/or backend translations", func(c *gin.Context) {
 		Controllers.ReuploadLocaleFiles(c, Services.SiteFrom(c).DB)
 	})
-	protectedRouter.POST("/admin/locale/:id/install", "Install a locale (commit to frontend repo)", func(c *gin.Context) {
+	protectedRouter.POST("/admin/locale/:id/install", "Install a locale (make it available to users)", func(c *gin.Context) {
 		Controllers.InstallLocale(c, Services.SiteFrom(c).DB)
 	})
-	protectedRouter.POST("/admin/locale/:id/uninstall", "Uninstall a locale (remove from frontend repo)", func(c *gin.Context) {
+	protectedRouter.POST("/admin/locale/:id/uninstall", "Uninstall a locale (withdraw it from users)", func(c *gin.Context) {
 		Controllers.UninstallLocale(c, Services.SiteFrom(c).DB)
 	})
-	protectedRouter.POST("/admin/locale/:id/delete", "Delete a locale and its files from the backend", func(c *gin.Context) {
+	protectedRouter.POST("/admin/locale/:id/delete", "Delete an uninstalled locale", func(c *gin.Context) {
 		Controllers.DeleteLocale(c, Services.SiteFrom(c).DB)
 	})
 

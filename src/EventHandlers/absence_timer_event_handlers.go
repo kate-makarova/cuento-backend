@@ -78,7 +78,7 @@ func RegisterAbsenceTimerEventHandlers() {
 		for _, recipientID := range recipientOrder {
 			charNames := recipientChars[recipientID]
 			lang := Services.GetUserLanguage(recipientID, db)
-			localizer := Services.NewLocalizer(lang)
+			localizer := Services.NewLocalizer(db, lang)
 			msg := Services.TData(localizer, "absence.started_notification", map[string]interface{}{
 				"Username": username,
 				"EndDate":  endDateStr,

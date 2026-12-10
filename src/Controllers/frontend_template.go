@@ -42,7 +42,7 @@ func GetFrontendComponents(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	localizer := Services.NewLocalizer(Services.GetUserLanguage(Services.GetUserIdFromContext(c), db))
+	localizer := Services.NewLocalizer(db, Services.GetUserLanguage(Services.GetUserIdFromContext(c), db))
 	result := make([]frontendComponentResponse, len(Services.FrontendComponents))
 	for i, comp := range Services.FrontendComponents {
 		result[i] = frontendComponentResponse{
@@ -199,17 +199,5 @@ func GetRuntimeTemplatesScript(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	c.Header("Cache-Control", "public, max-age=60, stale-while-revalidate=86400")
-	c.Header("ETag", script.ETag)
-	c.Header("Vary", "Accept-Encoding")
-	if c.GetHeader("If-None-Match") == script.ETag {
-		c.Status(http.StatusNotModified)
-		return
-	}
-	if strings.Contains(c.GetHeader("Accept-Encoding"), "gzip") {
-		c.Header("Content-Encoding", "gzip")
-		c.Data(http.StatusOK, "text/javascript; charset=utf-8", script.Gzipped)
-		return
-	}
-	c.Data(http.StatusOK, "text/javascript; charset=utf-8", script.Body)
+	serveCachedPayload(c, script, "text/javascript; charset=utf-8")
 }

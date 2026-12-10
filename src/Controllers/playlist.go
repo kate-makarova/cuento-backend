@@ -82,7 +82,7 @@ var playlistRowErrorKeys = map[error]string{
 
 // failPlaylist answers a service error with its status and localized message, or 500.
 func failPlaylist(c *gin.Context, err error, action string) {
-	localizer := Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang)
+	localizer := Services.GetUserLocaleFromContext(c).Localizer()
 	var rowErr *Services.PlaylistRowError
 	if errors.As(err, &rowErr) {
 		if key, ok := playlistRowErrorKeys[rowErr.Err]; ok {

@@ -187,7 +187,7 @@ func runAutoArchiving(db *sql.DB) {
 		PublishCharacterDeactivatedEvents(db, res)
 
 		lang := GetUserLanguage(ch.userID, db)
-		localizer := NewLocalizer(lang)
+		localizer := NewLocalizer(db, lang)
 		Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 			UserID: ch.userID,
 			Type:   "auto_archiving",
@@ -266,7 +266,7 @@ func runArchivingNotifications(db *sql.DB) {
 			}
 
 			lang := GetUserLanguage(ch.userID, db)
-			localizer := NewLocalizer(lang)
+			localizer := NewLocalizer(db, lang)
 			Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 				UserID: ch.userID,
 				Type:   "auto_archiving",
@@ -343,7 +343,7 @@ func runArchivingNotifications(db *sql.DB) {
 			}
 
 			lang := GetUserLanguage(ch.userID, db)
-			localizer := NewLocalizer(lang)
+			localizer := NewLocalizer(db, lang)
 			Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 				UserID: ch.userID,
 				Type:   "auto_archiving",
