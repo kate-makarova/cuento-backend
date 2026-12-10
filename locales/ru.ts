@@ -1667,6 +1667,10 @@ export const TRANSLATIONS_RU = {
   "createMigration.submit": "Сгенерировать ссылки для миграции",
 
   "userprofile.migrations": "Миграции",
+  "unsavedChanges.discard": "Отменить изменения",
+  "unsavedChanges.keepEditing": "Продолжить редактирование",
+  "unsavedChanges.text": "У вас есть несохранённые изменения. Если уйти сейчас, они будут потеряны.",
+  "unsavedChanges.title": "Отменить несохранённые изменения?",
   "userEditModal.avatar": "Аватар",
   "userEditModal.loadFailed": "Не удалось загрузить пользователя.",
   "userEditModal.loading": "Загрузка…",
