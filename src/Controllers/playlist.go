@@ -24,6 +24,23 @@ func (r PlaylistEntryRequest) input() Services.PlaylistEntryInput {
 	return Services.PlaylistEntryInput{Title: r.Title, Url: r.Url, SourceSite: r.SourceSite}
 }
 
+// PlaylistEntriesRequest adds several tracks at once, all from one source.
+type PlaylistEntriesRequest struct {
+	SourceSite string `json:"source_site"`
+	Entries    []struct {
+		Title string `json:"title"`
+		Url   string `json:"url"`
+	} `json:"entries"`
+}
+
+func (r PlaylistEntriesRequest) rows() []Services.PlaylistEntryInput {
+	rows := make([]Services.PlaylistEntryInput, len(r.Entries))
+	for i, e := range r.Entries {
+		rows[i] = Services.PlaylistEntryInput{Title: e.Title, Url: e.Url}
+	}
+	return rows
+}
+
 type PlaylistEntryMoveRequest struct {
 	Direction string `json:"direction"`
 }
@@ -47,6 +64,7 @@ var playlistErrors = []struct {
 	{Services.ErrPlaylistEntryURL, http.StatusBadRequest, "playlist.error.entry_url"},
 	{Services.ErrPlaylistFull, http.StatusBadRequest, "playlist.error.full"},
 	{Services.ErrPlaylistMoveDirection, http.StatusBadRequest, "playlist.error.move_direction"},
+	{Services.ErrPlaylistNoEntries, http.StatusBadRequest, "playlist.error.no_entries"},
 	{Services.ErrAssociationNotFound, http.StatusNotFound, "playlist.error.association_not_found"},
 	{Services.ErrAssociationTargetType, http.StatusBadRequest, "playlist.error.target_type"},
 	{Services.ErrAssociationTarget, http.StatusNotFound, "playlist.error.target_not_found"},
@@ -56,9 +74,23 @@ var playlistErrors = []struct {
 	{Services.ErrAssociationNoApprover, http.StatusBadRequest, "playlist.error.no_approver"},
 }
 
+// playlistRowErrorKeys are the messages naming a row of a batch add, by the row's error.
+var playlistRowErrorKeys = map[error]string{
+	Services.ErrPlaylistEntryTitle: "playlist.error.entry_title_row",
+	Services.ErrPlaylistEntryURL:   "playlist.error.entry_url_row",
+}
+
 // failPlaylist answers a service error with its status and localized message, or 500.
 func failPlaylist(c *gin.Context, err error, action string) {
 	localizer := Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang)
+	var rowErr *Services.PlaylistRowError
+	if errors.As(err, &rowErr) {
+		if key, ok := playlistRowErrorKeys[rowErr.Err]; ok {
+			Middlewares.Fail(c, http.StatusBadRequest, Services.TData(localizer, key, map[string]interface{}{"Row": rowErr.Row}))
+			c.Abort()
+			return
+		}
+	}
 	for _, e := range playlistErrors {
 		if errors.Is(err, e.err) {
 			Middlewares.Fail(c, e.status, Services.T(localizer, e.key))
@@ -201,21 +233,21 @@ func DeletePlaylist(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, gin.H{"id": id})
 }
 
-func CreatePlaylistEntry(c *gin.Context, db *sql.DB) {
+func CreatePlaylistEntries(c *gin.Context, db *sql.DB) {
 	playlistID, ok := intParam(c, "id")
 	if !ok || !requireEditablePlaylist(c, playlistID, db) {
 		return
 	}
-	var req PlaylistEntryRequest
+	var req PlaylistEntriesRequest
 	if !bindJSON(c, &req) {
 		return
 	}
-	id, err := Services.AddPlaylistEntry(playlistID, req.input(), db)
+	added, err := Services.AddPlaylistEntries(playlistID, req.SourceSite, req.rows(), db)
 	if err != nil {
-		failPlaylist(c, err, "Failed to add track")
+		failPlaylist(c, err, "Failed to add tracks")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"id": id})
+	c.JSON(http.StatusOK, gin.H{"added": added})
 }
 
 func UpdatePlaylistEntry(c *gin.Context, db *sql.DB) {

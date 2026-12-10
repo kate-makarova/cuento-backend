@@ -491,8 +491,8 @@ func main() {
 	protectedRouter.POST("/playlist/delete/:id", "Delete a playlist", func(c *gin.Context) {
 		Controllers.DeletePlaylist(c, Services.SiteFrom(c).DB)
 	})
-	protectedRouter.POST("/playlist/:id/entry/create", "Add a track to a playlist", func(c *gin.Context) {
-		Controllers.CreatePlaylistEntry(c, Services.SiteFrom(c).DB)
+	protectedRouter.POST("/playlist/:id/entry/create", "Add tracks to a playlist", func(c *gin.Context) {
+		Controllers.CreatePlaylistEntries(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.POST("/playlist-entry/update/:id", "Update a playlist track", func(c *gin.Context) {
 		Controllers.UpdatePlaylistEntry(c, Services.SiteFrom(c).DB)

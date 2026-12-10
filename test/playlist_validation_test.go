@@ -77,6 +77,41 @@ func TestValidatePlaylistEntry(t *testing.T) {
 	}
 }
 
+func TestValidatePlaylistRows(t *testing.T) {
+	t.Parallel()
+	type in = Services.PlaylistEntryInput
+	tests := []struct {
+		name    string
+		source  string
+		rows    []in
+		wantRow int // 0: no row error
+		want    error
+	}{
+		{"several links of the batch source", "soundcloud", []in{{Url: "https://soundcloud.com/a/1"}, {Title: "Two", Url: "https://soundcloud.com/a/2"}}, 0, nil},
+		{"the batch source overrides a row's own", "", []in{{Url: "https://soundcloud.com/a/1", SourceSite: "soundcloud"}}, 1, Services.ErrPlaylistEntryURL},
+		{"bad link names its row", "spotify", []in{{Url: "https://open.spotify.com/track/a"}, {Url: "https://open.spotify.com/track/b"}, {Url: "https://example.com/c.mp3"}}, 3, Services.ErrPlaylistEntryURL},
+		{"long title names its row", "", []in{{Title: strings.Repeat("t", 256), Url: "https://example.com/a.mp3"}}, 1, Services.ErrPlaylistEntryTitle},
+		{"no rows", "", nil, 0, Services.ErrPlaylistNoEntries},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := Services.ValidatePlaylistRows(tt.source, tt.rows)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("ValidatePlaylistRows = %v, want %v", err, tt.want)
+			}
+			var rowErr *Services.PlaylistRowError
+			gotRow := 0
+			if errors.As(err, &rowErr) {
+				gotRow = rowErr.Row
+			}
+			if gotRow != tt.wantRow {
+				t.Errorf("row %d, want %d", gotRow, tt.wantRow)
+			}
+		})
+	}
+}
+
 // RenderAudioPlayer must give exactly what a post shows for the same [audio] tag.
 func TestRenderAudioPlayer_MatchesPosts(t *testing.T) {
 	t.Parallel()
