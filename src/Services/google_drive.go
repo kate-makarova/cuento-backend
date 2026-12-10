@@ -1,45 +1,65 @@
 package Services
 
 import (
-	"bytes"
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
-	"cuento-backend/src/Logging"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/drive/v3"
+	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 )
 
 const gdriveFolderName = "Cuento Backups"
 
+// GDriveCredentials are what GDriveProvider needs to reach a Drive: an OAuth2 client and a
+// refresh token for the account that owns the storage, and optionally a folder to use instead
+// of the "Cuento Backups" folder.
+type GDriveCredentials struct {
+	ClientID     string
+	ClientSecret string
+	RefreshToken string
+	FolderID     string
+}
+
+// Complete reports whether the credentials can reach a Drive.
+func (c GDriveCredentials) Complete() bool {
+	return c.ClientID != "" && c.ClientSecret != "" && c.RefreshToken != ""
+}
+
 // GDriveProvider implements BackupStorageProvider using Google Drive.
 type GDriveProvider struct {
-	db *sql.DB
+	creds GDriveCredentials
 }
 
-func NewGDriveProvider(db *sql.DB) *GDriveProvider {
-	return &GDriveProvider{db: db}
+func NewGDriveProvider(creds GDriveCredentials) *GDriveProvider {
+	return &GDriveProvider{creds: creds}
 }
 
-func (p *GDriveProvider) Upload(filename string, data []byte) error {
+// Upload stores the content read from r as filename and returns the new file's ID. The
+// content is streamed in chunks, so r can be larger than memory.
+func (p *GDriveProvider) Upload(filename string, r io.Reader) (string, error) {
 	svc, err := p.service()
 	if err != nil {
-		return err
+		return "", err
 	}
 	folderID, err := p.backupFolderID(svc)
 	if err != nil {
-		return err
+		return "", err
 	}
-	_, err = svc.Files.Create(&drive.File{
+	f, err := svc.Files.Create(&drive.File{
 		Name:    filename,
 		Parents: []string{folderID},
-	}).SupportsAllDrives(true).Media(bytes.NewReader(data)).Do()
-	return err
+	}).SupportsAllDrives(true).Fields("id").Media(r).Do()
+	if err != nil {
+		return "", fmt.Errorf("upload %s: %w", filename, err)
+	}
+	return f.Id, nil
 }
 
 func (p *GDriveProvider) ListBackups() ([]BackupFile, error) {
@@ -81,6 +101,29 @@ func (p *GDriveProvider) Download(fileID string) (io.ReadCloser, string, error) 
 	return resp.Body, meta.Name, nil
 }
 
+// Delete removes a file. A file that is already gone counts as deleted.
+func (p *GDriveProvider) Delete(fileID string) error {
+	svc, err := p.service()
+	if err != nil {
+		return err
+	}
+	return deleteDriveFile(svc, fileID)
+}
+
+func deleteDriveFile(svc *drive.Service, fileID string) error {
+	err := svc.Files.Delete(fileID).SupportsAllDrives(true).Do()
+	var apiErr *googleapi.Error
+	if errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("delete file %s: %w", fileID, err)
+	}
+	return nil
+}
+
+// Prune deletes all but the keep newest files of the backup folder. It tries every file and
+// returns the errors of those it could not delete.
 func (p *GDriveProvider) Prune(keep int) error {
 	if keep <= 0 {
 		return nil
@@ -102,29 +145,26 @@ func (p *GDriveProvider) Prune(keep int) error {
 	if len(list.Files) <= keep {
 		return nil
 	}
+	var errs []error
 	for _, f := range list.Files[keep:] {
-		if err := svc.Files.Delete(f.Id).SupportsAllDrives(true).Do(); err != nil {
-			Logging.Errorf(InstanceOf(p.db), "GDrive: failed to delete old backup %s (%s): %v", f.Name, f.Id, err)
+		if err := deleteDriveFile(svc, f.Id); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", f.Name, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (p *GDriveProvider) service() (*drive.Service, error) {
-	settings, err := GetBackupSettings(p.db)
-	if err != nil {
-		return nil, fmt.Errorf("read backup settings: %w", err)
-	}
-	if settings.GdriveClientID == "" || settings.GdriveClientSecret == "" || settings.GdriveRefreshToken == "" {
+	if !p.creds.Complete() {
 		return nil, fmt.Errorf("google drive oauth2 credentials not configured")
 	}
 	cfg := &oauth2.Config{
-		ClientID:     settings.GdriveClientID,
-		ClientSecret: settings.GdriveClientSecret,
+		ClientID:     p.creds.ClientID,
+		ClientSecret: p.creds.ClientSecret,
 		Scopes:       []string{drive.DriveScope},
 		Endpoint:     google.Endpoint,
 	}
-	token := &oauth2.Token{RefreshToken: settings.GdriveRefreshToken}
+	token := &oauth2.Token{RefreshToken: p.creds.RefreshToken}
 	svc, err := drive.NewService(context.Background(),
 		option.WithTokenSource(cfg.TokenSource(context.Background(), token)),
 	)
@@ -134,15 +174,11 @@ func (p *GDriveProvider) service() (*drive.Service, error) {
 	return svc, nil
 }
 
-// backupFolderID returns the configured folder ID if one is set, otherwise
-// searches for (and creates) a "Cuento Backups" folder in the service account's
-// Drive. Note: service accounts have no personal storage quota, so the
-// auto-create path only works when a user-owned folder has been shared with the
-// service account and its ID stored in backup settings.
+// backupFolderID returns the configured folder ID if one is set, otherwise searches for (and
+// creates) a "Cuento Backups" folder in the account's Drive.
 func (p *GDriveProvider) backupFolderID(svc *drive.Service) (string, error) {
-	id, _ := GetBackupSetting("gdrive_folder_id", p.db)
-	if id != "" {
-		return id, nil
+	if p.creds.FolderID != "" {
+		return p.creds.FolderID, nil
 	}
 	q := fmt.Sprintf("name = '%s' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", gdriveFolderName)
 	list, err := svc.Files.List().Q(q).Fields("files(id)").

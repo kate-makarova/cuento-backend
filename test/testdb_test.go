@@ -8,6 +8,7 @@ import (
 	"cuento-backend/src/Features"
 	"cuento-backend/src/MCP"
 	"cuento-backend/src/Middlewares"
+	"cuento-backend/src/Router"
 	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/csv"
@@ -337,6 +338,10 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	public.POST("/login", func(c *gin.Context) { Controllers.Login(c, db) })
 	public.GET("/frontend-templates/runtime.js", func(c *gin.Context) { Controllers.GetRuntimeTemplatesScript(c, db) })
 	public.POST("/external-app/post", func(c *gin.Context) { Controllers.ExternalAppPost(c, db) })
+
+	authOnly := r.Group("/")
+	authOnly.Use(Middlewares.AuthMiddleware(), Middlewares.UserLocaleMiddleware())
+	Router.ApplyAuthOnly(Router.NewCustomRouter(authOnly))
 
 	optional := r.Group("/")
 	optional.Use(Middlewares.OptionalAuthMiddleware(), Middlewares.UserLocaleMiddleware())

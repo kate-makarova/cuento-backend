@@ -53,26 +53,12 @@ func SaveBackupSettings(enabled bool, frequency string, keep int, folderID, clie
 	return err
 }
 
-// GetBackupSetting reads a single column from backup_settings by logical name.
-// Used by the scheduler and GDrive provider to avoid re-reading the whole row.
-func GetBackupSetting(name string, db *sql.DB) (string, error) {
-	col := backupSettingCol(name)
-	if col == "" {
-		return "", nil
+// Credentials returns what a GDriveProvider needs from these settings.
+func (r BackupSettingsRow) Credentials() GDriveCredentials {
+	return GDriveCredentials{
+		ClientID:     r.GdriveClientID,
+		ClientSecret: r.GdriveClientSecret,
+		RefreshToken: r.GdriveRefreshToken,
+		FolderID:     r.GdriveFolderID,
 	}
-	var value sql.NullString
-	err := db.QueryRow("SELECT "+col+" FROM backup_settings WHERE id = 1").Scan(&value)
-	return value.String, err
-}
-
-func backupSettingCol(name string) string {
-	switch name {
-	case "gdrive_backup_frequency":
-		return "gdrive_frequency"
-	case "gdrive_backup_keep":
-		return "gdrive_keep"
-	case "gdrive_folder_id":
-		return "gdrive_folder_id"
-	}
-	return ""
 }
