@@ -23,7 +23,18 @@ var (
 	ErrPlaylistEntryURL      = errors.New("track link must be an audio file or a link of the chosen streaming service")
 	ErrPlaylistFull          = errors.New("playlist has the maximum number of tracks")
 	ErrPlaylistMoveDirection = errors.New("direction must be up or down")
+	ErrPlaylistNoEntries     = errors.New("no tracks to add")
 )
+
+// PlaylistRowError is a track that failed validation in a batch add; Row counts from 1.
+type PlaylistRowError struct {
+	Row int
+	Err error
+}
+
+func (e *PlaylistRowError) Error() string { return fmt.Sprintf("track %d: %v", e.Row, e.Err) }
+
+func (e *PlaylistRowError) Unwrap() error { return e.Err }
 
 // PlaylistEntryInput is a track as it is added or updated. An empty title means "no title"; an
 // empty SourceSite means a direct audio file, otherwise a streaming service as in a post's
@@ -264,28 +275,61 @@ func sourceSiteValue(sourceSite string) interface{} {
 	return nullIfBlank(strings.ToLower(sourceSite))
 }
 
-// AddPlaylistEntry appends a track to the end of a playlist and returns its id.
-func AddPlaylistEntry(playlistID int, in PlaylistEntryInput, db *sql.DB) (int, error) {
-	if err := ValidatePlaylistEntry(in); err != nil {
+// ValidatePlaylistRows checks each row of a batch add against the batch's source; a failure is a
+// *PlaylistRowError naming the row.
+func ValidatePlaylistRows(sourceSite string, rows []PlaylistEntryInput) error {
+	if len(rows) == 0 {
+		return ErrPlaylistNoEntries
+	}
+	for i, row := range rows {
+		row.SourceSite = sourceSite
+		if err := ValidatePlaylistEntry(row); err != nil {
+			return &PlaylistRowError{Row: i + 1, Err: err}
+		}
+	}
+	return nil
+}
+
+// AddPlaylistEntries appends tracks, all from one source, to the end of a playlist in the given
+// order. Either every row is added or none is. Returns how many were added.
+func AddPlaylistEntries(playlistID int, sourceSite string, rows []PlaylistEntryInput, db *sql.DB) (int, error) {
+	if err := ValidatePlaylistRows(sourceSite, rows); err != nil {
 		return 0, err
 	}
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("starting transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Locking the playlist row keeps two concurrent adds from both passing the cap check.
+	var locked int
+	if err := tx.QueryRow("SELECT id FROM playlists WHERE id = ? FOR UPDATE", playlistID).Scan(&locked); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrPlaylistNotFound
+		}
+		return 0, fmt.Errorf("locking playlist %d: %w", playlistID, err)
+	}
 	var count, maxPos int
-	if err := db.QueryRow("SELECT COUNT(*), COALESCE(MAX(position), 0) FROM playlist_entries WHERE playlist_id = ?", playlistID).Scan(&count, &maxPos); err != nil {
+	if err := tx.QueryRow("SELECT COUNT(*), COALESCE(MAX(position), 0) FROM playlist_entries WHERE playlist_id = ?", playlistID).Scan(&count, &maxPos); err != nil {
 		return 0, fmt.Errorf("counting tracks of playlist %d: %w", playlistID, err)
 	}
-	if count >= MaxPlaylistEntries {
+	if count+len(rows) > MaxPlaylistEntries {
 		return 0, ErrPlaylistFull
 	}
-	res, err := db.Exec("INSERT INTO playlist_entries (playlist_id, title, url, source_site, position) VALUES (?, ?, ?, ?, ?)",
-		playlistID, nullIfBlank(in.Title), strings.TrimSpace(in.Url), sourceSiteValue(in.SourceSite), maxPos+1)
-	if err != nil {
-		return 0, fmt.Errorf("inserting track: %w", err)
+	placeholders := make([]string, len(rows))
+	args := make([]interface{}, 0, len(rows)*5)
+	for i, row := range rows {
+		placeholders[i] = "(?, ?, ?, ?, ?)"
+		args = append(args, playlistID, nullIfBlank(row.Title), strings.TrimSpace(row.Url), sourceSiteValue(sourceSite), maxPos+i+1)
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, fmt.Errorf("reading track id: %w", err)
+	if _, err := tx.Exec("INSERT INTO playlist_entries (playlist_id, title, url, source_site, position) VALUES "+strings.Join(placeholders, ", "), args...); err != nil {
+		return 0, fmt.Errorf("inserting tracks: %w", err)
 	}
-	return int(id), nil
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("committing tracks: %w", err)
+	}
+	return len(rows), nil
 }
 
 func UpdatePlaylistEntry(entryID int, in PlaylistEntryInput, db *sql.DB) error {

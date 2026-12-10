@@ -104,6 +104,21 @@ func (f *playlistFixture) expectNoNotification(t *testing.T, userID int, typ str
 	}
 }
 
+// entriesBody is a request adding tracks from one source; each row is {title, url}.
+func entriesBody(source string, rows ...[2]string) map[string]interface{} {
+	entries := make([]map[string]string, len(rows))
+	for i, r := range rows {
+		entries[i] = map[string]string{"title": r[0], "url": r[1]}
+	}
+	return map[string]interface{}{"source_site": source, "entries": entries}
+}
+
+// lastEntryID is the id of the track inserted last.
+func (f *playlistFixture) lastEntryID(t *testing.T) int {
+	t.Helper()
+	return f.count(t, "SELECT MAX(id) FROM playlist_entries")
+}
+
 func idOf(t *testing.T, res map[string]interface{}) int {
 	t.Helper()
 	id, ok := res["id"].(float64)
@@ -240,16 +255,13 @@ func TestPlaylistEntries_AddUpdateDelete(t *testing.T) {
 	f := newPlaylistFixture(t)
 	id := f.addPlaylist(t, f.member, "Mix")
 
-	w := f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, map[string]interface{}{"title": " ", "url": "https://example.com/a.mp3"})
-	expectStatus(t, w, http.StatusOK)
-	var created map[string]interface{}
-	decodeBody(t, w, &created)
-	entryID := idOf(t, created)
+	expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, entriesBody("", [2]string{" ", "https://example.com/a.mp3"})), http.StatusOK)
+	entryID := f.lastEntryID(t)
 	if n := f.count(t, "SELECT COUNT(*) FROM playlist_entries WHERE id = ? AND title IS NULL AND position = 1", entryID); n != 1 {
 		t.Errorf("expected a track at position 1 with no title")
 	}
 
-	expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, map[string]interface{}{"url": "https://example.com/a.txt"}), http.StatusBadRequest)
+	expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, entriesBody("", [2]string{"", "https://example.com/a.txt"})), http.StatusBadRequest)
 
 	expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist-entry/update/%d", entryID), f.member, map[string]interface{}{"title": "Intro", "url": "https://example.com/b.mp3"}), http.StatusOK)
 	var title, url string
@@ -274,7 +286,90 @@ func TestPlaylistEntries_Full(t *testing.T) {
 	for i := 1; i <= Services.MaxPlaylistEntries; i++ {
 		f.addTrack(t, id, i, fmt.Sprintf("t%d", i))
 	}
-	expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, map[string]interface{}{"url": "https://example.com/x.mp3"}), http.StatusBadRequest)
+	expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, entriesBody("", [2]string{"", "https://example.com/x.mp3"})), http.StatusBadRequest)
+}
+
+func TestPlaylistEntries_AddSeveral(t *testing.T) {
+	f := newPlaylistFixture(t)
+	id := f.addPlaylist(t, f.member, "Mix")
+	f.addTrack(t, id, 4, "existing")
+
+	w := f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, entriesBody("SoundCloud",
+		[2]string{"One", "https://soundcloud.com/artist/one"},
+		[2]string{"", " https://soundcloud.com/artist/two "},
+		[2]string{"Three", "https://soundcloud.com/artist/three"}))
+	expectStatus(t, w, http.StatusOK)
+	var res map[string]interface{}
+	decodeBody(t, w, &res)
+	if res["added"] != float64(3) {
+		t.Errorf("expected added 3, got %v", res)
+	}
+
+	rows, err := f.db.Query("SELECT COALESCE(title, ''), url, COALESCE(source_site, ''), position FROM playlist_entries WHERE playlist_id = ? AND position > 4 ORDER BY position", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var title, url, source string
+		var position int
+		if err := rows.Scan(&title, &url, &source, &position); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%d|%s|%s|%s", position, title, url, source))
+	}
+	want := []string{
+		"5|One|https://soundcloud.com/artist/one|soundcloud",
+		"6||https://soundcloud.com/artist/two|soundcloud",
+		"7|Three|https://soundcloud.com/artist/three|soundcloud",
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("tracks %v, want %v", got, want)
+	}
+}
+
+// One bad row adds nothing, and the message names the row.
+func TestPlaylistEntries_AddSeveral_Rejected(t *testing.T) {
+	long := strings.Repeat("x", 256)
+	tests := []struct {
+		name     string
+		prefill  int
+		body     map[string]interface{}
+		contains string
+	}{
+		{"bad link in row 2", 0, entriesBody("spotify",
+			[2]string{"", "https://open.spotify.com/track/a1"},
+			[2]string{"", "https://example.com/a.mp3"}), "Track 2:"},
+		{"long title in row 3", 0, entriesBody("",
+			[2]string{"", "https://example.com/a.mp3"},
+			[2]string{"", "https://example.com/b.mp3"},
+			[2]string{long, "https://example.com/c.mp3"}), "Track 3:"},
+		{"no rows", 0, entriesBody(""), "at least one link"},
+		{"over the cap", Services.MaxPlaylistEntries - 2, entriesBody("",
+			[2]string{"", "https://example.com/a.mp3"},
+			[2]string{"", "https://example.com/b.mp3"},
+			[2]string{"", "https://example.com/c.mp3"}), "at most 100"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPlaylistFixture(t)
+			id := f.addPlaylist(t, f.member, "Mix")
+			for i := 1; i <= tt.prefill; i++ {
+				f.addTrack(t, id, i, fmt.Sprintf("t%d", i))
+			}
+			w := f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, tt.body)
+			expectStatus(t, w, http.StatusBadRequest)
+			var res map[string]string
+			decodeBody(t, w, &res)
+			if !strings.Contains(res["error"], tt.contains) {
+				t.Errorf("error %q should contain %q", res["error"], tt.contains)
+			}
+			if n := f.count(t, "SELECT COUNT(*) FROM playlist_entries WHERE playlist_id = ?", id); n != tt.prefill {
+				t.Errorf("expected nothing added, have %d tracks", n)
+			}
+		})
+	}
 }
 
 func TestPlaylistEntries_Move(t *testing.T) {
@@ -338,7 +433,7 @@ func TestPlaylistEntries_Permissions(t *testing.T) {
 			entry := f.addTrack(t, id, 1, "a")
 			f.addTrack(t, id, 2, "b")
 			user := tt.user(f)
-			expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), user, map[string]interface{}{"url": "https://example.com/c.mp3"}), tt.status)
+			expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), user, entriesBody("", [2]string{"", "https://example.com/c.mp3"})), tt.status)
 			expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist-entry/update/%d", entry), user, map[string]interface{}{"url": "https://example.com/d.mp3"}), tt.status)
 			expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist-entry/move/%d", entry), user, map[string]interface{}{"direction": "down"}), tt.status)
 			expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist-entry/delete/%d", entry), user, nil), tt.status)
@@ -765,14 +860,11 @@ func TestPlaylistEntries_StreamingServices(t *testing.T) {
 	id := f.addPlaylist(t, f.member, "Mix")
 	create := func(body map[string]interface{}) int {
 		t.Helper()
-		w := f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, body)
-		expectStatus(t, w, http.StatusOK)
-		var res map[string]interface{}
-		decodeBody(t, w, &res)
-		return idOf(t, res)
+		expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, body), http.StatusOK)
+		return f.lastEntryID(t)
 	}
-	direct := create(map[string]interface{}{"title": "Intro", "url": "https://example.com/intro.ogg"})
-	cloud := create(map[string]interface{}{"url": "https://soundcloud.com/artist/track", "source_site": "SoundCloud"})
+	direct := create(entriesBody("", [2]string{"Intro", "https://example.com/intro.ogg"}))
+	cloud := create(entriesBody("SoundCloud", [2]string{"", "https://soundcloud.com/artist/track"}))
 
 	if n := f.count(t, "SELECT COUNT(*) FROM playlist_entries WHERE id = ? AND source_site IS NULL", direct); n != 1 {
 		t.Errorf("a direct file must have no source_site")
@@ -782,9 +874,9 @@ func TestPlaylistEntries_StreamingServices(t *testing.T) {
 	}
 
 	for _, body := range []map[string]interface{}{
-		{"url": "https://example.com/a.mp3", "source_site": "soundcloud"},
-		{"url": "https://soundcloud.com/artist/track"},
-		{"url": "https://soundcloud.com/artist/track", "source_site": "napster"},
+		entriesBody("soundcloud", [2]string{"", "https://example.com/a.mp3"}),
+		entriesBody("", [2]string{"", "https://soundcloud.com/artist/track"}),
+		entriesBody("napster", [2]string{"", "https://soundcloud.com/artist/track"}),
 	} {
 		expectStatus(t, f.do(t, "POST", fmt.Sprintf("/playlist/%d/entry/create", id), f.member, body), http.StatusBadRequest)
 	}

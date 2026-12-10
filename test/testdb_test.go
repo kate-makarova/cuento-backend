@@ -391,7 +391,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/playlist/create", func(c *gin.Context) { Controllers.CreatePlaylist(c, db) })
 	protected.POST("/playlist/update/:id", func(c *gin.Context) { Controllers.UpdatePlaylist(c, db) })
 	protected.POST("/playlist/delete/:id", func(c *gin.Context) { Controllers.DeletePlaylist(c, db) })
-	protected.POST("/playlist/:id/entry/create", func(c *gin.Context) { Controllers.CreatePlaylistEntry(c, db) })
+	protected.POST("/playlist/:id/entry/create", func(c *gin.Context) { Controllers.CreatePlaylistEntries(c, db) })
 	protected.POST("/playlist-entry/update/:id", func(c *gin.Context) { Controllers.UpdatePlaylistEntry(c, db) })
 	protected.POST("/playlist-entry/delete/:id", func(c *gin.Context) { Controllers.DeletePlaylistEntry(c, db) })
 	protected.POST("/playlist-entry/move/:id", func(c *gin.Context) { Controllers.MovePlaylistEntry(c, db) })
