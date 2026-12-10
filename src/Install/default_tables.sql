@@ -333,7 +333,9 @@ CREATE TABLE posts (
                        is_deleted TINYINT NULL,
                        is_gm_post TINYINT(1) NULL,
                        idempotency_key VARCHAR(255) NULL,
+                       from_draft_id VARCHAR(36) NULL,
                        UNIQUE KEY uq_posts_idempotency_key (idempotency_key),
+                       INDEX idx_posts_from_draft_id (from_draft_id),
                        CONSTRAINT fk_posts_topic
                            FOREIGN KEY (topic_id) REFERENCES topics (id) ON DELETE CASCADE,
                        CONSTRAINT fk_posts_user

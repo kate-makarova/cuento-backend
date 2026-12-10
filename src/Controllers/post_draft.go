@@ -5,6 +5,7 @@ import (
 	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -120,6 +121,15 @@ func scanDraftFromRows(rows *sql.Rows) (PostDraftListResponse, error) {
 	}
 	return d, nil
 }
+
+// maxDraftIDLength is the width of post_drafts.draft_id and posts.from_draft_id.
+const maxDraftIDLength = 36
+
+// draftGroupUnpublished is true when no post was created from the draft group
+// whose id is bound to both placeholders. Saves that arrive after the post
+// (a request already in flight on submit) must not bring the draft back.
+const draftGroupUnpublished = `NOT EXISTS (SELECT 1 FROM posts WHERE from_draft_id = ?)
+	AND NOT EXISTS (SELECT 1 FROM post_drafts WHERE draft_id = ? AND is_published = 1)`
 
 const draftSelectFields = `id, draft_id, user_id, character_id, topic_id, date_created, is_manual, is_published, entity_id, entity_type, content`
 const draftListSelectFields = `id, draft_id, user_id, character_id, topic_id, date_created, is_manual, is_published, entity_id, entity_type`
@@ -282,6 +292,11 @@ func CreatePostDraft(c *gin.Context, db *sql.DB) {
 	if req.DraftID != nil && *req.DraftID != "" {
 		draftID = *req.DraftID
 	}
+	if len(draftID) > maxDraftIDLength {
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid draft ID")
+		c.Abort()
+		return
+	}
 
 	entityType := "post"
 	if req.EntityType != nil && *req.EntityType != "" {
@@ -289,11 +304,18 @@ func CreatePostDraft(c *gin.Context, db *sql.DB) {
 	}
 
 	res, err := db.Exec(
-		`INSERT INTO post_drafts (draft_id, user_id, character_id, topic_id, is_manual, entity_type, entity_id, content) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO post_drafts (draft_id, user_id, character_id, topic_id, is_manual, entity_type, entity_id, content)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ? FROM DUAL WHERE `+draftGroupUnpublished,
 		draftID, userID, req.CharacterID, req.TopicID, req.IsManual, entityType, req.EntityID, req.Content,
+		draftID, draftID,
 	)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to create draft: "+err.Error())
+		c.Abort()
+		return
+	}
+	if inserted, _ := res.RowsAffected(); inserted == 0 {
+		Middlewares.Fail(c, http.StatusConflict, "Draft already published")
 		c.Abort()
 		return
 	}
@@ -331,30 +353,55 @@ func UpdatePostDraft(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	if req.CharacterID != nil {
-		if _, err := db.Exec(`UPDATE post_drafts SET character_id = ? WHERE id = ? AND user_id = ?`, *req.CharacterID, id, userID); err != nil {
-			Services.LogDBError(db, "updating post_drafts", err)
+	var draftID string
+	var isPublished bool
+	err = db.QueryRow(`SELECT draft_id, is_published FROM post_drafts WHERE id = ? AND user_id = ?`, id, userID).Scan(&draftID, &isPublished)
+	if err == sql.ErrNoRows {
+		Middlewares.Fail(c, http.StatusNotFound, "Draft not found")
+		c.Abort()
+		return
+	}
+	if err != nil {
+		Services.LogDBError(db, "loading post_drafts row", err)
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load draft")
+		c.Abort()
+		return
+	}
+	if !isPublished {
+		if isPublished, err = draftGroupPublished(db, draftID); err != nil {
+			Services.LogDBError(db, "checking draft group published", err)
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load draft")
+			c.Abort()
+			return
 		}
 	}
-	if req.TopicID != nil {
-		if _, err := db.Exec(`UPDATE post_drafts SET topic_id = ? WHERE id = ? AND user_id = ?`, *req.TopicID, id, userID); err != nil {
-			Services.LogDBError(db, "updating post_drafts", err)
-		}
+	if isPublished {
+		Middlewares.Fail(c, http.StatusConflict, "Draft already published")
+		c.Abort()
+		return
 	}
-	if req.IsManual != nil {
-		if _, err := db.Exec(`UPDATE post_drafts SET is_manual = ? WHERE id = ? AND user_id = ?`, *req.IsManual, id, userID); err != nil {
-			Services.LogDBError(db, "updating post_drafts", err)
-		}
-	}
+
+	var entityType *string
 	if req.EntityType != nil && *req.EntityType != "" {
-		if _, err := db.Exec(`UPDATE post_drafts SET entity_type = ? WHERE id = ? AND user_id = ?`, *req.EntityType, id, userID); err != nil {
-			Services.LogDBError(db, "updating post_drafts", err)
-		}
+		entityType = req.EntityType
 	}
-	if req.Content != nil {
-		if _, err := db.Exec(`UPDATE post_drafts SET content = ? WHERE id = ? AND user_id = ?`, *req.Content, id, userID); err != nil {
-			Services.LogDBError(db, "updating post_drafts", err)
-		}
+	// The publish condition is repeated here for a post created since the check above.
+	if _, err := db.Exec(
+		`UPDATE post_drafts SET
+			character_id = COALESCE(?, character_id),
+			topic_id = COALESCE(?, topic_id),
+			is_manual = COALESCE(?, is_manual),
+			entity_type = COALESCE(?, entity_type),
+			content = COALESCE(?, content)
+		WHERE id = ? AND user_id = ? AND is_published = 0
+			AND NOT EXISTS (SELECT 1 FROM posts WHERE from_draft_id = ?)`,
+		req.CharacterID, req.TopicID, req.IsManual, entityType, req.Content,
+		id, userID, draftID,
+	); err != nil {
+		Services.LogDBError(db, "updating post_drafts", err)
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update draft")
+		c.Abort()
+		return
 	}
 
 	d, err := scanDraft(db.QueryRow(`SELECT `+draftSelectFields+` FROM post_drafts WHERE id = ? AND user_id = ?`, id, userID))
@@ -364,6 +411,15 @@ func UpdatePostDraft(c *gin.Context, db *sql.DB) {
 		return
 	}
 	c.JSON(http.StatusOK, d)
+}
+
+// draftGroupPublished reports whether a post was created from the draft group.
+func draftGroupPublished(db *sql.DB, draftID string) (bool, error) {
+	var published bool
+	if err := db.QueryRow(`SELECT NOT (`+draftGroupUnpublished+`)`, draftID, draftID).Scan(&published); err != nil {
+		return false, fmt.Errorf("checking draft group %s published: %w", draftID, err)
+	}
+	return published, nil
 }
 
 // DeletePostDraft deletes a single draft version.

@@ -936,6 +936,13 @@ func CreatePost(c *gin.Context, db *sql.DB) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body: " + err.Error()})
 		return
 	}
+	if req.FromDraftID != nil && *req.FromDraftID == "" {
+		req.FromDraftID = nil
+	}
+	if req.FromDraftID != nil && len(*req.FromDraftID) > maxDraftIDLength {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid draft ID"})
+		return
+	}
 
 	userID := Services.GetUserIdFromContext(c)
 
@@ -1086,8 +1093,9 @@ func CreatePost(c *gin.Context, db *sql.DB) {
 	}
 
 	// Insert Post — INSERT IGNORE deduplicates via idempotency_key unique constraint
-	res, err := tx.Exec("INSERT IGNORE INTO posts (topic_id, author_user_id, content, date_created, use_character_profile, character_profile_id, guest_name, idempotency_key, is_gm_post) VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?)",
-		req.TopicID, userID, req.Content, req.UseCharacterProfile, req.CharacterProfileID, guestName, req.IdempotencyKey, isGmPost)
+	// from_draft_id stays on the post so draft saves that arrive after it are refused.
+	res, err := tx.Exec("INSERT IGNORE INTO posts (topic_id, author_user_id, content, date_created, use_character_profile, character_profile_id, guest_name, idempotency_key, is_gm_post, from_draft_id) VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?)",
+		req.TopicID, userID, req.Content, req.UseCharacterProfile, req.CharacterProfileID, guestName, req.IdempotencyKey, isGmPost, req.FromDraftID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to insert post: " + err.Error()})
 		return
@@ -1114,6 +1122,14 @@ func CreatePost(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	if req.FromDraftID != nil {
+		if _, err := tx.Exec(`UPDATE post_drafts SET is_published = 1 WHERE draft_id = ? AND user_id = ?`, *req.FromDraftID, userID); err != nil {
+			Services.LogDBError(db, "marking post_drafts published", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to mark draft published"})
+			return
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to commit transaction"})
 		return
@@ -1136,15 +1152,6 @@ func CreatePost(c *gin.Context, db *sql.DB) {
 			PostID:  int(postID),
 			Content: req.Content,
 		})
-	}
-
-	if req.FromDraftID != nil && *req.FromDraftID != "" {
-		if _, err := db.Exec(
-			`UPDATE post_drafts SET is_published = 1, post_id = ? WHERE draft_id = ?`,
-			postID, *req.FromDraftID,
-		); err != nil {
-			Services.LogDBError(db, "updating post_drafts", err)
-		}
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"message": "Post created successfully", "post_id": postID})

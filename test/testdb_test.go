@@ -401,6 +401,8 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/association/delete/:id", func(c *gin.Context) { Controllers.DeleteAssociation(c, db) })
 	protected.POST("/wanted-character/create", func(c *gin.Context) { Controllers.CreateWantedCharacter(c, db) })
 	protected.POST("/post/update/:id", func(c *gin.Context) { Controllers.UpdatePost(c, db) })
+	protected.POST("/post-draft/create", func(c *gin.Context) { Controllers.CreatePostDraft(c, db) })
+	protected.POST("/post-draft/update/:id", func(c *gin.Context) { Controllers.UpdatePostDraft(c, db) })
 	protected.POST("/topic/update/:id", func(c *gin.Context) { Controllers.UpdateTopic(c, db) })
 	protected.POST("/topic/delete/:id", func(c *gin.Context) { Controllers.DeleteTopic(c, db) })
 	protected.POST("/post/delete/:id", func(c *gin.Context) { Controllers.DeletePost(c, db) })
