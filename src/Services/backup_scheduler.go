@@ -11,16 +11,16 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 )
 
 // BackupStorageProvider is the interface backup targets must implement.
 // Swap Google Drive for any other provider (S3, Backblaze, etc.) by
-// implementing this interface and returning it from resolveBackupProvider.
+// implementing this interface and using it in RunCloudBackup.
 type BackupStorageProvider interface {
-	Upload(filename string, data []byte) error
+	// Upload stores the content of r as filename and returns the stored file's ID.
+	Upload(filename string, r io.Reader) (string, error)
 	ListBackups() ([]BackupFile, error)
 	Download(fileID string) (io.ReadCloser, string, error)
 	Prune(keep int) error
@@ -33,20 +33,30 @@ type BackupFile struct {
 	CreatedTime time.Time `json:"created_time"`
 }
 
-// resolveBackupProvider returns the configured provider, or nil if none is set up.
-func resolveBackupProvider(db *sql.DB) BackupStorageProvider {
-	settings, err := GetBackupSettings(db)
-	if err != nil || settings.GdriveClientID == "" || settings.GdriveRefreshToken == "" {
-		return nil
-	}
-	return NewGDriveProvider(db)
-}
-
 func StartBackupScheduler(db *sql.DB) {
 	SiteFor(db).Go(func(ctx context.Context) {
 		runScheduledBackupIfDue(db)
 		runEvery(ctx, time.Hour, func() { runScheduledBackupIfDue(db) })
 	})
+}
+
+// BackupDue reports whether a scheduled backup with this frequency (daily, weekly or monthly;
+// anything else counts as daily) is due at now, given the last one ran at lastRun (nil: never).
+// Monthly backups are due once per calendar month, in UTC.
+func BackupDue(frequency string, lastRun *time.Time, now time.Time) bool {
+	if lastRun == nil {
+		return true
+	}
+	last := lastRun.UTC()
+	now = now.UTC()
+	switch frequency {
+	case "weekly":
+		return now.Sub(last) >= 7*24*time.Hour
+	case "monthly":
+		return now.Year() > last.Year() || (now.Year() == last.Year() && now.Month() > last.Month())
+	default:
+		return now.Sub(last) >= 24*time.Hour
+	}
 }
 
 func runScheduledBackupIfDue(db *sql.DB) {
@@ -55,32 +65,10 @@ func runScheduledBackupIfDue(db *sql.DB) {
 		Logging.Errorf(InstanceOf(db), "Backup scheduler: failed to read settings: %v", err)
 		return
 	}
-	if !settings.GdriveEnabled {
+	if !settings.GdriveEnabled || !BackupDue(settings.GdriveFrequency, settings.GdriveLastRun, time.Now()) {
 		return
 	}
-	frequency := settings.GdriveFrequency
-	if frequency == "" {
-		frequency = "daily"
-	}
-
-	due := settings.GdriveLastRun == nil
-	if !due {
-		now := time.Now().UTC()
-		lastRun := settings.GdriveLastRun.UTC()
-		switch frequency {
-		case "daily":
-			due = now.Sub(lastRun) >= 24*time.Hour
-		case "weekly":
-			due = now.Sub(lastRun) >= 7*24*time.Hour
-		case "monthly":
-			due = now.Year() > lastRun.Year() || now.Month() > lastRun.Month()
-		}
-	}
-
-	if !due {
-		return
-	}
-	Logging.Infof(InstanceOf(db), "Backup scheduler: starting %s backup", frequency)
+	Logging.Infof(InstanceOf(db), "Backup scheduler: starting %s backup", settings.GdriveFrequency)
 	if err := RunCloudBackup(db); err != nil {
 		Logging.Errorf(InstanceOf(db), "Backup scheduler: backup failed: %v", err)
 	} else {
@@ -89,15 +77,18 @@ func runScheduledBackupIfDue(db *sql.DB) {
 }
 
 func RunCloudBackup(db *sql.DB) error {
-	provider := resolveBackupProvider(db)
-	if provider == nil {
+	settings, err := GetBackupSettings(db)
+	if err != nil {
+		return fmt.Errorf("read backup settings: %w", err)
+	}
+	creds := settings.Credentials()
+	if !creds.Complete() {
 		return fmt.Errorf("no backup provider configured")
 	}
-
-	keepStr, _ := GetBackupSetting("gdrive_backup_keep", db)
-	keep := 5
-	if n, err := strconv.Atoi(keepStr); err == nil && n > 0 {
-		keep = n
+	var provider BackupStorageProvider = NewGDriveProvider(creds)
+	keep := settings.GdriveKeep
+	if keep < 1 {
+		keep = 5
 	}
 
 	Logging.Infof(InstanceOf(db), "Backup scheduler: dumping database")
@@ -109,7 +100,7 @@ func RunCloudBackup(db *sql.DB) error {
 
 	filename := fmt.Sprintf("backup_%s.sql", time.Now().UTC().Format("2006-01-02_15-04-05"))
 	Logging.Infof(InstanceOf(db), "Backup scheduler: uploading %s", filename)
-	if err := provider.Upload(filename, buf.Bytes()); err != nil {
+	if _, err := provider.Upload(filename, &buf); err != nil {
 		return fmt.Errorf("upload: %w", err)
 	}
 

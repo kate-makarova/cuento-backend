@@ -345,6 +345,8 @@ func main() {
 	authOnlyRouter.GET("/admin/backup/gdrive/download/:fileId", "Download a backup file from Google Drive", func(c *gin.Context) {
 		Controllers.DownloadGDriveBackup(c, Services.SiteFrom(c).DB)
 	})
+	// Routes this build adds from init functions (the multi-forum build adds platform backups).
+	Router.ApplyAuthOnly(authOnlyRouter)
 
 	// Protected routes
 	protectedGroup := r.Group("/")

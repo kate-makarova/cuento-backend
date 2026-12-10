@@ -88,8 +88,8 @@ func GetGDriveBackupSettings(c *gin.Context, db *sql.DB) {
 	}
 
 	var rawBackups []Services.BackupFile
-	if row.GdriveClientID != "" && row.GdriveRefreshToken != "" {
-		rawBackups, _ = Services.NewGDriveProvider(db).ListBackups()
+	if row.Credentials().Complete() {
+		rawBackups, _ = Services.NewGDriveProvider(row.Credentials()).ListBackups()
 	}
 
 	backups := make([]BackupFileResponse, 0, len(rawBackups))
@@ -176,8 +176,13 @@ func DownloadGDriveBackup(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	provider := Services.NewGDriveProvider(db)
-	reader, filename, err := provider.Download(fileID)
+	settings, err := Services.GetBackupSettings(db)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load settings")
+		c.Abort()
+		return
+	}
+	reader, filename, err := Services.NewGDriveProvider(settings.Credentials()).Download(fileID)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Download failed: "+err.Error())
 		c.Abort()
