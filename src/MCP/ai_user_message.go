@@ -38,7 +38,7 @@ func SendAIMessageToUser(db *sql.DB, userID int, markdown string) (int64, error)
 		},
 	})
 
-	localizer := Services.NewLocalizer(locale.Lang)
+	localizer := locale.Localizer()
 	Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 		UserID:  userID,
 		Type:    "ai_message",

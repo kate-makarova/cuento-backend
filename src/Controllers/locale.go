@@ -4,596 +4,297 @@ import (
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
-	"os"
-	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
-	"cuento-backend/src/Logging"
 	"github.com/gin-gonic/gin"
 )
 
-const backendLocaleDir = "./locales"
-const localeConfigPath = "src/locale_config.ts"
-const localeConfigDefaultPath = "src/locale_config_default.ts"
+// maxLocaleFileSize caps an uploaded locale file; the shipped ru.ts is about 125 KB.
+const maxLocaleFileSize = 2 << 20
 
-var protectedLocaleCodes = map[string]bool{"en-CA": true}
+var (
+	localeCodePattern     = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$`)
+	localeFileBasePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,90}$`)
+)
 
-type LocaleItem struct {
-	Id                  int    `json:"id"`
-	HumanName           string `json:"human_name"`
-	Code                string `json:"code"`
-	FrontEndFileName    string `json:"front_end_file_name"`
-	BackEndFileName     string `json:"back_end_file_name"`
-	IsInstalled         bool   `json:"is_installed"`
-	InstalledFileSizeFe *int64 `json:"installed_file_size_fe"`
-	InstalledFileSizeBe *int64 `json:"installed_file_size_be"`
-	FileSizeFe          *int64 `json:"file_size_fe"`
-	FileSizeBe          *int64 `json:"file_size_be"`
+func abortLocaleRequest(c *gin.Context, code int, message string) {
+	Middlewares.Fail(c, code, message)
+	c.Abort()
+}
+
+// failLocale maps a Services locale error to its HTTP status.
+func failLocale(c *gin.Context, err error, action string) {
+	switch {
+	case errors.Is(err, Services.ErrLocaleNotFound), errors.Is(err, Services.ErrLocaleFileAbsent):
+		abortLocaleRequest(c, http.StatusNotFound, err.Error())
+	case errors.Is(err, Services.ErrLocaleExists), errors.Is(err, Services.ErrLocaleInstalled):
+		abortLocaleRequest(c, http.StatusConflict, err.Error())
+	case errors.Is(err, Services.ErrLocaleProtected):
+		abortLocaleRequest(c, http.StatusForbidden, err.Error())
+	default:
+		abortLocaleRequest(c, http.StatusInternalServerError, "Failed to "+action+": "+err.Error())
+	}
+}
+
+func localeIDParam(c *gin.Context) (int, bool) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		abortLocaleRequest(c, http.StatusBadRequest, "Invalid locale ID")
+		return 0, false
+	}
+	return id, true
 }
 
 func GetLocales(c *gin.Context, db *sql.DB) {
-	rows, err := db.Query("SELECT id, human_name, code, front_end_file_name, back_end_file_name, is_installed, installed_file_size_fe, installed_file_size_be FROM locales ORDER BY id ASC")
+	locales, err := Services.ListLocales(db)
 	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get locales: "+err.Error())
-		c.Abort()
+		failLocale(c, err, "get locales")
 		return
 	}
-	defer rows.Close()
-
-	locales := []LocaleItem{}
-	for rows.Next() {
-		var l LocaleItem
-		if err := rows.Scan(&l.Id, &l.HumanName, &l.Code, &l.FrontEndFileName, &l.BackEndFileName, &l.IsInstalled, &l.InstalledFileSizeFe, &l.InstalledFileSizeBe); err != nil {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to scan locale: "+err.Error())
-			c.Abort()
-			return
-		}
-		if info, err := os.Stat(filepath.Join(backendLocaleDir, filepath.Base(l.FrontEndFileName))); err == nil {
-			sz := info.Size()
-			l.FileSizeFe = &sz
-		}
-		if info, err := os.Stat(filepath.Join(backendLocaleDir, filepath.Base(l.BackEndFileName))); err == nil {
-			sz := info.Size()
-			l.FileSizeBe = &sz
-		}
-		locales = append(locales, l)
-	}
-
 	c.JSON(http.StatusOK, locales)
 }
 
 func DownloadFrontEndLocaleFile(c *gin.Context, db *sql.DB) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "Invalid locale ID")
-		c.Abort()
-		return
-	}
-
-	var fileName string
-	if err := db.QueryRow("SELECT front_end_file_name FROM locales WHERE id = ?", id).Scan(&fileName); err == sql.ErrNoRows {
-		Middlewares.Fail(c, http.StatusNotFound, "Locale not found")
-		c.Abort()
-		return
-	} else if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query locale: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	path := filepath.Join(backendLocaleDir, filepath.Base(fileName))
-	content, err := os.ReadFile(path)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusNotFound, "Frontend locale file not found on disk")
-		c.Abort()
-		return
-	}
-
-	c.Header("Content-Disposition", "attachment; filename="+fileName)
-	c.Data(http.StatusOK, "application/typescript", content)
+	downloadLocaleFile(c, db, true)
 }
 
 func DownloadBackEndLocaleFile(c *gin.Context, db *sql.DB) {
-	id, err := strconv.Atoi(c.Param("id"))
+	downloadLocaleFile(c, db, false)
+}
+
+func downloadLocaleFile(c *gin.Context, db *sql.DB, frontend bool) {
+	id, ok := localeIDParam(c)
+	if !ok {
+		return
+	}
+	name, content, err := Services.GetLocaleFile(db, id, frontend)
 	if err != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "Invalid locale ID")
-		c.Abort()
+		failLocale(c, err, "read locale file")
 		return
 	}
-
-	var fileName string
-	if err := db.QueryRow("SELECT back_end_file_name FROM locales WHERE id = ?", id).Scan(&fileName); err == sql.ErrNoRows {
-		Middlewares.Fail(c, http.StatusNotFound, "Locale not found")
-		c.Abort()
-		return
-	} else if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query locale: "+err.Error())
-		c.Abort()
-		return
+	contentType := "application/json"
+	if frontend {
+		contentType = "application/typescript"
 	}
+	c.Header("Content-Disposition", "attachment; filename="+name)
+	c.Data(http.StatusOK, contentType, content)
+}
 
-	path := filepath.Join(backendLocaleDir, filepath.Base(fileName))
-	content, err := os.ReadFile(path)
+// readLocaleFile reads an uploaded locale file after checking its name has the given extension and
+// a plain base name, and that it is within the size cap.
+func readLocaleFile(fh *multipart.FileHeader, ext string) (string, []byte, error) {
+	name := fh.Filename
+	if !strings.HasSuffix(name, ext) || !localeFileBasePattern.MatchString(strings.TrimSuffix(name, ext)) {
+		return "", nil, fmt.Errorf("file name must be letters, digits, - or _ followed by %s", ext)
+	}
+	if fh.Size > maxLocaleFileSize {
+		return "", nil, fmt.Errorf("%s is larger than %d bytes", name, maxLocaleFileSize)
+	}
+	f, err := fh.Open()
 	if err != nil {
-		Middlewares.Fail(c, http.StatusNotFound, "Backend locale file not found on disk")
-		c.Abort()
-		return
+		return "", nil, fmt.Errorf("opening %s: %w", name, err)
 	}
+	defer f.Close()
+	content, err := io.ReadAll(io.LimitReader(f, maxLocaleFileSize+1))
+	if err != nil {
+		return "", nil, fmt.Errorf("reading %s: %w", name, err)
+	}
+	if len(content) > maxLocaleFileSize {
+		return "", nil, fmt.Errorf("%s is larger than %d bytes", name, maxLocaleFileSize)
+	}
+	return name, content, nil
+}
 
-	c.Header("Content-Disposition", "attachment; filename="+fileName)
-	c.Data(http.StatusOK, "application/json", content)
+// readFrontendLocaleUpload reads and parses the frontend_file form field.
+func readFrontendLocaleUpload(fh *multipart.FileHeader) (string, map[string]string, error) {
+	name, content, err := readLocaleFile(fh, ".ts")
+	if err != nil {
+		return "", nil, err
+	}
+	translations, err := Services.ParseFrontendLocaleFile(content)
+	if err != nil {
+		return "", nil, fmt.Errorf("invalid frontend locale file: %w", err)
+	}
+	return name, translations, nil
+}
+
+// readBackendLocaleUpload reads and validates the backend_file form field under fileName, the name
+// go-i18n takes the language from.
+func readBackendLocaleUpload(fh *multipart.FileHeader, fileName string) ([]byte, error) {
+	name, content, err := readLocaleFile(fh, ".json")
+	if err != nil {
+		return nil, err
+	}
+	if fileName == "" {
+		fileName = name
+	}
+	if err := Services.ValidateBackendLocaleFile(fileName, content); err != nil {
+		return nil, err
+	}
+	return content, nil
 }
 
 func UploadLocale(c *gin.Context, db *sql.DB) {
-	humanName := c.PostForm("human_name")
-	code := c.PostForm("code")
-	if humanName == "" || code == "" {
-		Middlewares.Fail(c, http.StatusBadRequest, "human_name and code are required")
-		c.Abort()
+	humanName := strings.TrimSpace(c.PostForm("human_name"))
+	code := strings.TrimSpace(c.PostForm("code"))
+	if humanName == "" || len(humanName) > 100 {
+		abortLocaleRequest(c, http.StatusBadRequest, "human_name is required and must be at most 100 characters")
 		return
 	}
-
+	if !localeCodePattern.MatchString(code) {
+		abortLocaleRequest(c, http.StatusBadRequest, "code must be a language tag such as es-ES")
+		return
+	}
 	tsFile, err := c.FormFile("frontend_file")
 	if err != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "frontend_file (.ts) is required")
-		c.Abort()
+		abortLocaleRequest(c, http.StatusBadRequest, "frontend_file (.ts) is required")
 		return
 	}
 	jsonFile, err := c.FormFile("backend_file")
 	if err != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "backend_file (.json) is required")
-		c.Abort()
+		abortLocaleRequest(c, http.StatusBadRequest, "backend_file (.json) is required")
 		return
 	}
 
-	tsName := filepath.Base(tsFile.Filename)
-	jsonName := filepath.Base(jsonFile.Filename)
-
-	if !strings.HasSuffix(tsName, ".ts") {
-		Middlewares.Fail(c, http.StatusBadRequest, "frontend_file must be a .ts file")
-		c.Abort()
-		return
-	}
-	if !strings.HasSuffix(jsonName, ".json") {
-		Middlewares.Fail(c, http.StatusBadRequest, "backend_file must be a .json file")
-		c.Abort()
-		return
-	}
-
-	tsBase := strings.TrimSuffix(tsName, ".ts")
-	jsonBase := strings.TrimSuffix(jsonName, ".json")
-	if tsBase != jsonBase {
-		Middlewares.Fail(c, http.StatusBadRequest, "frontend and backend files must have the same base name")
-		c.Abort()
-		return
-	}
-
-	for _, name := range []string{tsName, jsonName} {
-		if _, err := os.Stat(filepath.Join(backendLocaleDir, name)); err == nil {
-			Middlewares.Fail(c, http.StatusConflict, "File already exists on server: "+name)
-			c.Abort()
-			return
-		}
-	}
-
-	if err := saveUploadedFile(tsFile, filepath.Join(backendLocaleDir, tsName)); err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save .ts file: "+err.Error())
-		c.Abort()
-		return
-	}
-	if err := saveUploadedFile(jsonFile, filepath.Join(backendLocaleDir, jsonName)); err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save .json file: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	res, err := db.Exec(
-		"INSERT INTO locales (human_name, code, front_end_file_name, back_end_file_name, is_installed) VALUES (?, ?, ?, ?, 0)",
-		humanName, code, tsName, jsonName,
-	)
+	tsName, frontend, err := readFrontendLocaleUpload(tsFile)
 	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save locale: "+err.Error())
-		c.Abort()
+		abortLocaleRequest(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	id, _ := res.LastInsertId()
+	backend, err := readBackendLocaleUpload(jsonFile, "")
+	if err != nil {
+		abortLocaleRequest(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	jsonName := jsonFile.Filename
+	if strings.TrimSuffix(tsName, ".ts") != strings.TrimSuffix(jsonName, ".json") {
+		abortLocaleRequest(c, http.StatusBadRequest, "frontend and backend files must have the same base name")
+		return
+	}
+
+	id, err := Services.CreateLocale(db, Services.LocaleUpload{
+		HumanName: humanName, Code: code, FrontEndFileName: tsName, BackEndFileName: jsonName,
+		Frontend: frontend, Backend: backend,
+	})
+	if err != nil {
+		failLocale(c, err, "save locale")
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"id": id, "front_end_file_name": tsName, "back_end_file_name": jsonName})
 }
 
+// ReuploadLocaleFiles replaces the forum's frontend strings, backend messages, or both. The file
+// names stay those the locale was uploaded with.
 func ReuploadLocaleFiles(c *gin.Context, db *sql.DB) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "Invalid locale ID")
-		c.Abort()
+	id, ok := localeIDParam(c)
+	if !ok {
 		return
 	}
-
-	var feFileName, beFileName string
-	if err := db.QueryRow("SELECT front_end_file_name, back_end_file_name FROM locales WHERE id = ?", id).Scan(&feFileName, &beFileName); err == sql.ErrNoRows {
-		Middlewares.Fail(c, http.StatusNotFound, "Locale not found")
-		c.Abort()
-		return
-	} else if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "DB error: "+err.Error())
-		c.Abort()
-		return
-	}
-
 	tsFile, tsErr := c.FormFile("frontend_file")
 	jsonFile, jsonErr := c.FormFile("backend_file")
 	if tsErr != nil && jsonErr != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "At least one of frontend_file or backend_file is required")
-		c.Abort()
+		abortLocaleRequest(c, http.StatusBadRequest, "At least one of frontend_file or backend_file is required")
 		return
 	}
 
+	var frontend map[string]string
 	if tsErr == nil {
-		if !strings.HasSuffix(tsFile.Filename, ".ts") {
-			Middlewares.Fail(c, http.StatusBadRequest, "frontend_file must be a .ts file")
-			c.Abort()
-			return
-		}
-		if err := saveUploadedFile(tsFile, filepath.Join(backendLocaleDir, filepath.Base(feFileName))); err != nil {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save frontend file: "+err.Error())
-			c.Abort()
+		var err error
+		if _, frontend, err = readFrontendLocaleUpload(tsFile); err != nil {
+			abortLocaleRequest(c, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
-
+	var backend []byte
 	if jsonErr == nil {
-		if !strings.HasSuffix(jsonFile.Filename, ".json") {
-			Middlewares.Fail(c, http.StatusBadRequest, "backend_file must be a .json file")
-			c.Abort()
+		locale, err := Services.GetLocale(db, id)
+		if err != nil {
+			failLocale(c, err, "load locale")
 			return
 		}
-		if err := saveUploadedFile(jsonFile, filepath.Join(backendLocaleDir, filepath.Base(beFileName))); err != nil {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save backend file: "+err.Error())
-			c.Abort()
+		if backend, err = readBackendLocaleUpload(jsonFile, locale.BackEndFileName); err != nil {
+			abortLocaleRequest(c, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
 
-	resp := gin.H{}
-	if info, err := os.Stat(filepath.Join(backendLocaleDir, filepath.Base(feFileName))); err == nil {
-		resp["file_size_fe"] = info.Size()
+	if err := Services.UpdateLocaleTranslations(db, id, frontend, backend); err != nil {
+		failLocale(c, err, "update locale")
+		return
 	}
-	if info, err := os.Stat(filepath.Join(backendLocaleDir, filepath.Base(beFileName))); err == nil {
-		resp["file_size_be"] = info.Size()
-	}
-	c.JSON(http.StatusOK, resp)
+	c.JSON(http.StatusOK, gin.H{"updated": id})
 }
 
+// InstallLocale makes a locale available in the language pickers. The frontend loads its strings at
+// runtime, so it takes effect on the next page load.
 func InstallLocale(c *gin.Context, db *sql.DB) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "Invalid locale ID")
-		c.Abort()
-		return
-	}
-
-	var locale LocaleItem
-	err = db.QueryRow(
-		"SELECT id, human_name, code, front_end_file_name, back_end_file_name, is_installed FROM locales WHERE id = ?", id,
-	).Scan(&locale.Id, &locale.HumanName, &locale.Code, &locale.FrontEndFileName, &locale.BackEndFileName, &locale.IsInstalled)
-	if err == sql.ErrNoRows {
-		Middlewares.Fail(c, http.StatusNotFound, "Locale not found")
-		c.Abort()
-		return
-	} else if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "DB error: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	tsPath := filepath.Join(backendLocaleDir, filepath.Base(locale.FrontEndFileName))
-	tsContent, err := os.ReadFile(tsPath)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Frontend locale file not found on disk")
-		c.Abort()
-		return
-	}
-
-	cfg, err := Services.GetGitHubConfig(db)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "GitHub config error: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	// Read current locale_config.ts from GitHub.
-	configContent, err := getLocaleConfig(cfg)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch locale_config.ts: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	tsFileName := filepath.Base(locale.FrontEndFileName)
-	updatedConfig := addLocaleBlock(configContent, locale.Code, strings.TrimSuffix(tsFileName, ".ts"))
-
-	ghTsPath := "src/locale/" + tsFileName
-	files := []Services.GitHubFile{
-		{Path: ghTsPath, Content: string(tsContent)},
-		{Path: localeConfigPath, Content: updatedConfig},
-	}
-	if err := Services.GitHubCommit(cfg, "Install locale: "+locale.Code, files); err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "GitHub commit failed: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	fileSizeFe := int64(len(tsContent))
-	var fileSizeBe *int64
-	if info, err := os.Stat(filepath.Join(backendLocaleDir, filepath.Base(locale.BackEndFileName))); err == nil {
-		sz := info.Size()
-		fileSizeBe = &sz
-	}
-	if _, err := db.Exec("UPDATE locales SET is_installed = 1, installed_file_size_fe = ?, installed_file_size_be = ? WHERE id = ?", fileSizeFe, fileSizeBe, id); err != nil {
-		Services.LogDBError(db, "updating locales", err)
-	}
-
-	if err := Services.ReloadI18n(); err != nil {
-		Logging.Errorf("", "[i18n] reload after locale install failed: %v", err)
-	}
-
-	c.JSON(http.StatusOK, gin.H{"installed": locale.Code})
+	setLocaleInstalled(c, db, true)
 }
 
 func UninstallLocale(c *gin.Context, db *sql.DB) {
-	id, err := strconv.Atoi(c.Param("id"))
+	setLocaleInstalled(c, db, false)
+}
+
+func setLocaleInstalled(c *gin.Context, db *sql.DB, installed bool) {
+	id, ok := localeIDParam(c)
+	if !ok {
+		return
+	}
+	locale, err := Services.SetLocaleInstalled(db, id, installed)
 	if err != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "Invalid locale ID")
-		c.Abort()
+		failLocale(c, err, "update locale")
 		return
 	}
-
-	var locale LocaleItem
-	err = db.QueryRow(
-		"SELECT id, human_name, code, front_end_file_name, back_end_file_name, is_installed FROM locales WHERE id = ?", id,
-	).Scan(&locale.Id, &locale.HumanName, &locale.Code, &locale.FrontEndFileName, &locale.BackEndFileName, &locale.IsInstalled)
-	if err == sql.ErrNoRows {
-		Middlewares.Fail(c, http.StatusNotFound, "Locale not found")
-		c.Abort()
+	if installed {
+		c.JSON(http.StatusOK, gin.H{"installed": locale.Code})
 		return
-	} else if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "DB error: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	if protectedLocaleCodes[locale.Code] {
-		Middlewares.Fail(c, http.StatusForbidden, "Cannot uninstall default locale: "+locale.Code)
-		c.Abort()
-		return
-	}
-
-	if !locale.IsInstalled {
-		c.JSON(http.StatusOK, gin.H{"uninstalled": locale.Code})
-		return
-	}
-
-	cfg, err := Services.GetGitHubConfig(db)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "GitHub config error: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	configContent, err := getLocaleConfig(cfg)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch locale_config.ts: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	tsFileName := filepath.Base(locale.FrontEndFileName)
-	updatedConfig := removeLocaleBlock(configContent, strings.TrimSuffix(tsFileName, ".ts"))
-
-	tsPath := "src/locale/" + tsFileName
-	files := []Services.GitHubFile{
-		{Path: localeConfigPath, Content: updatedConfig},
-		{Path: tsPath, Delete: true},
-	}
-
-	if err := Services.GitHubCommit(cfg, "Uninstall locale: "+locale.Code, files); err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "GitHub commit failed: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	if _, err := db.Exec("UPDATE locales SET is_installed = 0, installed_file_size_fe = NULL WHERE id = ?", id); err != nil {
-		Services.LogDBError(db, "updating locales", err)
 	}
 	c.JSON(http.StatusOK, gin.H{"uninstalled": locale.Code})
 }
 
 func DeleteLocale(c *gin.Context, db *sql.DB) {
-	id, err := strconv.Atoi(c.Param("id"))
+	id, ok := localeIDParam(c)
+	if !ok {
+		return
+	}
+	locale, err := Services.DeleteLocale(db, id)
 	if err != nil {
-		Middlewares.Fail(c, http.StatusBadRequest, "Invalid locale ID")
-		c.Abort()
+		failLocale(c, err, "delete locale")
 		return
-	}
-
-	var locale LocaleItem
-	err = db.QueryRow(
-		"SELECT id, human_name, code, front_end_file_name, back_end_file_name, is_installed FROM locales WHERE id = ?", id,
-	).Scan(&locale.Id, &locale.HumanName, &locale.Code, &locale.FrontEndFileName, &locale.BackEndFileName, &locale.IsInstalled)
-	if err == sql.ErrNoRows {
-		Middlewares.Fail(c, http.StatusNotFound, "Locale not found")
-		c.Abort()
-		return
-	} else if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "DB error: "+err.Error())
-		c.Abort()
-		return
-	}
-
-	if protectedLocaleCodes[locale.Code] {
-		Middlewares.Fail(c, http.StatusForbidden, "Cannot delete default locale: "+locale.Code)
-		c.Abort()
-		return
-	}
-
-	if locale.IsInstalled {
-		Middlewares.Fail(c, http.StatusConflict, "Uninstall the locale before deleting it")
-		c.Abort()
-		return
-	}
-
-	_ = os.Remove(filepath.Join(backendLocaleDir, filepath.Base(locale.FrontEndFileName)))
-	_ = os.Remove(filepath.Join(backendLocaleDir, filepath.Base(locale.BackEndFileName)))
-
-	if _, err := db.Exec("DELETE FROM locales WHERE id = ?", id); err != nil {
-		Services.LogDBError(db, "deleting from locales", err)
 	}
 	c.JSON(http.StatusOK, gin.H{"deleted": locale.Code})
 }
 
-// getLocaleConfig reads locale_config.ts from the repo.
-// If it doesn't exist (404), it falls back to locale_config_default.ts.
-func getLocaleConfig(cfg Services.GitHubConfig) (string, error) {
-	content, err := Services.GitHubGetFile(cfg, localeConfigPath)
-	if err == nil {
-		return content, nil
-	}
-	ghErr, ok := err.(*Services.GitHubError)
-	if !ok || ghErr.StatusCode != 404 {
-		return "", err
-	}
-	return Services.GitHubGetFile(cfg, localeConfigDefaultPath)
-}
-
-// saveUploadedFile writes a multipart file to dst without calling os.MkdirAll,
-// which would try to chmod the parent directory and fail in containers.
-func saveUploadedFile(fh *multipart.FileHeader, dst string) error {
-	src, err := fh.Open()
+// GetLocalesScript serves window.__cuentoLocales, the forum's installed languages, which the
+// frontend reads before it starts. Public, cached like the runtime templates script.
+func GetLocalesScript(c *gin.Context, db *sql.DB) {
+	script, err := Services.GetLocalesScript(db)
 	if err != nil {
-		return err
+		failLocale(c, err, "load locales")
+		return
 	}
-	defer src.Close()
+	serveCachedPayload(c, script, "text/javascript; charset=utf-8")
+}
 
-	out, err := os.Create(dst)
+// GetLocaleTranslations serves the frontend strings of an installed locale. Public: guests see
+// translated pages too.
+func GetLocaleTranslations(c *gin.Context, db *sql.DB) {
+	code := c.Param("code")
+	if !localeCodePattern.MatchString(code) {
+		failLocale(c, Services.ErrLocaleNotFound, "load translations")
+		return
+	}
+	payload, err := Services.GetLocaleTranslations(db, code)
 	if err != nil {
-		return err
+		failLocale(c, err, "load translations")
+		return
 	}
-	defer out.Close()
-
-	_, err = io.Copy(out, src)
-	return err
-}
-
-// angularLocaleKeys is the set of locale keys supported by the frontend's ANGULAR_LOCALES map.
-var angularLocaleKeys = map[string]bool{
-	"ru": true, "zh": true, "zh-Hans": true, "zh-Hant": true,
-	"de": true, "fr": true, "es": true, "pt": true, "it": true,
-	"ja": true, "ko": true, "pl": true, "uk": true, "tr": true,
-	"ar": true,
-}
-
-// addLocaleBlock inserts a new locale block into the LOCALES array in locale_config.ts.
-// fileBase is the filename without extension (e.g. "ru" or "russian") and drives the import path.
-func addLocaleBlock(config, code, fileBase string) string {
-	parts := strings.SplitN(code, "-", 2)
-	langPrefix := strings.ToLower(parts[0])
-	translationConst := "TRANSLATIONS_" + strings.ToUpper(strings.ReplaceAll(fileBase, "-", "_"))
-
-	angularLocale := ""
-	if angularLocaleKeys[langPrefix] {
-		angularLocale = fmt.Sprintf("\n  angularLocale: '%s',", langPrefix)
-	}
-
-	block := fmt.Sprintf(`  {
-    code: '%s',
-    langPrefixes: ['%s'],
-    translations: () => import('./locale/%s').then(m => m.%s),%s
-  },
-`, code, langPrefix, fileBase, translationConst, angularLocale)
-
-	localesIdx := strings.Index(config, "export const LOCALES")
-	if localesIdx == -1 {
-		return config
-	}
-	eqIdx := strings.Index(config[localesIdx:], "=")
-	if eqIdx == -1 {
-		return config
-	}
-	openAt := localesIdx + eqIdx + strings.Index(config[localesIdx+eqIdx:], "[")
-	depth, closeAt := 0, -1
-	for i := openAt; i < len(config); i++ {
-		switch config[i] {
-		case '[':
-			depth++
-		case ']':
-			depth--
-			if depth == 0 {
-				closeAt = i
-			}
-		}
-		if closeAt != -1 {
-			break
-		}
-	}
-	if closeAt == -1 {
-		return config
-	}
-	return config[:closeAt] + "\n" + block + config[closeAt:]
-}
-
-// removeLocaleBlock removes the locale block whose import path matches fileBase from locale_config.ts.
-// Only operates inside the LOCALES array to avoid touching the rest of the file.
-func removeLocaleBlock(config, fileBase string) string {
-	localesIdx := strings.Index(config, "export const LOCALES")
-	if localesIdx == -1 {
-		return config
-	}
-
-	before := config[:localesIdx]
-	arraySection := config[localesIdx:]
-
-	importMarker := fmt.Sprintf("import('./locale/%s')", fileBase)
-	lines := strings.Split(arraySection, "\n")
-	var result []string
-	var buf []string // lines of the current block being buffered
-	inBlock := false
-
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-
-		if !inBlock {
-			if trimmed == "{" {
-				inBlock = true
-				buf = []string{line}
-			} else {
-				result = append(result, line)
-			}
-			continue
-		}
-
-		buf = append(buf, line)
-
-		if trimmed == "}," {
-			inBlock = false
-			// Discard the entire block if it contains the target import.
-			blockContainsMarker := false
-			for _, bl := range buf {
-				if strings.Contains(bl, importMarker) {
-					blockContainsMarker = true
-					break
-				}
-			}
-			if !blockContainsMarker {
-				result = append(result, buf...)
-			}
-			buf = nil
-		}
-	}
-	// Flush any remaining buffered lines (shouldn't happen in a well-formed file).
-	result = append(result, buf...)
-	return before + strings.Join(result, "\n")
+	serveCachedPayload(c, payload, "application/json; charset=utf-8")
 }

@@ -1375,7 +1375,7 @@ func UpdateUserData(c *gin.Context, db *sql.DB) {
 		SetSignature: req.Signature.IsSet,
 		Signature:    req.Signature.Value,
 	}, db)
-	localizer := Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang)
+	localizer := Services.GetUserLocaleFromContext(c).Localizer()
 	switch {
 	case errors.Is(err, Services.ErrUserNotFound):
 		Middlewares.Fail(c, http.StatusNotFound, "User not found")

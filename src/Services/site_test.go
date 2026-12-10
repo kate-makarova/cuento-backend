@@ -124,9 +124,14 @@ func TestNewSite_StateIsSeparate(t *testing.T) {
 		t.Errorf("site b health subscribers = %v, want none", ids)
 	}
 
-	a.runtimeTemplates.script = &RuntimeTemplatesScript{ETag: "a"}
+	a.runtimeTemplates.script = &CachedPayload{ETag: "a"}
 	if b.runtimeTemplates.script != nil {
 		t.Error("site b shares site a's runtime templates cache")
+	}
+
+	a.locales.script = &CachedPayload{ETag: "a"}
+	if b.locales.script != nil {
+		t.Error("site b shares site a's locales cache")
 	}
 
 	a.WakeAIQueue()

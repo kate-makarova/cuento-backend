@@ -110,7 +110,7 @@ func GetEndpointPermissionMatrix(db *sql.DB, lang string) (PermissionMatrixObjec
 	permissionsMap := make(map[string]string)
 	permissionOrder := make([]string, len(Router.ProtectedRoutes))
 
-	localizer := NewLocalizer(lang)
+	localizer := NewLocalizer(db, lang)
 	for i, route := range Router.ProtectedRoutes {
 		permission := route.Path
 		permissionOrder[i] = permission
@@ -174,7 +174,7 @@ func GetFrontendPermissionMatrix(db *sql.DB, lang string) (PermissionMatrixObjec
 	permissionsMap := make(map[string]string)
 	permissionOrder := make([]string, 0, len(FrontendPermissions))
 
-	localizer := NewLocalizer(lang)
+	localizer := NewLocalizer(db, lang)
 	for permKey, permDef := range FrontendPermissions {
 		permissionOrder = append(permissionOrder, permKey)
 		permissionsMap[permKey] = T(localizer, permDef)
@@ -237,7 +237,7 @@ func GetBackendPermissionMatrix(db *sql.DB, lang string) (PermissionMatrixObject
 	permissionsMap := make(map[string]string)
 	permissionOrder := make([]string, 0, len(BackendPermissions))
 
-	localizer := NewLocalizer(lang)
+	localizer := NewLocalizer(db, lang)
 	for permKey, permDef := range BackendPermissions {
 		permissionOrder = append(permissionOrder, permKey)
 		permissionsMap[permKey] = T(localizer, permDef)
@@ -373,7 +373,7 @@ func GetSubforumPermissionMatrix(db *sql.DB, lang string) (PermissionMatrixObjec
 	allPossiblePerms := make(map[string]string)
 	permissionOrder := make([]string, 0)
 
-	localizer := NewLocalizer(lang)
+	localizer := NewLocalizer(db, lang)
 	for _, sub := range subforums {
 		for permKey, permDef := range SubforumPermissions {
 			permissionString := fmt.Sprintf("%s:%d", permKey, sub.ID)

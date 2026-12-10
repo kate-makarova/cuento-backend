@@ -345,7 +345,7 @@ func notifyAssociation(associationID, playlistID int, target AssociationTarget, 
 	templateData := map[string]interface{}{"User": actorName, "Playlist": playlistName, "Entity": target.Name}
 
 	if status == Entities.AssociationPending {
-		message := TData(NewLocalizer(GetUserLanguage(target.OwnerID, db)), "playlist.notification.proposal", templateData)
+		message := TData(NewLocalizer(db, GetUserLanguage(target.OwnerID, db)), "playlist.notification.proposal", templateData)
 		Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 			UserID: target.OwnerID, Type: "playlist_proposal", Message: message, Data: data,
 		})
@@ -370,7 +370,7 @@ func notifyAssociation(associationID, playlistID int, target AssociationTarget, 
 		if lang == "" {
 			lang = "en"
 		}
-		message := TData(NewLocalizer(lang), "playlist.notification.added", templateData)
+		message := TData(NewLocalizer(db, lang), "playlist.notification.added", templateData)
 		Events.Publish(db, Events.NotificationCreated, Events.NotificationEvent{
 			UserID: recipientID, Type: "playlist_added", Message: message, Data: data,
 		})

@@ -1,11 +1,7 @@
 package Services
 
 import (
-	"bytes"
-	"compress/gzip"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -197,16 +193,9 @@ func UnpublishFrontendTemplate(db *sql.DB, comp FrontendComponent) error {
 	return nil
 }
 
-// RuntimeTemplatesScript is the JavaScript that hands the published templates to the frontend.
-type RuntimeTemplatesScript struct {
-	Body    []byte
-	Gzipped []byte
-	ETag    string
-}
-
 // GetRuntimeTemplatesScript returns the cached script, building it from the database on first use
 // after a publish or unpublish.
-func GetRuntimeTemplatesScript(db *sql.DB) (*RuntimeTemplatesScript, error) {
+func GetRuntimeTemplatesScript(db *sql.DB) (*CachedPayload, error) {
 	cache := &SiteFor(db).runtimeTemplates
 	cache.Lock()
 	defer cache.Unlock()
@@ -229,7 +218,7 @@ func InvalidateRuntimeTemplatesScript(db *sql.DB) {
 	cache.Unlock()
 }
 
-func buildRuntimeTemplatesScript(db *sql.DB) (*RuntimeTemplatesScript, error) {
+func buildRuntimeTemplatesScript(db *sql.DB) (*CachedPayload, error) {
 	templates, err := publishedTemplatesByKey(db)
 	if err != nil {
 		return nil, err
@@ -239,22 +228,7 @@ func buildRuntimeTemplatesScript(db *sql.DB) (*RuntimeTemplatesScript, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encoding runtime templates: %w", err)
 	}
-	body := []byte("window.__cuentoRuntimeTemplates=" + string(payload) + ";\n")
-
-	var gz bytes.Buffer
-	w, err := gzip.NewWriterLevel(&gz, gzip.BestCompression)
-	if err != nil {
-		return nil, fmt.Errorf("creating gzip writer: %w", err)
-	}
-	if _, err := w.Write(body); err != nil {
-		return nil, fmt.Errorf("compressing runtime templates: %w", err)
-	}
-	if err := w.Close(); err != nil {
-		return nil, fmt.Errorf("compressing runtime templates: %w", err)
-	}
-
-	sum := sha256.Sum256(body)
-	return &RuntimeTemplatesScript{Body: body, Gzipped: gz.Bytes(), ETag: `"` + hex.EncodeToString(sum[:16]) + `"`}, nil
+	return NewCachedPayload([]byte("window.__cuentoRuntimeTemplates=" + string(payload) + ";\n"))
 }
 
 func publishedTemplatesByKey(db *sql.DB) (map[string]string, error) {

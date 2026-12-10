@@ -86,7 +86,7 @@ var chronologyErrors = []struct {
 
 // failChronology answers a service error with its status and localized message, or 500.
 func failChronology(c *gin.Context, err error, action string) {
-	localizer := Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang)
+	localizer := Services.GetUserLocaleFromContext(c).Localizer()
 	for _, e := range chronologyErrors {
 		if errors.Is(err, e.err) {
 			Middlewares.Fail(c, e.status, Services.T(localizer, e.key))
@@ -99,7 +99,7 @@ func failChronology(c *gin.Context, err error, action string) {
 }
 
 func failChronologyForbidden(c *gin.Context) {
-	localizer := Services.NewLocalizer(Services.GetUserLocaleFromContext(c).Lang)
+	localizer := Services.GetUserLocaleFromContext(c).Localizer()
 	Middlewares.Fail(c, http.StatusForbidden, Services.T(localizer, "chronology.error.forbidden"))
 	c.Abort()
 }

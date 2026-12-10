@@ -101,7 +101,7 @@ func (CurrencyIncomeType) GetIncomeTypes(db *sql.DB, lang string) []CurrencyInco
 	}
 	defer rows.Close()
 
-	localizer := Services.NewLocalizer(lang)
+	localizer := Services.NewLocalizer(db, lang)
 
 	var result []CurrencyIncomeType
 	for rows.Next() {
@@ -137,7 +137,7 @@ func (CurrencySpendType) GetSpendTypes(db *sql.DB, lang string) []CurrencySpendT
 	}
 	defer rows.Close()
 
-	localizer := Services.NewLocalizer(lang)
+	localizer := Services.NewLocalizer(db, lang)
 
 	var result []CurrencySpendType
 	for rows.Next() {
@@ -171,7 +171,7 @@ func GetActiveCurrencySpendTypesHandler(c *gin.Context, db *sql.DB) {
 	}
 	defer rows.Close()
 
-	localizer := Services.NewLocalizer(lang)
+	localizer := Services.NewLocalizer(db, lang)
 	result := []CurrencySpendType{}
 	for rows.Next() {
 		var t CurrencySpendType
@@ -235,7 +235,7 @@ func GetActiveCurrencyIncomeTypesHandler(c *gin.Context, db *sql.DB) {
 	}
 	defer rows.Close()
 
-	localizer := Services.NewLocalizer(lang)
+	localizer := Services.NewLocalizer(db, lang)
 	result := []CurrencyIncomeType{}
 	for rows.Next() {
 		var t CurrencyIncomeType

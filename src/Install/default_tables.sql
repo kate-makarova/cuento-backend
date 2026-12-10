@@ -148,18 +148,6 @@ INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser
 VALUES ('ai_model', '', 1);
 
 INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
-VALUES ('github_token', '', 1);
-
-INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
-VALUES ('github_owner', '', 1);
-
-INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
-VALUES ('github_repo', '', 1);
-
-INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
-VALUES ('github_branch', '', 1);
-
-INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
 VALUES ('use_rating_system', 'y', 0);
 
 INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
@@ -1285,8 +1273,8 @@ CREATE TABLE locales
     front_end_file_name VARCHAR(100) NOT NULL,
     back_end_file_name  VARCHAR(100) NOT NULL,
     is_installed        TINYINT(1)   NOT NULL DEFAULT 0,
-    installed_file_size_fe BIGINT NULL DEFAULT NULL,
-    installed_file_size_be BIGINT NULL DEFAULT NULL
+    frontend_translations MEDIUMTEXT NULL DEFAULT NULL,
+    backend_translations  MEDIUMTEXT NULL DEFAULT NULL
 );
 
 INSERT IGNORE INTO locales (human_name, code, front_end_file_name, back_end_file_name, is_installed) VALUES
