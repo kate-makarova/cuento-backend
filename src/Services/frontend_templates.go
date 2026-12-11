@@ -27,6 +27,13 @@ var FrontendComponents = []FrontendComponent{
 		DescriptionKey: "frontend_component.src_app_components_header.description",
 	},
 	{
+		Key:            "navlinks",
+		Name:           "src/app/components/navlinks",
+		TemplatePath:   "src/app/components/navlinks/navlinks.custom.component.html",
+		DefaultPath:    "src/app/components/navlinks/navlinks.component.html",
+		DescriptionKey: "frontend_component.src_app_components_navlinks.description",
+	},
+	{
 		Key:            "category",
 		Name:           "src/app/components/category",
 		TemplatePath:   "src/app/components/category/category.custom.component.html",

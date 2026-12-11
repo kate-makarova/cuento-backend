@@ -420,3 +420,50 @@ func TestFrontendComponents_KeyMatchesDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestNavlinksTemplate_ListedSavedAndPublished(t *testing.T) {
+	const navlinksComponent = "src/app/components/navlinks"
+	f := newTemplateFixture(t)
+
+	list := f.do(t, "GET", "/admin/frontend-templates/components", f.admin, nil)
+	expectStatus(t, list, http.StatusOK)
+	var components []struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &components); err != nil {
+		t.Fatalf("decoding components: %v", err)
+	}
+	found := false
+	for _, c := range components {
+		if c.Name == navlinksComponent {
+			found = true
+			if !strings.HasPrefix(c.Description, "The main navigation menu") {
+				t.Errorf("expected the localized navlinks description, got %q", c.Description)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("navlinks missing from the component list: %s", list.Body.String())
+	}
+
+	const text = `<ul class="custom-nav"><li><a routerLink="/">Start</a></li></ul>`
+	saved := f.do(t, "POST", "/admin/frontend-templates/component/save", f.admin,
+		map[string]any{"component_name": navlinksComponent, "name": "custom nav", "content": text})
+	expectStatus(t, saved, http.StatusOK)
+	var savedBody struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(saved.Body.Bytes(), &savedBody); err != nil {
+		t.Fatalf("decoding save response: %v", err)
+	}
+
+	expectStatus(t, f.do(t, "POST", fmt.Sprintf("/admin/frontend-templates/component/%d/publish", savedBody.ID), f.admin, nil), http.StatusOK)
+	templates := runtimeTemplates(t, f.getRuntimeScript(t, nil).Body.String())
+	if !strings.Contains(templates["navlinks"], `class="custom-nav"`) {
+		t.Errorf("expected the published navlinks template under key navlinks, got %v", templates)
+	}
+	if _, ok := templates["header"]; ok {
+		t.Errorf("publishing navlinks must not publish a header template, got %v", templates)
+	}
+}

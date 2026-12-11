@@ -100,6 +100,7 @@
   "permission.can_create_story_arc": "Создавать сюжетные арки",
 
   "frontend_component.src_app_components_header.description": "Верхняя часть страницы от заголовка до разделителя",
+  "frontend_component.src_app_components_navlinks.description": "Главное меню навигации: Главная, Профиль, Личные сообщения, Админ, ссылки входа и выхода",
 
   "auto_archiving.immunity_expiry_warning": {
     "one": "Защита вашего персонажа {{.Name}} истекает через {{.Count}} день. Напишите игровой пост, иначе персонаж будет деактивирован.",

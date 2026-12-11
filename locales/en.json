@@ -100,6 +100,7 @@
   "permission.can_create_story_arc": "Can create story arc",
 
   "frontend_component.src_app_components_header.description": "The top part of the page from title to divider",
+  "frontend_component.src_app_components_navlinks.description": "The main navigation menu: Home, Profile, Messages, Admin, login and logout links",
 
   "auto_archiving.immunity_expiry_warning": {
     "one": "Your character {{.Name}}'s protection expires in {{.Count}} day. Write a game post or your character will be deactivated.",
