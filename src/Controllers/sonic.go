@@ -2,6 +2,7 @@ package Controllers
 
 import (
 	"cuento-backend/src/Entities"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
 	"database/sql"
@@ -68,11 +69,8 @@ func GetSonicCursors(c *gin.Context, db *sql.DB) {
 }
 
 func CatchUpSonicBucket(c *gin.Context, db *sql.DB) {
-	bucket := c.Param("bucket")
-
-	if !isKnownBucket(bucket) {
-		Middlewares.Fail(c, http.StatusBadRequest, "Unknown bucket: "+bucket)
-		c.Abort()
+	bucket, ok := sonicAdminBucket(c)
+	if !ok {
 		return
 	}
 
@@ -81,18 +79,66 @@ func CatchUpSonicBucket(c *gin.Context, db *sql.DB) {
 		Services.LogDBError(db, "querying sonic_ingest_cursor", err)
 	}
 
-	var lastId int64
-	var count int
-	var ingestErr error
+	runSonicIngest(c, bucket, fromId, db)
+}
 
-	if entityName, isEntity := entityBuckets[bucket]; isEntity {
-		lastId, count, ingestErr = ingestFlattenedBucket(bucket, entityName, fromId, db)
-	} else {
-		lastId, count, ingestErr = ingestPostBucket(bucket, fromId, db)
+// RebuildSonicBucket empties a bucket in Sonic, forgets its cursor and ingests it again from the start.
+func RebuildSonicBucket(c *gin.Context, db *sql.DB) {
+	bucket, ok := sonicAdminBucket(c)
+	if !ok {
+		return
 	}
 
-	if ingestErr != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, ingestErr.Error())
+	if err := Services.SonicFlushBucket(Services.SiteFor(db).SonicCollection, bucket); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to flush bucket: "+err.Error())
+		c.Abort()
+		return
+	}
+	if _, err := db.Exec("DELETE FROM sonic_ingest_cursor WHERE bucket = ?", bucket); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to reset cursor: "+err.Error())
+		c.Abort()
+		return
+	}
+
+	runSonicIngest(c, bucket, 0, db)
+}
+
+// sonicAdminBucket validates the :bucket parameter and that Sonic is reachable.
+// On failure it writes the error response and returns false.
+func sonicAdminBucket(c *gin.Context) (string, bool) {
+	bucket := c.Param("bucket")
+	if !isKnownBucket(bucket) {
+		Middlewares.Fail(c, http.StatusBadRequest, "Unknown bucket: "+bucket)
+		c.Abort()
+		return "", false
+	}
+	if !Services.SonicAvailable() {
+		Middlewares.Fail(c, http.StatusServiceUnavailable, "Search is unavailable")
+		c.Abort()
+		return "", false
+	}
+	return bucket, true
+}
+
+// runSonicIngest pushes every row of the bucket after fromId, saves the cursor and writes the response.
+func runSonicIngest(c *gin.Context, bucket string, fromId int64, db *sql.DB) {
+	session, err := Services.OpenSonicIngestSession(Services.SiteFor(db).SonicCollection, bucket)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusServiceUnavailable, "Failed to connect to Sonic: "+err.Error())
+		c.Abort()
+		return
+	}
+	defer session.Close()
+
+	var lastId int64
+	var count int
+	if entityName, isEntity := entityBuckets[bucket]; isEntity {
+		lastId, count, err = ingestFlattenedBucket(session, entityName, fromId, db)
+	} else {
+		lastId, count, err = ingestPostBucket(session, bucket, fromId, db)
+	}
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
 		c.Abort()
 		return
 	}
@@ -118,7 +164,7 @@ func CatchUpSonicBucket(c *gin.Context, db *sql.DB) {
 }
 
 // ingestPostBucket handles posts buckets: queries (id, content) and pushes each post.
-func ingestPostBucket(bucket string, fromId int64, db *sql.DB) (lastId int64, count int, err error) {
+func ingestPostBucket(session *Services.SonicIngestSession, bucket string, fromId int64, db *sql.DB) (lastId int64, count int, err error) {
 	rows, err := fetchPostRows(bucket, fromId, db)
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to fetch posts: %w", err)
@@ -131,7 +177,7 @@ func ingestPostBucket(bucket string, fromId int64, db *sql.DB) (lastId int64, co
 		if err := rows.Scan(&id, &text); err != nil {
 			continue
 		}
-		if err := Services.SonicPush(Services.SiteFor(db).SonicCollection, bucket, strconv.FormatInt(id, 10), text, sonic.LangAutoDetect); err != nil {
+		if err := session.Push(strconv.FormatInt(id, 10), text); err != nil {
 			return lastId, count, fmt.Errorf("failed to push post %d to Sonic: %w", id, err)
 		}
 		if id > lastId {
@@ -144,7 +190,7 @@ func ingestPostBucket(bucket string, fromId int64, db *sql.DB) (lastId int64, co
 
 // ingestFlattenedBucket handles entity buckets: reads all columns dynamically from the
 // base+flattened join and builds a text document from every non-null value.
-func ingestFlattenedBucket(bucket, entityName string, fromId int64, db *sql.DB) (lastId int64, count int, err error) {
+func ingestFlattenedBucket(session *Services.SonicIngestSession, entityName string, fromId int64, db *sql.DB) (lastId int64, count int, err error) {
 	query := fmt.Sprintf(
 		`SELECT b.*, f.* FROM %s_base b
 		 LEFT JOIN %s_flattened f ON b.id = f.entity_id
@@ -171,7 +217,7 @@ func ingestFlattenedBucket(bucket, entityName string, fromId int64, db *sql.DB) 
 		if doc == "" {
 			continue
 		}
-		if err := Services.SonicPush(Services.SiteFor(db).SonicCollection, bucket, strconv.FormatInt(id, 10), doc, sonic.LangAutoDetect); err != nil {
+		if err := session.Push(strconv.FormatInt(id, 10), doc); err != nil {
 			return lastId, count, fmt.Errorf("failed to push %s %d to Sonic: %w", entityName, id, err)
 		}
 		if id > lastId {
@@ -346,19 +392,89 @@ func parseSearchParams(c *gin.Context, db *sql.DB) (term string, buckets []strin
 	return
 }
 
-// queryAndFilter fetches IDs from Sonic and applies DB-side permission and optional filters.
-func queryAndFilter(bucket, term string, limit, offset, filterSubforum, filterAuthor int, visibleSet map[int]bool, db *sql.DB) ([]string, error) {
-	sonicIDs, err := Services.SonicQuery(Services.SiteFor(db).SonicCollection, bucket, term, limit, offset, sonic.LangAutoDetect)
-	if err != nil || len(sonicIDs) == 0 {
-		return []string{}, nil
-	}
+// sonicChunkSize is how many IDs one Sonic query asks for while walking results.
+// It must not exceed query_limit_maximum in sonic.cfg.
+const sonicChunkSize = 1000
 
-	metas, err := fetchSearchMeta(bucket, sonicIDs, db)
+type sonicFetch func(limit, offset int) ([]string, error)
+type visibleFilter func(ids []string) ([]string, error)
+
+// walkVisibleResults pages through Sonic results in chunks, filters each chunk and calls visit
+// for every visible ID in Sonic's order until visit returns false or the results run out.
+func walkVisibleResults(fetch sonicFetch, filter visibleFilter, visit func(id string) bool) error {
+	for offset := 0; ; offset += sonicChunkSize {
+		ids, err := fetch(sonicChunkSize, offset)
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		visible, err := filter(ids)
+		if err != nil {
+			return err
+		}
+		for _, id := range visible {
+			if !visit(id) {
+				return nil
+			}
+		}
+		if len(ids) < sonicChunkSize {
+			return nil
+		}
+	}
+}
+
+func countVisibleResults(fetch sonicFetch, filter visibleFilter) (int, error) {
+	count := 0
+	err := walkVisibleResults(fetch, filter, func(string) bool {
+		count++
+		return true
+	})
+	return count, err
+}
+
+// visibleResultsPage skips the first skip visible IDs and returns up to want of the following ones.
+func visibleResultsPage(fetch sonicFetch, filter visibleFilter, skip, want int) ([]string, error) {
+	page := make([]string, 0, want)
+	seen := 0
+	err := walkVisibleResults(fetch, filter, func(id string) bool {
+		seen++
+		if seen > skip {
+			page = append(page, id)
+		}
+		return len(page) < want
+	})
+	return page, err
+}
+
+func sonicFetcher(bucket, term string, db *sql.DB) sonicFetch {
+	collection := Services.SiteFor(db).SonicCollection
+	return func(limit, offset int) ([]string, error) {
+		return Services.SonicQuery(collection, bucket, term, limit, offset, sonic.LangAutoDetect)
+	}
+}
+
+func searchVisibilityFilter(bucket string, filterSubforum, filterAuthor int, visibleSet map[int]bool, db *sql.DB) visibleFilter {
+	return func(ids []string) ([]string, error) {
+		return VisibleSearchIDs(bucket, ids, filterSubforum, filterAuthor, visibleSet, db)
+	}
+}
+
+// VisibleSearchIDs looks up the subforum and author of Sonic hits in one query and keeps, in
+// their original order, those in visible subforums that match the optional filters (0 = none).
+func VisibleSearchIDs(bucket string, ids []string, filterSubforum, filterAuthor int, visibleSet map[int]bool, db *sql.DB) ([]string, error) {
+	metas, err := fetchSearchMeta(bucket, ids, db)
 	if err != nil {
 		return nil, err
 	}
+	return filterVisibleMetas(ids, metas, filterSubforum, filterAuthor, visibleSet), nil
+}
 
-	var filtered []string
+// filterVisibleMetas keeps the IDs whose subforum is visible and that match the optional
+// subforum and author filters (0 = no filter), in the order of ids.
+func filterVisibleMetas(ids []string, metas []searchResultMeta, filterSubforum, filterAuthor int, visibleSet map[int]bool) []string {
+	allowed := make(map[string]bool, len(metas))
 	for _, m := range metas {
 		if !visibleSet[m.subforumID] {
 			continue
@@ -369,9 +485,15 @@ func queryAndFilter(bucket, term string, limit, offset, filterSubforum, filterAu
 		if filterAuthor != 0 && m.authorID != filterAuthor {
 			continue
 		}
-		filtered = append(filtered, m.id)
+		allowed[m.id] = true
 	}
-	return filtered, nil
+	filtered := make([]string, 0, len(allowed))
+	for _, id := range ids {
+		if allowed[id] {
+			filtered = append(filtered, id)
+		}
+	}
+	return filtered
 }
 
 func Search(c *gin.Context, db *sql.DB) {
@@ -385,24 +507,28 @@ func Search(c *gin.Context, db *sql.DB) {
 	if p, err := strconv.Atoi(c.Query("page")); err == nil && p > 1 {
 		page = p
 	}
-	offset := (page - 1) * limit
+	skip := (page - 1) * limit
 
 	results := make(map[string][]SearchResultItem, len(buckets))
 	for _, bucket := range buckets {
-		filteredIDs, err := queryAndFilter(bucket, term, limit, offset, filterSubforum, filterAuthor, visibleSet, db)
-		if err != nil || len(filteredIDs) == 0 {
+		filter := searchVisibilityFilter(bucket, filterSubforum, filterAuthor, visibleSet, db)
+		pageIDs, err := visibleResultsPage(sonicFetcher(bucket, term, db), filter, skip, limit)
+		if err != nil {
+			Logging.Warnf(Services.InstanceOf(db), "search in bucket %s: %v", bucket, err)
+		}
+		if len(pageIDs) == 0 {
 			results[bucket] = []SearchResultItem{}
 			continue
 		}
 
-		texts, err := fetchSnippetTexts(bucket, filteredIDs, db)
+		texts, err := fetchSnippetTexts(bucket, pageIDs, db)
 		if err != nil {
 			results[bucket] = []SearchResultItem{}
 			continue
 		}
 
-		items := make([]SearchResultItem, 0, len(filteredIDs))
-		for _, id := range filteredIDs {
+		items := make([]SearchResultItem, 0, len(pageIDs))
+		for _, id := range pageIDs {
 			t, ok := texts[id]
 			if !ok {
 				continue
@@ -425,17 +551,14 @@ func SearchCount(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	// Use the Sonic maximum to count as many results as possible
-	const countLimit = 100
-
 	counts := make(map[string]int, len(buckets))
 	for _, bucket := range buckets {
-		filtered, err := queryAndFilter(bucket, term, countLimit, 0, filterSubforum, filterAuthor, visibleSet, db)
+		filter := searchVisibilityFilter(bucket, filterSubforum, filterAuthor, visibleSet, db)
+		count, err := countVisibleResults(sonicFetcher(bucket, term, db), filter)
 		if err != nil {
-			counts[bucket] = 0
-			continue
+			Logging.Warnf(Services.InstanceOf(db), "counting search results in bucket %s: %v", bucket, err)
 		}
-		counts[bucket] = len(filtered)
+		counts[bucket] = count
 	}
 
 	c.JSON(http.StatusOK, counts)

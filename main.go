@@ -1060,6 +1060,9 @@ func main() {
 	protectedRouter.POST("/admin/sonic/catchup/:bucket", "Catch up Sonic ingestion for a specific bucket", func(c *gin.Context) {
 		Controllers.CatchUpSonicBucket(c, Services.SiteFrom(c).DB)
 	})
+	protectedRouter.POST("/admin/sonic/rebuild/:bucket", "Flush a Sonic bucket and ingest it again from the start", func(c *gin.Context) {
+		Controllers.RebuildSonicBucket(c, Services.SiteFrom(c).DB)
+	})
 	protectedRouter.GET("/admin/qdrant/cursors", "Get Qdrant ingest cursors for all buckets", func(c *gin.Context) {
 		Controllers.GetQdrantCursors(c, Services.SiteFrom(c).DB)
 	})

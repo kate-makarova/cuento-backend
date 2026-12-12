@@ -1472,6 +1472,8 @@ export const TRANSLATIONS_RU = {
   "adminSearch.colCurrentMaxId": "Текущий макс. ID",
   "adminSearch.colDateIngested": "Дата индексации",
   "adminSearch.sync": "Синхронизировать",
+  "adminSearch.rebuild": "Перестроить",
+  "adminSearch.confirmRebuild": "Перестроить этот поисковый индекс? Пока перестройка не закончится, поиск по нему будет неполным.",
   "adminSearch.empty": "Данные не найдены.",
   "search.title": "Поиск",
   "search.placeholder": "Поиск…",
