@@ -410,6 +410,8 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/topic/delete/:id", func(c *gin.Context) { Controllers.DeleteTopic(c, db) })
 	protected.POST("/post/delete/:id", func(c *gin.Context) { Controllers.DeletePost(c, db) })
 	protected.POST("/admin/topics/delete", func(c *gin.Context) { Controllers.BatchDeleteTopics(c, db) })
+	protected.POST("/admin/sonic/catchup/:bucket", func(c *gin.Context) { Controllers.CatchUpSonicBucket(c, db) })
+	protected.POST("/admin/sonic/rebuild/:bucket", func(c *gin.Context) { Controllers.RebuildSonicBucket(c, db) })
 	protected.POST("/topic/create", func(c *gin.Context) { Controllers.CreateTopic(c, db) })
 	protected.POST("/lore-topic/create", func(c *gin.Context) { Controllers.CreateLoreTopic(c, db) })
 	protected.GET("/notifications/unread", func(c *gin.Context) { Controllers.GetUnreadNotifications(c, db) })
