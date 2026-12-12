@@ -570,6 +570,7 @@ export const TRANSLATIONS_EN = {
   "adminSearch.sync": "Sync",
   "adminSettings.imageUploadSettings": "Image upload settings",
   "adminSettings.use_character_list_order": "Use character list order for factions",
+  "adminSettings.user_avatar_less": "Allow smaller user avatar",
   "adminUsers.absence": "Absence",
   "adminUsers.absenceEnd": "End date",
   "adminUsers.absenceStart": "Start date",
