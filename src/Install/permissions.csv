@@ -193,6 +193,7 @@ role_id,type,permission
 1,0,/search/count
 2,0,/search
 2,0,/search/count
+3,0,/admin/disk-usage
 3,0,/admin/health
 3,0,/admin/user/:user_id/absence
 3,0,/admin/character/immunity

@@ -44,3 +44,18 @@ func GetHealthData(c *gin.Context) {
 
 	c.JSON(http.StatusOK, Services.ReadHealthData(start, end))
 }
+
+// GetDiskUsage returns the last disk usage measurement broken down by owner. Before the first
+// measurement finishes, measured_at is null and there are no slices.
+func GetDiskUsage(c *gin.Context) {
+	usage := Services.LatestDiskUsage()
+	if usage == nil {
+		c.JSON(http.StatusOK, gin.H{"measured_at": nil, "total": 0, "slices": []Services.DiskSlice{}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"measured_at": Services.LocalizeTime(c, usage.MeasuredAt),
+		"total":       usage.Total,
+		"slices":      usage.Slices(),
+	})
+}

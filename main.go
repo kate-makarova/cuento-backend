@@ -41,6 +41,8 @@ func main() {
 
 	// Start health monitor (RAM stats every 30s, one log file per day, 30-day retention)
 	Services.InitHealthMonitor()
+	// Disk usage by owner, measured every 15 minutes
+	Services.StartDiskUsageMonitor()
 
 	for _, site := range Services.AllSites() {
 		startSite(site)
@@ -1032,6 +1034,9 @@ func main() {
 	})
 	protectedRouter.GET("/admin/home", "Get admin home categories (all, including empty)", func(c *gin.Context) {
 		Controllers.GetAdminHomeCategories(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/admin/disk-usage", "Get disk usage broken down by owner", func(c *gin.Context) {
+		Controllers.GetDiskUsage(c)
 	})
 	protectedRouter.GET("/admin/health", "Get RAM and CPU health data", func(c *gin.Context) {
 		Controllers.GetHealthData(c)
