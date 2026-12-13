@@ -1541,6 +1541,7 @@ export const TRANSLATIONS_EN = {
   "userInfo.totalPosts": "Posts",
   "userlist.characters": "Characters",
   "userlist.noUsers": "No users found.",
+  "userlist.onlyWithCharacters": "Only users with active characters",
   "userlist.showArchived": "Show archived users",
   "userlist.title": "User List",
   "userlist.username": "Username",
