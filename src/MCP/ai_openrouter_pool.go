@@ -150,24 +150,39 @@ func (p *OpenRouterModelPool) selectModel(minSize Entities.AIModelSize, modelTyp
 		candidates = append(candidates, m)
 	}
 
-	if len(candidates) == 0 {
+	chosen, ok := cheapestModel(candidates)
+	if !ok {
 		return nil, fmt.Errorf("openrouter: no model available for size=%d type=%d prefix=%q", minSize, modelType, providerPrefix)
 	}
 
-	// Pick the cheapest qualifying model. Models with price=0 (new/unpriced) sort last
-	// since we can't compare them against known prices.
-	sort.Slice(candidates, func(i, j int) bool {
-		pi := parsePrice(candidates[i].Pricing.Prompt)
-		pj := parsePrice(candidates[j].Pricing.Prompt)
+	Logging.Infof("", "OpenRouter: selected model %s (context=%d, free=%v)", chosen.ID, chosen.ContextLen, p.useFreeOnly)
+	return NewOpenAICompatClient(p.apiKey, chosen.ID, openRouterBaseURL)
+}
+
+// cheapestModel returns the qualifying model with the lowest known prompt price.
+// Router models (openrouter/fusion, openrouter/pareto-code, nvidia/switchyard, …)
+// list a price of -1 because they forward to another model chosen per request,
+// often an expensive one such as Claude Opus, so they are never picked.
+// Models with price 0 (new/unpriced) sort last since they can't be compared.
+func cheapestModel(candidates []openRouterModel) (openRouterModel, bool) {
+	priced := make([]openRouterModel, 0, len(candidates))
+	for _, m := range candidates {
+		if parsePrice(m.Pricing.Prompt) >= 0 {
+			priced = append(priced, m)
+		}
+	}
+	if len(priced) == 0 {
+		return openRouterModel{}, false
+	}
+	sort.SliceStable(priced, func(i, j int) bool {
+		pi := parsePrice(priced[i].Pricing.Prompt)
+		pj := parsePrice(priced[j].Pricing.Prompt)
 		if (pi == 0) != (pj == 0) {
 			return pj == 0 // known price beats unknown/free
 		}
 		return pi < pj
 	})
-
-	chosen := candidates[0]
-	Logging.Infof("", "OpenRouter: selected model %s (context=%d, free=%v)", chosen.ID, chosen.ContextLen, p.useFreeOnly)
-	return NewOpenAICompatClient(p.apiKey, chosen.ID, openRouterBaseURL)
+	return priced[0], true
 }
 
 func (p *OpenRouterModelPool) fetchModels() ([]openRouterModel, error) {
