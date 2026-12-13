@@ -101,6 +101,8 @@ export const TRANSLATIONS_RU = {
   "myPlaylists.title": "Мои плейлисты",
   "myPlaylists.tracks": "треков",
   "player.close": "Закрыть плеер",
+  "player.loop": "Повторять плейлист",
+  "player.loopOne": "Повторять трек",
   "player.next": "Следующий трек",
   "player.pause": "Пауза",
   "player.play": "Играть",

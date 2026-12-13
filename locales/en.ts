@@ -1174,6 +1174,8 @@ export const TRANSLATIONS_EN = {
   "notifications.absenceCharacters": "Characters: ",
   "notifications.absenceStarted.message": " has started an absence until ",
   "player.close": "Close player",
+  "player.loop": "Loop playlist",
+  "player.loopOne": "Loop track",
   "player.next": "Next track",
   "player.pause": "Pause",
   "player.play": "Play",
