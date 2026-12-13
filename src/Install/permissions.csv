@@ -11,6 +11,7 @@ role_id,type,permission
 2,0,/character-profile/update/:id
 2,0,/character-profile/preview
 2,0,/character/activate/:id
+2,0,/character/:id/wanted-reclaim
 2,0,/character/create
 2,0,/character/deactivate/:id
 2,0,/character/preview

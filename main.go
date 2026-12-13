@@ -707,6 +707,9 @@ func main() {
 	protectedRouter.POST("/character/activate/:id", "Activate a character", func(c *gin.Context) {
 		Controllers.ActivateCharacter(c, Services.SiteFrom(c).DB)
 	})
+	protectedRouter.GET("/character/:id/wanted-reclaim", "Get the wanted character a character could claim again on activation", func(c *gin.Context) {
+		Controllers.GetCharacterWantedReclaim(c, Services.SiteFrom(c).DB)
+	})
 	protectedRouter.POST("/episode/deactivate/:id", "Deactivate an episode", func(c *gin.Context) {
 		Controllers.DeactivateEpisode(c, Services.SiteFrom(c).DB)
 	})

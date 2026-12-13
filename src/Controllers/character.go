@@ -1406,6 +1406,10 @@ func AcceptCharacter(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
+	req, ok := bindActivationRequest(c)
+	if !ok {
+		return
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
@@ -1465,18 +1469,27 @@ func AcceptCharacter(c *gin.Context, db *sql.DB) {
 		}
 	}
 
-	var claimRecordId int
-	var claimId int
-	if err := tx.QueryRow("SELECT id, claim_id FROM claim_record WHERE character_id = ? ORDER BY claim_date DESC LIMIT 1", id).Scan(&claimRecordId, &claimId); err == nil {
-		if _, err := tx.Exec("UPDATE claim_record SET claim_expiration_date = NOW() WHERE id = ?", claimRecordId); err != nil {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to close claim record: "+err.Error())
-			c.Abort()
+	// A wanted listing is kept only if the character still holds it, or re-claimed on request;
+	// any other claim (free-form new role) is attached as before.
+	wantedLink, err := Services.FindWantedClaimLink(tx, id)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
+		c.Abort()
+		return
+	}
+	if wantedLink != nil || req.ReclaimWanted {
+		if !restoreWantedClaim(c, tx, wantedLink, req.ReclaimWanted) {
 			return
 		}
-		if _, err := tx.Exec("UPDATE character_claim SET is_claimed = true, claim_record_id = ? WHERE id = ?", claimRecordId, claimId); err != nil {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update character claim: "+err.Error())
-			c.Abort()
-			return
+	} else {
+		var claimRecordId int
+		var claimId int
+		if err := tx.QueryRow("SELECT id, claim_id FROM claim_record WHERE character_id = ? ORDER BY claim_date DESC LIMIT 1", id).Scan(&claimRecordId, &claimId); err == nil {
+			if err := Services.AttachClaimRecordInTx(tx, claimId, claimRecordId); err != nil {
+				Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
+				c.Abort()
+				return
+			}
 		}
 	}
 
@@ -2170,6 +2183,10 @@ func ActivateCharacter(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
+	req, ok := bindActivationRequest(c)
+	if !ok {
+		return
+	}
 
 	var charActivateTopicID int64
 	var charActivateOldTopicStatus int
@@ -2220,6 +2237,16 @@ func ActivateCharacter(c *gin.Context, db *sql.DB) {
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to unarchive character profiles: "+err.Error())
 		c.Abort()
+		return
+	}
+
+	wantedLink, err := Services.FindWantedClaimLink(tx, id)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
+		c.Abort()
+		return
+	}
+	if !restoreWantedClaim(c, tx, wantedLink, req.ReclaimWanted) {
 		return
 	}
 
