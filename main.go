@@ -111,7 +111,7 @@ func main() {
 	publicRouter.GET("/entity/fields/:entity_type", "Get field names for an entity type", func(c *gin.Context) {
 		Controllers.GetEntityFields(c, Services.SiteFrom(c).DB)
 	})
-	publicRouter.GET("/user/list", "Get list of active users and their characters", func(c *gin.Context) {
+	publicRouter.GET("/user/list", "Get list of users and their active characters (archived users with ?include_archived=true)", func(c *gin.Context) {
 		Controllers.GetUserList(c, Services.SiteFrom(c).DB)
 	})
 	publicRouter.GET("/absent-users", "Get currently absent users with their return date", func(c *gin.Context) {

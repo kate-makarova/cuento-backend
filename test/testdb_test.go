@@ -341,6 +341,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	public.GET("/locale/runtime.js", func(c *gin.Context) { Controllers.GetLocalesScript(c, db) })
 	public.GET("/locale/translations/:code", func(c *gin.Context) { Controllers.GetLocaleTranslations(c, db) })
 	public.POST("/external-app/post", func(c *gin.Context) { Controllers.ExternalAppPost(c, db) })
+	public.GET("/user/list", func(c *gin.Context) { Controllers.GetUserList(c, db) })
 
 	authOnly := r.Group("/")
 	authOnly.Use(Middlewares.AuthMiddleware(), Middlewares.UserLocaleMiddleware())

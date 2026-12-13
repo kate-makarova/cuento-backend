@@ -885,45 +885,77 @@ func GetAdminUserList(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, users)
 }
 
-// GetUserList returns all active users ordered alphabetically, each with their active characters.
+// GetUserList returns users ordered alphabetically, each with their active characters.
+// Archived users (self-archived or banned) are included only with ?include_archived=true.
 func GetUserList(c *gin.Context, db *sql.DB) {
-	query := "SELECT id, username, user_status, archive_date, archive_reason FROM users WHERE user_status = 0 AND id > 1 ORDER BY username ASC"
-	rows, err := db.Query(query)
+	statuses := []interface{}{Entities.ActiveUser}
+	if c.Query("include_archived") == "true" {
+		statuses = append(statuses, Entities.ArchivedUser)
+	}
+
+	users, err := queryUserList(db, statuses)
 	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch users: "+err.Error())
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
 		c.Abort()
 		return
 	}
+	if err := attachActiveCharacters(db, users); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
+		c.Abort()
+		return
+	}
+	c.JSON(http.StatusOK, users)
+}
+
+func queryUserList(db *sql.DB, statuses []interface{}) ([]UserListItem, error) {
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(statuses)), ",")
+	rows, err := db.Query("SELECT id, username, user_status, archive_date, archive_reason FROM users WHERE user_status IN ("+placeholders+") AND id > 1 ORDER BY username ASC", statuses...)
+	if err != nil {
+		return nil, fmt.Errorf("fetching users: %w", err)
+	}
 	defer rows.Close()
 
-	var users []UserListItem
+	users := []UserListItem{}
 	for rows.Next() {
-		var user UserListItem
+		user := UserListItem{Characters: []Entities.ShortCharacter{}}
 		if err := rows.Scan(&user.Id, &user.Username, &user.UserStatus, &user.ArchiveDate, &user.ArchiveReason); err != nil {
-			continue
+			return nil, fmt.Errorf("scanning user: %w", err)
 		}
-
-		charQuery := "SELECT id, name FROM character_base WHERE user_id = ? AND character_status = 0 ORDER BY name ASC"
-		charRows, err := db.Query(charQuery, user.Id)
-		if err == nil {
-			user.Characters = []Entities.ShortCharacter{}
-			for charRows.Next() {
-				var char Entities.ShortCharacter
-				if err := charRows.Scan(&char.Id, &char.Name); err == nil {
-					user.Characters = append(user.Characters, char)
-				}
-			}
-			charRows.Close()
-		}
-
 		users = append(users, user)
 	}
+	return users, rows.Err()
+}
 
-	if users == nil {
-		users = []UserListItem{}
+// attachActiveCharacters loads the active characters of all listed users in one query.
+func attachActiveCharacters(db *sql.DB, users []UserListItem) error {
+	if len(users) == 0 {
+		return nil
 	}
+	index := make(map[int]int, len(users))
+	ids := make([]interface{}, len(users))
+	for i, u := range users {
+		index[u.Id] = i
+		ids[i] = u.Id
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := append([]interface{}{Entities.ActiveCharacter}, ids...)
+	rows, err := db.Query("SELECT user_id, id, name FROM character_base WHERE character_status = ? AND user_id IN ("+placeholders+") ORDER BY name ASC", args...)
+	if err != nil {
+		return fmt.Errorf("fetching user list characters: %w", err)
+	}
+	defer rows.Close()
 
-	c.JSON(http.StatusOK, users)
+	for rows.Next() {
+		var userID int
+		var char Entities.ShortCharacter
+		if err := rows.Scan(&userID, &char.Id, &char.Name); err != nil {
+			return fmt.Errorf("scanning user list character: %w", err)
+		}
+		if i, ok := index[userID]; ok {
+			users[i].Characters = append(users[i].Characters, char)
+		}
+	}
+	return rows.Err()
 }
 
 // GetRecentActiveUsers returns users who visited within the last 24 hours, ordered alphabetically.
