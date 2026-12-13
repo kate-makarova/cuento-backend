@@ -5,6 +5,7 @@ import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/EventHandlers"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -77,12 +78,17 @@ func TestDeactivateTwoPersonEpisodes_DatabaseError(t *testing.T) {
 	}
 }
 
+// overallStats asks for today's stats the way the browser does: the local date and the minutes
+// to add to local time to get UTC (JavaScript's getTimezoneOffset). Without the offset the
+// local date is read as a UTC date, which misses rows logged after UTC midnight.
 func overallStats(t *testing.T, f *fixture) Controllers.OverallStatsResponse {
 	t.Helper()
-	today := time.Now().Format("2006-01-02")
+	now := time.Now()
+	today := now.Format("2006-01-02")
+	_, offsetSeconds := now.Zone()
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/stats?date_from="+today+"&date_to="+today, nil)
+	c.Request = httptest.NewRequest("GET", fmt.Sprintf("/stats?date_from=%s&date_to=%s&tz_offset=%d", today, today, -offsetSeconds/60), nil)
 	Controllers.GetOverallStats(c, f.db)
 	expectStatus(t, w, 200)
 	var stats Controllers.OverallStatsResponse
