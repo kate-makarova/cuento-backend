@@ -342,6 +342,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	public.GET("/locale/translations/:code", func(c *gin.Context) { Controllers.GetLocaleTranslations(c, db) })
 	public.POST("/external-app/post", func(c *gin.Context) { Controllers.ExternalAppPost(c, db) })
 	public.GET("/user/list", func(c *gin.Context) { Controllers.GetUserList(c, db) })
+	r.POST("/user/wipe", func(c *gin.Context) { Controllers.WipeOutMyUser(c, db) })
 
 	authOnly := r.Group("/")
 	authOnly.Use(Middlewares.AuthMiddleware(), Middlewares.UserLocaleMiddleware())
@@ -451,6 +452,9 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/character/activate/:id", func(c *gin.Context) { Controllers.ActivateCharacter(c, db) })
 	protected.GET("/character/:id/wanted-reclaim", func(c *gin.Context) { Controllers.GetCharacterWantedReclaim(c, db) })
 	protected.POST("/user/archive", func(c *gin.Context) { Controllers.ArchiveAccount(c, db) })
+	protected.POST("/admin/user/ban/:id", func(c *gin.Context) { Controllers.BanUser(c, db) })
+	protected.POST("/admin/user/reactivate/:id", func(c *gin.Context) { Controllers.ReactivateUser(c, db) })
+	protected.POST("/admin/user/delete/:id", func(c *gin.Context) { Controllers.AdminWipeUser(c, db) })
 	protected.GET("/admin/workflow/list", func(c *gin.Context) { Controllers.AdminListWorkflows(c, db) })
 	protected.POST("/admin/workflow/create", func(c *gin.Context) { Controllers.AdminCreateWorkflow(c, db) })
 	protected.POST("/admin/workflow/update/:id", func(c *gin.Context) { Controllers.AdminUpdateWorkflow(c, db) })

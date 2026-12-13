@@ -7,6 +7,7 @@ func RegisterEventHandlers() {
 	RegisterCharacterEventHandlers()
 	RegisterEpisodeEventHandlers()
 	RegisterUserEventHandlers()
+	RegisterUserCountEventHandlers()
 	RegisterDirectChatEventHandlers()
 	RegisterWantedCharacterEventHandlers()
 	RegisterStaticFileEventHandlers()
