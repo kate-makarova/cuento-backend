@@ -89,13 +89,14 @@ func (u *DiskUsage) Slices() []DiskSlice {
 	return u.SlicesWith([]DiskSlice{{DiskDatabase, database}, {DiskFiles, files}})
 }
 
-// SlicesWith appends the shared owners, other and free to owners (for callers that group the
+// SlicesWith appends the shared owners (in the order the dashboards colour them), other and
+// free to owners (for callers that group the
 // forums their own way) and drops owners with no space.
 func (u *DiskUsage) SlicesWith(owners []DiskSlice) []DiskSlice {
 	all := append(append([]DiskSlice(nil), owners...),
+		DiskSlice{DiskLogs, u.Shared[DiskLogs]},
 		DiskSlice{DiskSearch, u.Shared[DiskSearch]},
 		DiskSlice{DiskBackups, u.Shared[DiskBackups]},
-		DiskSlice{DiskLogs, u.Shared[DiskLogs]},
 		DiskSlice{DiskOther, u.Other()},
 	)
 	slices := make([]DiskSlice, 0, len(all)+1)

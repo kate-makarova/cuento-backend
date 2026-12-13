@@ -21,7 +21,7 @@ func TestDiskUsage_OtherAndSlices(t *testing.T) {
 				Sites:  []SiteDiskUsage{{Database: 100, Files: 50}, {Database: 20, Files: 30}},
 				Shared: map[string]uint64{DiskLogs: 10, DiskSearch: 40}},
 			wantOther: 350,
-			want: []DiskSlice{{DiskDatabase, 120}, {DiskFiles, 80}, {DiskSearch, 40}, {DiskLogs, 10},
+			want: []DiskSlice{{DiskDatabase, 120}, {DiskFiles, 80}, {DiskLogs, 10}, {DiskSearch, 40},
 				{DiskOther, 350}, {DiskFree, 400}},
 		},
 		{
