@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"cuento-backend/config"
 	"cuento-backend/src/Controllers"
 	"cuento-backend/src/EventHandlers"
 	"cuento-backend/src/Events"
@@ -11,6 +12,7 @@ import (
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Router"
 	"cuento-backend/src/Services"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -22,6 +24,14 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "recount-totals" {
+		// Maintenance command for the CLI: recount the forum totals and exit without starting the server.
+		if err := Services.RecountTotalsCommand(config.LoadDBConfig(), os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := Logging.Init(Logging.DefaultDir); err != nil {
 		panic(err.Error())
 	}

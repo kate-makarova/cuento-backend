@@ -571,6 +571,10 @@ func WipeOutMyUser(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	oldStatus, ok := lockUserStatus(c, tx, userID)
+	if !ok {
+		return
+	}
 	batches, charResults, wcResults, wipedCharCount, err := wipeUserInTx(tx, db, userID)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
@@ -589,7 +593,7 @@ func WipeOutMyUser(c *gin.Context, db *sql.DB) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "User account wiped"})
 
-	Events.Publish(db, Events.UserWiped, Events.UserWipedEvent{CharacterCount: wipedCharCount})
+	Events.Publish(db, Events.UserWiped, Events.UserWipedEvent{CharacterCount: wipedCharCount, WasActive: oldStatus == Entities.ActiveUser})
 	for _, b := range batches {
 		Events.Publish(db, Events.GeneralPostsDeleted, Events.GeneralPostsDeletedEvent{
 			TopicID:    b.TopicID,
@@ -630,6 +634,10 @@ func AdminWipeUser(c *gin.Context, db *sql.DB) {
 	}
 	defer tx.Rollback()
 
+	oldStatus, ok := lockUserStatus(c, tx, userID)
+	if !ok {
+		return
+	}
 	batches, charResults, wcResults, wipedCharCount, err := wipeUserInTx(tx, db, userID)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
@@ -645,7 +653,7 @@ func AdminWipeUser(c *gin.Context, db *sql.DB) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "User account deleted"})
 
-	Events.Publish(db, Events.UserWiped, Events.UserWipedEvent{CharacterCount: wipedCharCount})
+	Events.Publish(db, Events.UserWiped, Events.UserWipedEvent{CharacterCount: wipedCharCount, WasActive: oldStatus == Entities.ActiveUser})
 	for _, b := range batches {
 		Events.Publish(db, Events.GeneralPostsDeleted, Events.GeneralPostsDeletedEvent{
 			TopicID:    b.TopicID,

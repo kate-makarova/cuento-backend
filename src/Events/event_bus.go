@@ -33,6 +33,7 @@ const (
 	EpisodeStatusChanged         EventType = "EpisodeStatusChanged"
 	WantedCharacterStatusChanged EventType = "WantedCharacterStatusChanged"
 	UserWiped                    EventType = "UserWiped"
+	UserStatusChanged            EventType = "UserStatusChanged"
 	CharacterUpdated             EventType = "CharacterUpdated"
 	PostProfileChanged           EventType = "PostProfileChanged"
 	EpisodeUpdated               EventType = "EpisodeUpdated"
@@ -187,6 +188,16 @@ type EpisodeTopicsDeletedEvent struct {
 
 type UserWipedEvent struct {
 	CharacterCount int
+	// WasActive: the account was active (not archived or banned) when it was wiped.
+	WasActive bool
+}
+
+// UserStatusChangedEvent is published only when a user's status really changed
+// (archive, ban, reactivate).
+type UserStatusChangedEvent struct {
+	UserID    int
+	OldStatus Entities.UserStatus
+	NewStatus Entities.UserStatus
 }
 
 type GeneralPostsDeletedEvent struct {

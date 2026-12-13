@@ -1204,6 +1204,32 @@ func UpdateUserRoles(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, gin.H{"message": "User roles updated"})
 }
 
+// lockUserStatus reads and locks the user's row inside tx. It writes the error
+// response itself and returns false when the user is missing or the query failed.
+func lockUserStatus(c *gin.Context, tx *sql.Tx, userID int) (Entities.UserStatus, bool) {
+	var status Entities.UserStatus
+	err := tx.QueryRow("SELECT user_status FROM users WHERE id = ? FOR UPDATE", userID).Scan(&status)
+	if err == sql.ErrNoRows {
+		Middlewares.Fail(c, http.StatusNotFound, "User not found")
+		c.Abort()
+		return status, false
+	}
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, fmt.Sprintf("loading status of user %d: %v", userID, err))
+		c.Abort()
+		return status, false
+	}
+	return status, true
+}
+
+// publishUserStatusChanged publishes UserStatusChanged when the status really changed.
+func publishUserStatusChanged(db *sql.DB, userID int, oldStatus, newStatus Entities.UserStatus) {
+	if oldStatus == newStatus {
+		return
+	}
+	Events.Publish(db, Events.UserStatusChanged, Events.UserStatusChangedEvent{UserID: userID, OldStatus: oldStatus, NewStatus: newStatus})
+}
+
 // ArchiveAccount archives the authenticated user's own account and deactivates all characters.
 func ArchiveAccount(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
@@ -1216,18 +1242,15 @@ func ArchiveAccount(c *gin.Context, db *sql.DB) {
 	}
 	defer tx.Rollback()
 
-	result, err := tx.Exec(
-		"UPDATE users SET user_status = ?, archive_date = ?, archive_reason = ? WHERE id = ?",
-		Entities.ArchivedUser, time.Now(), "User's decision", userID,
-	)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to archive account: "+err.Error())
-		c.Abort()
+	oldStatus, ok := lockUserStatus(c, tx, userID)
+	if !ok {
 		return
 	}
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		Middlewares.Fail(c, http.StatusNotFound, "User not found")
+	if _, err := tx.Exec(
+		"UPDATE users SET user_status = ?, archive_date = ?, archive_reason = ? WHERE id = ?",
+		Entities.ArchivedUser, time.Now(), "User's decision", userID,
+	); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to archive account: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1252,6 +1275,7 @@ func ArchiveAccount(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	publishUserStatusChanged(db, userID, oldStatus, Entities.ArchivedUser)
 	for _, ch := range archiveChangedChars {
 		Events.Publish(db, Events.CharacterStatusChanged, Events.CharacterStatusChangedEvent{
 			CharacterID: ch.id,
@@ -1273,22 +1297,33 @@ func ReactivateUser(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	result, err := db.Exec(
+	tx, err := db.Begin()
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to start transaction")
+		c.Abort()
+		return
+	}
+	defer tx.Rollback()
+
+	oldStatus, ok := lockUserStatus(c, tx, userID)
+	if !ok {
+		return
+	}
+	if _, err := tx.Exec(
 		"UPDATE users SET user_status = ?, archive_date = NULL, archive_reason = NULL WHERE id = ?",
 		Entities.ActiveUser, userID,
-	)
-	if err != nil {
+	); err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to reactivate user: "+err.Error())
 		c.Abort()
 		return
 	}
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		Middlewares.Fail(c, http.StatusNotFound, "User not found")
+	if err := tx.Commit(); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
 		c.Abort()
 		return
 	}
 
+	publishUserStatusChanged(db, userID, oldStatus, Entities.ActiveUser)
 	c.JSON(http.StatusOK, gin.H{"user_status": Entities.ActiveUser})
 }
 
@@ -1315,18 +1350,15 @@ func BanUser(c *gin.Context, db *sql.DB) {
 	}
 	defer tx.Rollback()
 
-	result, err := tx.Exec(
-		"UPDATE users SET user_status = ?, archive_date = ?, archive_reason = ? WHERE id = ?",
-		Entities.ArchivedUser, time.Now(), body.Reason, userID,
-	)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to ban user: "+err.Error())
-		c.Abort()
+	oldStatus, ok := lockUserStatus(c, tx, userID)
+	if !ok {
 		return
 	}
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		Middlewares.Fail(c, http.StatusNotFound, "User not found")
+	if _, err := tx.Exec(
+		"UPDATE users SET user_status = ?, archive_date = ?, archive_reason = ? WHERE id = ?",
+		Entities.ArchivedUser, time.Now(), body.Reason, userID,
+	); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to ban user: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1351,6 +1383,7 @@ func BanUser(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	publishUserStatusChanged(db, userID, oldStatus, Entities.ArchivedUser)
 	for _, ch := range banChangedChars {
 		Events.Publish(db, Events.CharacterStatusChanged, Events.CharacterStatusChangedEvent{
 			CharacterID: ch.id,
