@@ -434,14 +434,20 @@ const (
 
 // UploadUserSmile uploads an image to the image host and stores it as the current user's own smile.
 func UploadUserSmile(c *gin.Context, db *sql.DB) {
-	if val, _ := Services.GetGlobalSetting("use_image_uploading", db); val != "y" {
-		Middlewares.Fail(c, http.StatusForbidden, "Image uploading is disabled")
+	if !userSmileUploadsAllowed(db) {
+		Middlewares.Fail(c, http.StatusForbidden, "Uploading custom smiles is disabled")
 		c.Abort()
 		return
 	}
 
 	imageData, ok := readUploadedFile(c)
 	if !ok {
+		return
+	}
+	imageData, err := resizeUserSmileIfEnabled(imageData, db)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusBadRequest, err.Error())
+		c.Abort()
 		return
 	}
 	if msg := validateUserSmileImage(imageData); msg != "" {
@@ -478,6 +484,23 @@ func UploadUserSmile(c *gin.Context, db *sql.DB) {
 	}
 
 	c.JSON(http.StatusOK, Entities.Smile{Id: int(id), URL: result.URL})
+}
+
+// userSmileUploadsAllowed reports whether members may upload their own smiles: both image uploading and custom user smiles must be on.
+func userSmileUploadsAllowed(db *sql.DB) bool {
+	imageUploads, _ := Services.GetGlobalSetting("use_image_uploading", db)
+	userSmiles, _ := Services.GetGlobalSetting("allow_custom_user_smiles", db)
+	return imageUploads == "y" && userSmiles == "y"
+}
+
+// resizeUserSmileIfEnabled shrinks the image to custom_user_smile_size when resize_custom_user_smiles is on.
+func resizeUserSmileIfEnabled(data []byte, db *sql.DB) ([]byte, error) {
+	if resize, _ := Services.GetGlobalSetting("resize_custom_user_smiles", db); resize != "y" {
+		return data, nil
+	}
+	sizeStr, _ := Services.GetGlobalSetting("custom_user_smile_size", db)
+	size, _ := strconv.Atoi(sizeStr)
+	return Services.ResizeSmile(data, size)
 }
 
 // validateUserSmileImage returns an error message when the data is not an acceptable smile image, or "".

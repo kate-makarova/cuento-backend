@@ -54,15 +54,9 @@ func SaveCharacterProfileAvatar(data []byte, profileID int, db *sql.DB) (string,
 }
 
 func saveAvatar(avatarDir string, data []byte, subdir string, id int, width, height int, less bool) (string, error) {
-	if len(data) > maxAvatarInputBytes {
-		return "", errors.New("image exceeds maximum allowed size of 10 MB")
+	if _, err := checkImageInput(data); err != nil {
+		return "", err
 	}
-
-	mime := mimetype.Detect(data)
-	if !allowedAvatarMIMEs[mime.String()] {
-		return "", fmt.Errorf("unsupported image type: %s", mime.String())
-	}
-
 	src, err := imaging.Decode(bytes.NewReader(data))
 	if err != nil {
 		return "", errors.New("invalid or corrupt image data")
@@ -104,6 +98,18 @@ func saveAvatar(avatarDir string, data []byte, subdir string, id int, width, hei
 	}
 
 	return avatarURL(subdir, filename, buf.Bytes()), nil
+}
+
+// checkImageInput enforces the 10 MB input cap and the image type allow-list, and returns the detected MIME type.
+func checkImageInput(data []byte) (string, error) {
+	if len(data) > maxAvatarInputBytes {
+		return "", errors.New("image exceeds maximum allowed size of 10 MB")
+	}
+	mime := mimetype.Detect(data).String()
+	if !allowedAvatarMIMEs[mime] {
+		return "", fmt.Errorf("unsupported image type: %s", mime)
+	}
+	return mime, nil
 }
 
 // avatarURL returns the public URL of a saved avatar. The file name never changes, so the

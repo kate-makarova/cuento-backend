@@ -30,6 +30,8 @@ type BoardInfo struct {
 	SiteMaxRating                  string              `json:"site_max_rating"`
 	BlurContentStartingFromRate    *string             `json:"blur_content_starting_from_rate"`
 	UseImageUploading              string              `json:"use_image_uploading"`
+	AllowCustomUserSmiles          string              `json:"allow_custom_user_smiles"`
+	ResizeCustomUserSmiles         string              `json:"resize_custom_user_smiles"`
 	UserAvatarWidth                int                 `json:"user_avatar_width"`
 	UserAvatarHeight               int                 `json:"user_avatar_height"`
 	UserAvatarLess                 string              `json:"user_avatar_less"`
@@ -49,7 +51,7 @@ func GetBoard(c *gin.Context, db *sql.DB) {
 		LastRegisteredUser:     nil,
 	}
 
-	rows, err := db.Query("SELECT setting_name, setting_value FROM global_settings WHERE setting_name IN ('site_name', 'domain', 'posts_per_page', 'visual_navlinks_after_header_panel', 'auto_archiving_show_page_link', 'auto_archiving_enabled', 'auto_archiving_days', 'show_content_warnings', 'use_rating_system', 'site_max_rating', 'blur_content_starting_from_rate', 'use_image_uploading', 'user_avatar_width', 'user_avatar_height', 'user_avatar_less', 'character_avatar_width', 'character_avatar_height')")
+	rows, err := db.Query("SELECT setting_name, setting_value FROM global_settings WHERE setting_name IN ('site_name', 'domain', 'posts_per_page', 'visual_navlinks_after_header_panel', 'auto_archiving_show_page_link', 'auto_archiving_enabled', 'auto_archiving_days', 'show_content_warnings', 'use_rating_system', 'site_max_rating', 'blur_content_starting_from_rate', 'use_image_uploading', 'allow_custom_user_smiles', 'resize_custom_user_smiles', 'user_avatar_width', 'user_avatar_height', 'user_avatar_less', 'character_avatar_width', 'character_avatar_height')")
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get global settings: "+err.Error())
 		c.Abort()
@@ -93,6 +95,10 @@ func GetBoard(c *gin.Context, db *sql.DB) {
 			}
 		case "use_image_uploading":
 			boardInfo.UseImageUploading = value
+		case "allow_custom_user_smiles":
+			boardInfo.AllowCustomUserSmiles = value
+		case "resize_custom_user_smiles":
+			boardInfo.ResizeCustomUserSmiles = value
 		case "user_avatar_width":
 			boardInfo.UserAvatarWidth, _ = strconv.Atoi(value)
 		case "user_avatar_height":
