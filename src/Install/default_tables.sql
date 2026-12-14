@@ -184,6 +184,15 @@ INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser
 VALUES ('character_avatar_height', '0', 0);
 
 INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
+VALUES ('allow_custom_user_smiles', 'y', 0);
+
+INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
+VALUES ('resize_custom_user_smiles', 'n', 0);
+
+INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
+VALUES ('custom_user_smile_size', '32', 0);
+
+INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
 VALUES ('model_pool_source', 'db', 1);
 
 INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)

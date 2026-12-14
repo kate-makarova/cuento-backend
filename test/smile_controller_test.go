@@ -7,6 +7,11 @@ import (
 	"cuento-backend/src/Services"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
+	"math/rand"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -24,12 +29,18 @@ func pngBytes(n int) []byte {
 
 // enableSmileUploads turns image uploading on and points the imgbb client at a
 // stub server that answers with stubSmileURL, or with an error when fail is set.
-func enableSmileUploads(t *testing.T, f *fixture, fail bool) {
+// The returned func gives the image bytes the stub last received.
+func enableSmileUploads(t *testing.T, f *fixture, fail bool) func() []byte {
 	t.Helper()
 	f.exec(t, "UPDATE global_settings SET setting_value = 'y' WHERE setting_name = 'use_image_uploading'")
 	f.exec(t, "UPDATE global_settings SET setting_value = 'test-key' WHERE setting_name = 'imgbb_api_key'")
 
+	var received []byte
 	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if file, _, err := r.FormFile("image"); err == nil {
+			received, _ = io.ReadAll(file)
+			_ = file.Close()
+		}
 		if fail {
 			_, _ = w.Write([]byte(`{"success": false, "status": 400}`))
 			return
@@ -42,6 +53,7 @@ func enableSmileUploads(t *testing.T, f *fixture, fail bool) {
 		Services.ImgbbUploadURL = previous
 		stub.Close()
 	})
+	return func() []byte { return received }
 }
 
 // uploadSmile posts a multipart request to /smile/upload; nil data sends no file.
@@ -296,5 +308,133 @@ func TestUpdateCategoryId_IgnoresUserSmiles(t *testing.T) {
 	expectStatus(t, w, http.StatusNotFound)
 	if n := f.count(t, "SELECT COUNT(*) FROM smiles WHERE id = ? AND category_id IS NULL", memberSmile); n != 1 {
 		t.Errorf("user smile was moved into a category")
+	}
+}
+
+// noisePNG returns a w×h PNG of random pixels, which compresses badly and so is large on disk.
+func noisePNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	rng := rand.New(rand.NewSource(1))
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for x := 0; x < w; x++ {
+		for y := 0; y < h; y++ {
+			img.Set(x, y, color.NRGBA{uint8(rng.Intn(256)), uint8(rng.Intn(256)), uint8(rng.Intn(256)), 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encoding noise png: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func setSmileSetting(t *testing.T, f *fixture, name, value string) {
+	t.Helper()
+	f.exec(t, "UPDATE global_settings SET setting_value = ? WHERE setting_name = ?", value, name)
+}
+
+func TestUploadUserSmile_UploadSettings(t *testing.T) {
+	tests := []struct {
+		name           string
+		imageUploading string
+		userSmiles     string
+		wantStatus     int
+	}{
+		{"both enabled", "y", "y", http.StatusOK},
+		{"custom user smiles disabled", "y", "n", http.StatusForbidden},
+		{"image uploading disabled", "n", "y", http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			enableSmileUploads(t, f, false)
+			setSmileSetting(t, f, "use_image_uploading", tt.imageUploading)
+			setSmileSetting(t, f, "allow_custom_user_smiles", tt.userSmiles)
+
+			w := uploadSmile(t, f, f.member, pngBytes(100))
+
+			expectStatus(t, w, tt.wantStatus)
+			wantRows := 0
+			if tt.wantStatus == http.StatusOK {
+				wantRows = 1
+			}
+			if got := f.count(t, "SELECT COUNT(*) FROM smiles"); got != wantRows {
+				t.Errorf("smiles rows = %d, want %d", got, wantRows)
+			}
+		})
+	}
+}
+
+func TestUploadUserSmile_Resize(t *testing.T) {
+	tests := []struct {
+		name         string
+		resize       string
+		side         int // the noise PNG is side×side, or 200×100 when 0
+		wantStatus   int
+		wantW, wantH int
+	}{
+		{"resize on shrinks before upload", "y", 0, http.StatusOK, 32, 16},
+		{"resize on accepts a source over 512 KB", "y", 600, http.StatusOK, 32, 32},
+		{"resize off uploads the original", "n", 0, http.StatusOK, 200, 100},
+		{"resize off rejects a source over 512 KB", "n", 600, http.StatusBadRequest, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			received := enableSmileUploads(t, f, false)
+			setSmileSetting(t, f, "resize_custom_user_smiles", tt.resize)
+			setSmileSetting(t, f, "custom_user_smile_size", "32")
+			data := noisePNG(t, 200, 100)
+			if tt.side > 0 {
+				data = noisePNG(t, tt.side, tt.side)
+				if len(data) <= Controllers.MaxUserSmileBytes {
+					t.Fatalf("test image is %d bytes, want over %d", len(data), Controllers.MaxUserSmileBytes)
+				}
+			}
+
+			w := uploadSmile(t, f, f.member, data)
+
+			expectStatus(t, w, tt.wantStatus)
+			if tt.wantStatus != http.StatusOK {
+				return
+			}
+			cfg, _, err := image.DecodeConfig(bytes.NewReader(received()))
+			if err != nil {
+				t.Fatalf("image host received no decodable image: %v", err)
+			}
+			if cfg.Width != tt.wantW || cfg.Height != tt.wantH {
+				t.Errorf("uploaded size = %dx%d, want %dx%d", cfg.Width, cfg.Height, tt.wantW, tt.wantH)
+			}
+		})
+	}
+}
+
+func TestGetSmileTree_KeepsUploadedSmilesWhenUploadsDisabled(t *testing.T) {
+	f := newFixture(t)
+	setSmileSetting(t, f, "allow_custom_user_smiles", "n")
+	memberSmile := addSmile(t, f, "https://x/member.png", nil, f.member)
+
+	w := f.do(t, "GET", "/smiles", f.member, nil)
+
+	expectStatus(t, w, http.StatusOK)
+	var got Controllers.SmileTreeResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if len(got.Uploaded) != 1 || got.Uploaded[0].Id != memberSmile {
+		t.Errorf("uploaded = %+v, want existing smile %d", got.Uploaded, memberSmile)
+	}
+}
+
+func TestDeleteUserSmile_AllowedWhenUploadsDisabled(t *testing.T) {
+	f := newFixture(t)
+	setSmileSetting(t, f, "allow_custom_user_smiles", "n")
+	memberSmile := addSmile(t, f, "https://x/member.png", nil, f.member)
+
+	w := f.do(t, "GET", fmt.Sprintf("/smile/delete/%d", memberSmile), f.member, nil)
+
+	expectStatus(t, w, http.StatusOK)
+	if n := f.count(t, "SELECT COUNT(*) FROM smiles WHERE id = ?", memberSmile); n != 0 {
+		t.Errorf("smile %d still exists after delete", memberSmile)
 	}
 }
