@@ -35,14 +35,16 @@ type FactionInfo struct {
 
 // FactionPage is a faction as its public page shows it.
 type FactionPage struct {
-	Id              int           `json:"id"`
-	Name            string        `json:"name"`
-	Level           int           `json:"level"`
-	Icon            *string       `json:"icon"`
-	DescriptionHtml string        `json:"description_html"`
-	ParentId        *int          `json:"parent_id"`
-	ParentName      *string       `json:"parent_name"`
-	FactionStatus   FactionStatus `json:"faction_status"`
+	Id              int     `json:"id"`
+	Name            string  `json:"name"`
+	Level           int     `json:"level"`
+	Icon            *string `json:"icon"`
+	DescriptionHtml string  `json:"description_html"`
+	// Description is the BBCode source, for the edit form.
+	Description   string        `json:"description"`
+	ParentId      *int          `json:"parent_id"`
+	ParentName    *string       `json:"parent_name"`
+	FactionStatus FactionStatus `json:"faction_status"`
 }
 
 type FactionShort struct {

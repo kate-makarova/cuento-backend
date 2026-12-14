@@ -105,17 +105,22 @@ func failPlaylist(c *gin.Context, err error, action string) {
 // requireEditablePlaylist checks that the caller may edit a playlist. It answers the request
 // itself and returns false when the caller cannot go on.
 func requireEditablePlaylist(c *gin.Context, playlistID int, db *sql.DB) bool {
+	return requirePlaylistAction(c, playlistID, Services.ActionEdit, db)
+}
+
+// requirePlaylistAction checks that the caller may perform action on a playlist.
+func requirePlaylistAction(c *gin.Context, playlistID int, action string, db *sql.DB) bool {
 	owner, err := Services.GetPlaylistOwner(playlistID, db)
 	if err != nil {
 		failPlaylist(c, err, "Failed to load playlist")
 		return false
 	}
-	canEdit, err := Services.CanEditPlaylist(Services.GetUserIdFromContext(c), owner, db)
+	rights, err := loadPlaylistRights(c, db)
 	if err != nil {
 		failPlaylist(c, err, "Failed to check permissions")
 		return false
 	}
-	if !canEdit {
+	if !rights.Can(action, playlistID, owner) {
 		failPlaylist(c, Services.ErrPlaylistForbidden, "")
 		return false
 	}
@@ -156,6 +161,10 @@ func loadReadableTarget(c *gin.Context, entityType string, entityID int, denied 
 	return target, true
 }
 
+func loadPlaylistRights(c *gin.Context, db *sql.DB) (Services.EntityRights, error) {
+	return Services.LoadEntityRights(db, Services.GetUserIdFromContext(c), Services.EntityPlaylist)
+}
+
 func ListMyPlaylists(c *gin.Context, db *sql.DB) {
 	items, hasMore, err := Services.ListMyPlaylists(Services.GetUserIdFromContext(c), pageQuery(c), db)
 	if err != nil {
@@ -175,21 +184,23 @@ func GetPlaylist(c *gin.Context, db *sql.DB) {
 		failPlaylist(c, err, "Failed to load playlist")
 		return
 	}
-	if p.CanEdit, err = Services.CanEditPlaylist(Services.GetUserIdFromContext(c), p.CreatedBy, db); err != nil {
+	rights, err := loadPlaylistRights(c, db)
+	if err != nil {
 		failPlaylist(c, err, "Failed to check permissions")
 		return
 	}
+	p.EntityAccessFlags = rights.Flags(p.Id, p.CreatedBy)
 	c.JSON(http.StatusOK, p)
 }
 
 func CreatePlaylist(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
-	canCreate, err := Services.HasPermission(userID, "create_playlist", db)
+	rights, err := loadPlaylistRights(c, db)
 	if err != nil {
 		failPlaylist(c, err, "Failed to check permissions")
 		return
 	}
-	if !canCreate {
+	if !rights.Can(Services.ActionCreate, 0, 0) {
 		failPlaylist(c, Services.ErrPlaylistForbidden, "")
 		return
 	}
@@ -223,7 +234,7 @@ func UpdatePlaylist(c *gin.Context, db *sql.DB) {
 
 func DeletePlaylist(c *gin.Context, db *sql.DB) {
 	id, ok := intParam(c, "id")
-	if !ok || !requireEditablePlaylist(c, id, db) {
+	if !ok || !requirePlaylistAction(c, id, Services.ActionDelete, db) {
 		return
 	}
 	if err := Services.DeletePlaylist(id, db); err != nil {
@@ -311,13 +322,12 @@ func GetTargetAssociations(c *gin.Context, db *sql.DB) {
 		failPlaylist(c, err, "Failed to check permissions")
 		return
 	}
-	canAttach := false
-	if userID != 0 {
-		if canAttach, err = Services.HasPermission(userID, "edit_own_playlist", db); err != nil {
-			failPlaylist(c, err, "Failed to check permissions")
-			return
-		}
+	rights, err := loadPlaylistRights(c, db)
+	if err != nil {
+		failPlaylist(c, err, "Failed to check permissions")
+		return
 	}
+	canAttach := userID != 0 && rights.CanSome(Services.ActionEdit)
 	approved, pending, err := Services.ListTargetAssociations(target, userID, seeAssociations, db)
 	if err != nil {
 		failPlaylist(c, err, "Failed to load associations")

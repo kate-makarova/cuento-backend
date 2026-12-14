@@ -27,6 +27,7 @@ func GetFactionPage(id int, includeHidden bool, db *sql.DB) (Entities.FactionPag
 		return Entities.FactionPage{}, fmt.Errorf("loading faction %d: %w", id, err)
 	}
 	if description.Valid {
+		f.Description = description.String
 		f.DescriptionHtml = ParseBBCode(description.String)
 	}
 	return f, nil

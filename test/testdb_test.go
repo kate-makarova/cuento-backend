@@ -110,6 +110,10 @@ func resetDB(t *testing.T) *sql.DB {
 	if err := importPermissions("../src/Install/permissions.csv"); err != nil {
 		t.Fatalf("importing permissions: %v", err)
 	}
+	// What startSite does before serving.
+	if err := Services.InitEntityPermissions(testDB); err != nil {
+		t.Fatalf("setting up entity permissions: %v", err)
+	}
 	return testDB
 }
 
@@ -355,6 +359,8 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	optional.GET("/character-list", func(c *gin.Context) { Controllers.GetCharacterList(c, db) })
 	optional.GET("/user/profile/:userID", func(c *gin.Context) { Controllers.GetUserProfile(c, db) })
 	optional.GET("/user-masks/:userID", func(c *gin.Context) { Controllers.GetUserMasks(c, db) })
+	optional.GET("/mask/:id", func(c *gin.Context) { Controllers.GetMask(c, db) })
+	optional.GET("/character-profile/get/:id", func(c *gin.Context) { Controllers.GetCharacterProfile(c, db) })
 	optional.POST("/post/create", func(c *gin.Context) { Controllers.CreatePost(c, db) })
 	optional.GET("/topic-posts/:id", func(c *gin.Context) { Controllers.GetPostsByTopic(c, db) })
 	optional.GET("/user-posts/:user_id", func(c *gin.Context) { Controllers.GetPostsByUser(c, db) })
@@ -384,6 +390,17 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/user/update/:id", func(c *gin.Context) { Controllers.UpdateUserData(c, db) })
 	protected.POST("/user/:user_id/avatar", func(c *gin.Context) { Controllers.UploadOtherUserAvatar(c, db) })
 	protected.POST("/faction/update/:id", func(c *gin.Context) { Controllers.UpdateFactionById(c, db) })
+	protected.GET("/faction-tree", func(c *gin.Context) { Controllers.GetFactionTree(c, db) })
+	protected.GET("/factions/pending", func(c *gin.Context) { Controllers.GetPendingFactions(c, db) })
+	protected.GET("/faction/delete/:id", func(c *gin.Context) { Controllers.DeleteFaction(c, db) })
+	protected.GET("/entity-access/:type/:id", func(c *gin.Context) { Controllers.GetEntityAccess(c, db) })
+	protected.POST("/entity-access/:type/:id/grant", func(c *gin.Context) { Controllers.GrantEntityAccess(c, db) })
+	protected.POST("/entity-access/delete/:id", func(c *gin.Context) { Controllers.RevokeEntityAccess(c, db) })
+	protected.GET("/permission-matrix/get", func(c *gin.Context) { Controllers.GetPermissionMatrix(c, db) })
+	protected.POST("/permission-matrix/update", func(c *gin.Context) { Controllers.UpdatePermissionMatrix(c, db) })
+	protected.POST("/interactive-map/update/:id", func(c *gin.Context) { Controllers.UpdateInteractiveMap(c, db) })
+	protected.POST("/interactive-map/delete/:id", func(c *gin.Context) { Controllers.DeleteInteractiveMap(c, db) })
+	optional.GET("/interactive-map/:id", func(c *gin.Context) { Controllers.GetInteractiveMap(c, db) })
 	protected.POST("/chronology/create", func(c *gin.Context) { Controllers.CreateChronology(c, db) })
 	protected.POST("/chronology/update/:id", func(c *gin.Context) { Controllers.UpdateChronology(c, db) })
 	protected.POST("/chronology/delete/:id", func(c *gin.Context) { Controllers.DeleteChronology(c, db) })
@@ -450,6 +467,10 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	protected.POST("/character/decline/:id", func(c *gin.Context) { Controllers.DeclineCharacter(c, db) })
 	protected.POST("/character/accept/:id", func(c *gin.Context) { Controllers.AcceptCharacter(c, db) })
 	protected.POST("/character/activate/:id", func(c *gin.Context) { Controllers.ActivateCharacter(c, db) })
+	protected.POST("/character/deactivate/:id", func(c *gin.Context) { Controllers.DeactivateCharacter(c, db) })
+	protected.POST("/character/update/:id", func(c *gin.Context) { Controllers.UpdateCharacter(c, db) })
+	protected.POST("/wanted-character/update/:id", func(c *gin.Context) { Controllers.UpdateWantedCharacter(c, db) })
+	protected.POST("/episode/update/:id", func(c *gin.Context) { Controllers.UpdateEpisode(c, db) })
 	protected.GET("/character/:id/wanted-reclaim", func(c *gin.Context) { Controllers.GetCharacterWantedReclaim(c, db) })
 	protected.POST("/user/archive", func(c *gin.Context) { Controllers.ArchiveAccount(c, db) })
 	protected.POST("/admin/user/ban/:id", func(c *gin.Context) { Controllers.BanUser(c, db) })

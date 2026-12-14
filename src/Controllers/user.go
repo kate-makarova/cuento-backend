@@ -614,10 +614,18 @@ func fillProfileEditFlags(profile *UserProfileResponse, viewerID int, db *sql.DB
 	}
 	isOwner := viewerID == profile.UserId
 	canEditOthersData, _ := Services.HasPermission(viewerID, "edit_others_user_data", db)
-	canEditOthersProfiles, _ := Services.HasPermission(viewerID, "edit_others_character_profiles", db)
+	profileRights, err := Services.LoadEntityRights(db, viewerID, Services.EntityCharacterProfile)
+	if err != nil {
+		return fmt.Errorf("loading character profile rights of user %d: %w", viewerID, err)
+	}
+	maskRights, err := Services.LoadEntityRights(db, viewerID, Services.EntityMask)
+	if err != nil {
+		return fmt.Errorf("loading mask rights of user %d: %w", viewerID, err)
+	}
 	profile.CanEditUserData = !isOwner && canEditOthersData
-	profile.CanEditMasks = Services.CanEditMask(viewerID, profile.UserId, db)
-	profile.CanEditCharacterProfiles = isOwner || canEditOthersProfiles
+	// Entity id 0 matches no one-off grant: these flags are about all of the user's profiles/masks.
+	profile.CanEditMasks = maskRights.Can(Services.ActionEdit, 0, profile.UserId)
+	profile.CanEditCharacterProfiles = profileRights.Can(Services.ActionEdit, 0, profile.UserId)
 	if profile.CanEditUserData {
 		if err := db.QueryRow("SELECT signature FROM users WHERE id = ?", profile.UserId).Scan(&profile.Signature); err != nil {
 			return fmt.Errorf("loading signature of user %d: %w", profile.UserId, err)

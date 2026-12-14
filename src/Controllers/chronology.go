@@ -134,17 +134,22 @@ func bindJSON(c *gin.Context, req interface{}) bool {
 // loadEditableChronology loads a chronology and checks that the caller may edit it. It
 // answers the request itself and returns false when the caller cannot go on.
 func loadEditableChronology(c *gin.Context, id int, db *sql.DB) (Entities.Chronology, bool) {
+	return loadChronologyFor(c, id, Services.ActionEdit, db)
+}
+
+// loadChronologyFor loads a chronology and checks that the caller may perform action on it.
+func loadChronologyFor(c *gin.Context, id int, action string, db *sql.DB) (Entities.Chronology, bool) {
 	ch, err := Services.GetChronology(id, db)
 	if err != nil {
 		failChronology(c, err, "Failed to load chronology")
 		return ch, false
 	}
-	canEdit, err := Services.CanEditChronology(Services.GetUserIdFromContext(c), ch.CreatedBy, db)
+	rights, err := Services.LoadEntityRights(db, Services.GetUserIdFromContext(c), Services.EntityChronology)
 	if err != nil {
 		failChronology(c, err, "Failed to check permissions")
 		return ch, false
 	}
-	if !canEdit {
+	if !rights.Can(action, ch.Id, ch.CreatedBy) {
 		failChronologyForbidden(c)
 		return ch, false
 	}
@@ -183,7 +188,7 @@ func ListChronologies(c *gin.Context, db *sql.DB) {
 		failChronology(c, err, "Failed to list chronologies")
 		return
 	}
-	canCreate, err := Services.HasPermission(Services.GetUserIdFromContext(c), "create_chronology", db)
+	canCreate, err := canCreateEntity(c, db, Services.EntityChronology)
 	if err != nil {
 		failChronology(c, err, "Failed to check permissions")
 		return
@@ -201,10 +206,12 @@ func GetChronology(c *gin.Context, db *sql.DB) {
 		failChronology(c, err, "Failed to load chronology")
 		return
 	}
-	if ch.CanEdit, err = Services.CanEditChronology(Services.GetUserIdFromContext(c), ch.CreatedBy, db); err != nil {
+	rights, err := Services.LoadEntityRights(db, Services.GetUserIdFromContext(c), Services.EntityChronology)
+	if err != nil {
 		failChronology(c, err, "Failed to check permissions")
 		return
 	}
+	ch.EntityAccessFlags = rights.Flags(ch.Id, ch.CreatedBy)
 	c.JSON(http.StatusOK, ch)
 }
 
@@ -229,7 +236,7 @@ func GetChronologyEvents(c *gin.Context, db *sql.DB) {
 
 func CreateChronology(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
-	canCreate, err := Services.HasPermission(userID, "create_chronology", db)
+	canCreate, err := canCreateEntity(c, db, Services.EntityChronology)
 	if err != nil {
 		failChronology(c, err, "Failed to check permissions")
 		return
@@ -275,7 +282,7 @@ func DeleteChronology(c *gin.Context, db *sql.DB) {
 	if !ok {
 		return
 	}
-	if _, ok := loadEditableChronology(c, id, db); !ok {
+	if _, ok := loadChronologyFor(c, id, Services.ActionDelete, db); !ok {
 		return
 	}
 	if err := Services.DeleteChronology(id, db); err != nil {
@@ -382,23 +389,23 @@ func GetFactionPage(c *gin.Context, db *sql.DB) {
 		return
 	}
 	userID := Services.GetUserIdFromContext(c)
-	manager := false
-	if userID > 0 {
-		var err error
-		if manager, err = Services.HasPermission(userID, "/faction/update/:id", db); err != nil {
-			failChronology(c, err, "Failed to check permissions")
-			return
-		}
+	factionRights, err := Services.LoadEntityRights(db, userID, Services.EntityFaction)
+	if err != nil {
+		failChronology(c, err, "Failed to check permissions")
+		return
 	}
+	access := factionRights.Flags(id, 0)
+	// Pending and inactive factions are shown only to those who may edit or approve them.
+	manager := access.CanEdit || factionRights.Can(Services.ActionApprove, id, 0)
 	faction, err := Services.GetFactionPage(id, manager, db)
 	if err != nil {
 		failChronology(c, err, "Failed to load faction")
 		return
 	}
-	canCreate, err := Services.HasPermission(userID, "create_chronology", db)
+	canCreate, err := canCreateEntity(c, db, Services.EntityChronology)
 	if err != nil {
 		failChronology(c, err, "Failed to check permissions")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"faction": faction, "can_create_chronology": canCreate})
+	c.JSON(http.StatusOK, gin.H{"faction": faction, "can_create_chronology": canCreate, "access": access})
 }

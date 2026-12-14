@@ -1,6 +1,7 @@
 package test
 
 import (
+	"cuento-backend/src/Services"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -9,7 +10,7 @@ import (
 	"testing"
 )
 
-// grantBackendPermission gives a role a backend (type 3) permission such as edit_others_masks.
+// grantBackendPermission gives a role a backend (type 3) permission such as edit_others_user_data.
 func (f *fixture) grantBackendPermission(t *testing.T, roleID int, permission string) {
 	t.Helper()
 	f.exec(t, "INSERT INTO role_permission (role_id, type, permission) VALUES (?, 3, ?)", roleID, permission)
@@ -196,6 +197,23 @@ func TestGetUserProfile_EditFlags(t *testing.T) {
 		{"owner", func(f *fixture) int { return f.member }, flags{masks: true, profiles: true}},
 		{"another member", func(f *fixture) int { return f.addUser(t, "other", roleUser) }, flags{}},
 		{"admin", func(f *fixture) int { return f.admin }, flags{userData: true, masks: true, profiles: true, signature: true}},
+		{"member granted edit on all character profiles", func(f *fixture) int {
+			other := f.addUser(t, "other", roleUser)
+			f.grantEntity(t, Services.SubjectUser, other, Services.EntityCharacterProfile, Services.ActionEdit, Services.ScopeAll, 0)
+			return other
+		}, flags{profiles: true}},
+		{"member granted edit on one character profile only", func(f *fixture) int {
+			other := f.addUser(t, "other", roleUser)
+			characterID, _ := f.addCharacter(t, f.subA, f.member, "Erzulie")
+			profileID := f.queryInt(t, "SELECT id FROM character_profile_base WHERE character_id = ?", characterID)
+			f.grantEntity(t, Services.SubjectUser, other, Services.EntityCharacterProfile, Services.ActionEdit, Services.ScopeOne, profileID)
+			return other
+		}, flags{}},
+		{"member granted edit on all masks", func(f *fixture) int {
+			other := f.addUser(t, "other", roleUser)
+			f.grantEntity(t, Services.SubjectUser, other, Services.EntityMask, Services.ActionEdit, Services.ScopeAll, 0)
+			return other
+		}, flags{masks: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

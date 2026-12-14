@@ -12,7 +12,7 @@ type Chronology struct {
 	EpisodeDateField        *string `json:"episode_date_field"`
 	EpisodeDescriptionField *string `json:"episode_description_field"`
 	CreatedBy               int     `json:"created_by"`
-	CanEdit                 bool    `json:"can_edit"`
+	EntityAccessFlags
 }
 
 type ChronologyListItem struct {

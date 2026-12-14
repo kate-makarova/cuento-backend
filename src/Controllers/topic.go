@@ -927,7 +927,52 @@ func GetTopic(c *gin.Context, db *sql.DB) {
 		}
 	}
 
+	fillTopicEntityAccess(&topic, currentUserID, db)
+
 	c.JSON(http.StatusOK, topic)
+}
+
+// topicEntity names the entity behind a character, wanted character or scene topic and the action
+// that its edit form needs; the type is empty for any other topic.
+func topicEntity(topic *Entities.Topic) (entityType string, id int, editAction string) {
+	switch {
+	case topic.Episode != nil:
+		return Services.EntityEpisode, topic.Episode.Id, Services.ActionEditHeader
+	case topic.Character != nil:
+		return Services.EntityCharacter, topic.Character.Id, Services.ActionEditSheet
+	case topic.WantedCharacter != nil:
+		return Services.EntityWantedCharacter, topic.WantedCharacter.Id, Services.ActionEdit
+	}
+	return "", 0, ""
+}
+
+// fillTopicEntityAccess replaces the subforum edit flag of a topic backed by an entity with the
+// entity's own rights, and says whether the viewer may manage access to it. Read access to the
+// subforum was checked by the caller. A failed check leaves both flags off and is logged.
+func fillTopicEntityAccess(topic *Entities.Topic, userID int, db *sql.DB) {
+	entityType, id, editAction := topicEntity(topic)
+	if entityType == "" {
+		return
+	}
+	access := &Entities.TopicEntityAccess{EntityType: entityType, EntityID: id}
+	topic.EntityAccess = access
+	canEdit := false
+	topic.CanEdit = &canEdit
+	if userID == 0 {
+		return
+	}
+	ref, err := Services.LoadEntityRef(db, entityType, id)
+	if err != nil {
+		Services.LogDBError(db, fmt.Sprintf("loading %s %d", entityType, id), err)
+		return
+	}
+	rights, err := Services.LoadEntityRights(db, userID, entityType)
+	if err != nil {
+		Services.LogDBError(db, fmt.Sprintf("loading %s rights of user %d", entityType, userID), err)
+		return
+	}
+	canEdit = rights.Can(editAction, id, ref.OwnerID)
+	access.CanManageAccess = rights.Can(Services.ActionManageAccess, id, ref.OwnerID)
 }
 
 func CreatePost(c *gin.Context, db *sql.DB) {

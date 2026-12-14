@@ -595,6 +595,23 @@ create table role_permission
         foreign key (role_id) references roles (id)
 );
 
+-- Entity permissions (chronologies, playlists, maps, factions, ...): grants to a role, user,
+-- character or faction for all entities of a type, the subject's own ones, or one entity.
+-- entity_id is 0 unless scope = 'one' (0, not NULL, so the unique key also dedupes those).
+create table entity_permissions
+(
+    id           int auto_increment primary key,
+    subject_type varchar(16) not null,
+    subject_id   int         not null,
+    entity_type  varchar(32) not null,
+    action       varchar(64) not null,
+    scope        varchar(8)  not null,
+    entity_id    int         not null default 0,
+    created_by   int         null,
+    constraint uq_entity_permissions unique (subject_type, subject_id, entity_type, action, scope, entity_id),
+    index idx_entity_permissions_entity (entity_type, entity_id)
+);
+
 -- Default permissions for 'user' role (ID 2)
 INSERT IGNORE INTO role_permission (type, role_id, permission) VALUES (0, 2, '/notifications/unread');
 INSERT IGNORE INTO role_permission (type, role_id, permission) VALUES (0, 2, '/notifications/dismiss/:id');

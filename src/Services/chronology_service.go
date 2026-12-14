@@ -72,19 +72,6 @@ func ValidateChronologyInput(in ChronologyInput, template []Entities.CustomField
 	return nil
 }
 
-// CanEditChronology reports whether userID may change a chronology owned by ownerID (and its
-// events): edit_own_chronology for the owner, edit_others_chronology for everyone else.
-func CanEditChronology(userID, ownerID int, db *sql.DB) (bool, error) {
-	if userID == 0 {
-		return false, nil
-	}
-	permission := "edit_others_chronology"
-	if userID == ownerID {
-		permission = "edit_own_chronology"
-	}
-	return HasPermission(userID, permission, db)
-}
-
 func validateChronologyReferences(in ChronologyInput, db *sql.DB) error {
 	template, err := GetFieldConfig("episode", db)
 	if err != nil {
@@ -163,13 +150,10 @@ func UpdateChronology(current Entities.Chronology, in ChronologyInput, db *sql.D
 
 // DeleteChronology removes a chronology; its events and their characters go with it (cascade).
 func DeleteChronology(id int, db *sql.DB) error {
-	if _, err := db.Exec("DELETE FROM chronologies WHERE id = ?", id); err != nil {
-		return fmt.Errorf("deleting chronology %d: %w", id, err)
-	}
-	return nil
+	return DeleteEntityWithGrants(db, EntityChronology, id, "DELETE FROM chronologies WHERE id = ?")
 }
 
-// GetChronology loads a chronology with its faction name. CanEdit is left false.
+// GetChronology loads a chronology with its faction name. Its access flags are left false.
 func GetChronology(id int, db *sql.DB) (Entities.Chronology, error) {
 	var ch Entities.Chronology
 	err := db.QueryRow(`SELECT c.id, c.title, c.faction_id, f.name, c.free_format_date_id, c.episode_date_field, c.episode_description_field, c.created_by
