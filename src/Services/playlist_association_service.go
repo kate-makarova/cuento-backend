@@ -231,12 +231,12 @@ func RemovePlaylistAssociation(id, userID int, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	rights, err := LoadPlaylistEditRights(userID, db)
+	rights, err := LoadEntityRights(db, userID, EntityPlaylist)
 	if err != nil {
 		return err
 	}
 	isTargetOwner := userID != 0 && userID == a.Target.OwnerID
-	if !isTargetOwner && (!rights.CanEdit(a.PlaylistOwner) || a.Status == Entities.AssociationDeclined) {
+	if !isTargetOwner && (!rights.Can(ActionEdit, a.PlaylistId, a.PlaylistOwner) || a.Status == Entities.AssociationDeclined) {
 		return ErrPlaylistForbidden
 	}
 	if _, err := db.Exec("DELETE FROM playlist_associations WHERE id = ?", id); err != nil {
@@ -299,7 +299,7 @@ func ListTargetAssociations(target AssociationTarget, userID int, seeAssociation
 	if !seeAssociations && !isOwner {
 		return approved, pending, nil
 	}
-	rights, err := LoadPlaylistEditRights(userID, db)
+	rights, err := LoadEntityRights(db, userID, EntityPlaylist)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -311,7 +311,7 @@ func ListTargetAssociations(target AssociationTarget, userID int, seeAssociation
 	for _, r := range rows {
 		switch {
 		case r.Status == Entities.AssociationApproved && seeAssociations:
-			r.CanRemove = isOwner || rights.CanEdit(r.playlistOwnerID)
+			r.CanRemove = isOwner || rights.Can(ActionEdit, r.PlaylistId, r.playlistOwnerID)
 			approved = append(approved, r.PlaylistAssociation)
 		case r.Status == Entities.AssociationPending && isOwner:
 			pending = append(pending, r.PlaylistAssociation)

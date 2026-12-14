@@ -212,30 +212,6 @@ func TestAssociationStatusFor(t *testing.T) {
 	}
 }
 
-func TestPlaylistEditRights_CanEdit(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		rights Services.PlaylistEditRights
-		owner  int
-		want   bool
-	}{
-		{"guest", Services.PlaylistEditRights{UserID: 0, EditOwn: true, EditOthers: true}, 0, false},
-		{"owner with edit_own", Services.PlaylistEditRights{UserID: 3, EditOwn: true}, 3, true},
-		{"owner without edit_own", Services.PlaylistEditRights{UserID: 3, EditOthers: true}, 3, false},
-		{"other user without edit_others", Services.PlaylistEditRights{UserID: 4, EditOwn: true}, 3, false},
-		{"other user with edit_others", Services.PlaylistEditRights{UserID: 4, EditOthers: true}, 3, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := tt.rights.CanEdit(tt.owner); got != tt.want {
-				t.Errorf("CanEdit(%d) with %+v = %v, want %v", tt.owner, tt.rights, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestTypedNotification_Playlist(t *testing.T) {
 	t.Parallel()
 	for _, typ := range []string{"playlist_proposal", "playlist_added"} {

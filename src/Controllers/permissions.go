@@ -12,6 +12,8 @@ import (
 // Define a struct to match the incoming JSON object
 type UpdatePermissionsRequest struct {
 	Permissions []string `json:"permissions"`
+	// EntityPermissions replaces the role entity grants; absent leaves them as they are.
+	EntityPermissions []Services.RoleEntityGrant `json:"entity_permissions"`
 }
 
 func GetPermissionMatrix(c *gin.Context, db *sql.DB) {
@@ -46,15 +48,24 @@ func GetPermissionMatrix(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	// Use the numeric PermissionType as the key
-	response := map[Services.PermissionType]interface{}{
-		Services.EndpointPermission: endpointMatrix,
-		Services.SubforumPermission: subforumMatrix,
-		Services.FrontendPermission: frontendMatrix,
-		Services.BackendPermission:  backendMatrix,
+	entityMatrix, err := Services.GetEntityPermissionMatrix(db, lang)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get entity permissions: "+err.Error())
+		c.Abort()
+		return
 	}
 
-	c.JSON(http.StatusOK, response)
+	// Role matrices are keyed by the numeric PermissionType.
+	c.JSON(http.StatusOK, gin.H{
+		"matrices": map[Services.PermissionType]interface{}{
+			Services.EndpointPermission: endpointMatrix,
+			Services.SubforumPermission: subforumMatrix,
+			Services.FrontendPermission: frontendMatrix,
+			Services.BackendPermission:  backendMatrix,
+		},
+		"entities":     entityMatrix,
+		"dependencies": Services.GetPermissionDependencies(),
+	})
 }
 
 func UpdatePermissionMatrix(c *gin.Context, db *sql.DB) {
@@ -77,7 +88,7 @@ func UpdatePermissionMatrix(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	if err := Services.UpdatePermissionMatrix(req.Permissions, db); err != nil {
+	if err := Services.UpdatePermissionMatrix(req.Permissions, req.EntityPermissions, db); err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to update permissions: "+err.Error())
 		c.Abort()
 		return

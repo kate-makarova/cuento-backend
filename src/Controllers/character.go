@@ -156,26 +156,7 @@ func GetCharacter(c *gin.Context, db *sql.DB) {
 		// Fetch factions
 		character.Factions, _ = Services.GetFactionTreeByCharacter(character.Id, db)
 
-		// Check CanEdit
-		canEdit := false
-		if currentUserID != 0 {
-			// Check for "Edit others' topic" permission
-			permission := fmt.Sprintf("subforum_edit_others_topic:%d", subforumID)
-			if hasPerm, err := Services.HasPermission(currentUserID, permission, db); err == nil && hasPerm {
-				canEdit = true
-			} else {
-				// Check if user is the author of the topic
-				var authorUserID int
-				err = db.QueryRow("SELECT author_user_id FROM topics WHERE id = ?", character.TopicId).Scan(&authorUserID)
-				if err == nil && currentUserID == authorUserID {
-					// Check for "Edit own topic" permission
-					permission = fmt.Sprintf("subforum_edit_own_topic:%d", subforumID)
-					if hasPerm, err := Services.HasPermission(currentUserID, permission, db); err == nil && hasPerm {
-						canEdit = true
-					}
-				}
-			}
-		}
+		canEdit := entityActionAllowed(c, db, Services.EntityCharacter, character.Id, Services.ActionEditSheet)
 		character.CanEdit = &canEdit
 
 		var cr Entities.ClaimRecord
@@ -401,35 +382,7 @@ func UploadCharacterAvatar(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var authorUserID, subforumID int
-	if err := db.QueryRow(
-		"SELECT t.author_user_id, t.subforum_id FROM character_base c JOIN topics t ON c.topic_id = t.id WHERE c.id = ?",
-		characterID,
-	).Scan(&authorUserID, &subforumID); err != nil {
-		if err == sql.ErrNoRows {
-			Middlewares.Fail(c, http.StatusNotFound, "Character not found")
-		} else {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch character")
-		}
-		c.Abort()
-		return
-	}
-
-	canEdit := false
-	if userID == authorUserID {
-		perm := fmt.Sprintf("subforum_edit_own_topic:%d", subforumID)
-		if ok, _ := Services.HasPermission(userID, perm, db); ok {
-			canEdit = true
-		}
-	} else {
-		perm := fmt.Sprintf("subforum_edit_others_topic:%d", subforumID)
-		if ok, _ := Services.HasPermission(userID, perm, db); ok {
-			canEdit = true
-		}
-	}
-	if !canEdit {
-		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this character")
-		c.Abort()
+	if _, ok := requireEntityAction(c, db, Services.EntityCharacter, characterID, Services.ActionEditSheet); !ok {
 		return
 	}
 
@@ -486,45 +439,12 @@ func UpdateCharacter(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	// 1. Fetch character and topic details to check ownership and subforum
-	var topicID int
-	var authorUserID int
-	var subforumID int
-	query := `
-		SELECT c.topic_id, t.author_user_id, t.subforum_id 
-		FROM character_base c 
-		JOIN topics t ON c.topic_id = t.id 
-		WHERE c.id = ?
-	`
-	err = db.QueryRow(query, characterID).Scan(&topicID, &authorUserID, &subforumID)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			Middlewares.Fail(c, http.StatusNotFound, "Character not found")
-		} else {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch character details: "+err.Error())
-		}
-		c.Abort()
+	if _, ok := requireEntityAction(c, db, Services.EntityCharacter, characterID, Services.ActionEditSheet); !ok {
 		return
 	}
-
-	// 2. Check permissions
-	canEdit := false
-	if userID == authorUserID {
-		// Check for "Edit own topic" permission
-		permission := fmt.Sprintf("subforum_edit_own_topic:%d", subforumID)
-		if hasPerm, err := Services.HasPermission(userID, permission, db); err == nil && hasPerm {
-			canEdit = true
-		}
-	} else {
-		// Check for "Edit others' topic" permission
-		permission := fmt.Sprintf("subforum_edit_others_topic:%d", subforumID)
-		if hasPerm, err := Services.HasPermission(userID, permission, db); err == nil && hasPerm {
-			canEdit = true
-		}
-	}
-
-	if !canEdit {
-		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this character")
+	var topicID int
+	if err := db.QueryRow("SELECT topic_id FROM character_base WHERE id = ?", characterID).Scan(&topicID); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch character details: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1060,33 +980,9 @@ func GetCharacterProfile(c *gin.Context, db *sql.DB) {
 			return
 		}
 
-		// Check CanEdit
-		currentUserID := Services.GetUserIdFromContext(c)
-		canEdit := false
-		if currentUserID != 0 {
-			// Fetch subforum ID for permission check
-			var subforumID int
-			err = db.QueryRow("SELECT subforum_id FROM topics WHERE id = (SELECT topic_id FROM character_base WHERE id = ?)", profile.CharacterId).Scan(&subforumID)
-			if err == nil {
-				// Check for "Edit others' topic" permission
-				permission := fmt.Sprintf("subforum_edit_others_topic:%d", subforumID)
-				if hasPerm, err := Services.HasPermission(currentUserID, permission, db); err == nil && hasPerm {
-					canEdit = true
-				} else {
-					// Check if user is the author of the topic
-					var authorUserID int
-					err = db.QueryRow("SELECT author_user_id FROM topics WHERE id = (SELECT topic_id FROM character_base WHERE id = ?)", profile.CharacterId).Scan(&authorUserID)
-					if err == nil && currentUserID == authorUserID {
-						// Check for "Edit own topic" permission
-						permission = fmt.Sprintf("subforum_edit_own_topic:%d", subforumID)
-						if hasPerm, err := Services.HasPermission(currentUserID, permission, db); err == nil && hasPerm {
-							canEdit = true
-						}
-					}
-				}
-			}
-		}
-		profile.CanEdit = &canEdit
+		flags := entityAccessFlagsFor(c, db, Services.EntityCharacterProfile, profileID)
+		profile.CanEdit = &flags.CanEdit
+		profile.CanManageAccess = &flags.CanManageAccess
 
 		c.JSON(http.StatusOK, profile)
 		return
@@ -1110,11 +1006,8 @@ func UploadCharacterProfileAvatar(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var profileID, ownerID int
-	if err := db.QueryRow(
-		"SELECT cpb.id, cb.user_id FROM character_profile_base cpb JOIN character_base cb ON cpb.character_id = cb.id WHERE cpb.character_id = ?",
-		characterID,
-	).Scan(&profileID, &ownerID); err != nil {
+	var profileID int
+	if err := db.QueryRow("SELECT id FROM character_profile_base WHERE character_id = ?", characterID).Scan(&profileID); err != nil {
 		if err == sql.ErrNoRows {
 			Middlewares.Fail(c, http.StatusNotFound, "Character profile not found")
 		} else {
@@ -1123,10 +1016,7 @@ func UploadCharacterProfileAvatar(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
-	canEditOthers, _ := Services.HasPermission(userID, "edit_others_character_profiles", db)
-	if userID != ownerID && !canEditOthers {
-		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this character profile")
-		c.Abort()
+	if _, ok := requireEntityAction(c, db, Services.EntityCharacterProfile, profileID, Services.ActionEdit); !ok {
 		return
 	}
 
@@ -1141,19 +1031,7 @@ func UploadMaskAvatar(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var ownerID int
-	if err := db.QueryRow("SELECT user_id FROM character_profile_base WHERE id = ? AND is_mask = true", maskID).Scan(&ownerID); err != nil {
-		if err == sql.ErrNoRows {
-			Middlewares.Fail(c, http.StatusNotFound, "Mask not found")
-		} else {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch mask")
-		}
-		c.Abort()
-		return
-	}
-	if !Services.CanEditMask(Services.GetUserIdFromContext(c), ownerID, db) {
-		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to update this mask")
-		c.Abort()
+	if _, ok := requireEntityAction(c, db, Services.EntityMask, maskID, Services.ActionEdit); !ok {
 		return
 	}
 
@@ -1215,18 +1093,7 @@ func CharacterProfileUpdate(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	// The owner or a holder of edit_others_character_profiles (admins); subforum permissions don't apply.
-	var ownerID int
-	if err := db.QueryRow("SELECT user_id FROM character_base WHERE id = ?", characterID).Scan(&ownerID); err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get character owner: "+err.Error())
-		c.Abort()
-		return
-	}
-	userID := Services.GetUserIdFromContext(c)
-	canEditOthers, _ := Services.HasPermission(userID, "edit_others_character_profiles", db)
-	if userID != ownerID && !canEditOthers {
-		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this character profile")
-		c.Abort()
+	if _, ok := requireEntityAction(c, db, Services.EntityCharacterProfile, profileID, Services.ActionEdit); !ok {
 		return
 	}
 
@@ -1406,6 +1273,9 @@ func AcceptCharacter(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
+	if _, ok := requireEntityAction(c, db, Services.EntityCharacter, id, Services.ActionAccept); !ok {
+		return
+	}
 	req, ok := bindActivationRequest(c)
 	if !ok {
 		return
@@ -1542,8 +1412,7 @@ func GetMask(c *gin.Context, db *sql.DB) {
 		// Masks must have is_mask = true and character_id = null
 		var isMask bool
 		var avatar *string
-		var userID int
-		err := db.QueryRow("SELECT is_mask, mask_name, avatar, user_id FROM character_profile_base WHERE id = ?", profile.Id).Scan(&isMask, &profile.MaskName, &avatar, &userID)
+		err := db.QueryRow("SELECT is_mask, mask_name, avatar FROM character_profile_base WHERE id = ?", profile.Id).Scan(&isMask, &profile.MaskName, &avatar)
 		if err != nil || !isMask {
 			Middlewares.Fail(c, http.StatusNotFound, "Mask not found")
 			c.Abort()
@@ -1555,8 +1424,9 @@ func GetMask(c *gin.Context, db *sql.DB) {
 		}
 		profile.Avatar = avatar
 
-		canEdit := Services.CanEditMask(Services.GetUserIdFromContext(c), userID, db)
-		profile.CanEdit = &canEdit
+		flags := entityAccessFlagsFor(c, db, Services.EntityMask, profile.Id)
+		profile.CanEdit = &flags.CanEdit
+		profile.CanManageAccess = &flags.CanManageAccess
 
 		c.JSON(http.StatusOK, profile)
 		return
@@ -1582,6 +1452,15 @@ func CreateMask(c *gin.Context, db *sql.DB) {
 	if userID == 0 {
 		Middlewares.Fail(c, http.StatusUnauthorized, "Unauthorized")
 		c.Abort()
+		return
+	}
+	canCreate, err := canCreateEntity(c, db, Services.EntityMask)
+	if err != nil {
+		failEntityAccess(c, err, "Failed to check permissions")
+		return
+	}
+	if !canCreate {
+		failEntityForbidden(c)
 		return
 	}
 
@@ -1620,22 +1499,8 @@ func UpdateMask(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	// 1. Only the owner or a holder of edit_others_masks can update the mask
-	var ownerID int
-	err = db.QueryRow("SELECT user_id FROM character_profile_base WHERE id = ? AND is_mask = true", id).Scan(&ownerID)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			Middlewares.Fail(c, http.StatusNotFound, "Mask not found")
-		} else {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to verify ownership: "+err.Error())
-		}
-		c.Abort()
-		return
-	}
-
-	if !Services.CanEditMask(Services.GetUserIdFromContext(c), ownerID, db) {
-		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to update this mask")
-		c.Abort()
+	// 1. The mask edit right: its owner, an admin or someone given access
+	if _, ok := requireEntityAction(c, db, Services.EntityMask, id, Services.ActionEdit); !ok {
 		return
 	}
 
@@ -1679,8 +1544,16 @@ func GetUserMasks(c *gin.Context, db *sql.DB) {
 	}
 	defer rows.Close()
 
-	// All masks in the list share an owner, so one check covers them.
-	canEdit := Services.CanEditMask(Services.GetUserIdFromContext(c), userID, db)
+	// All masks in the list share an owner and none is in a subforum, so one load of the
+	// viewer's rights covers them; one-off grants still differ per mask.
+	rights := Services.EntityRights{}
+	if viewerID := Services.GetUserIdFromContext(c); viewerID != 0 {
+		if rights, err = Services.LoadEntityRights(db, viewerID, Services.EntityMask); err != nil {
+			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check permissions: "+err.Error())
+			c.Abort()
+			return
+		}
+	}
 
 	var masks []Entities.CharacterProfile = []Entities.CharacterProfile{}
 	for rows.Next() {
@@ -1704,7 +1577,9 @@ func GetUserMasks(c *gin.Context, db *sql.DB) {
 			}
 			profile.Avatar = avatar
 
-			profile.CanEdit = &canEdit
+			flags := rights.Flags(id, userID)
+			profile.CanEdit = &flags.CanEdit
+			profile.CanManageAccess = &flags.CanManageAccess
 
 			masks = append(masks, *profile)
 		}
@@ -1976,6 +1851,9 @@ func DeactivateCharacter(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
+	if _, ok := requireEntityAction(c, db, Services.EntityCharacter, id, Services.ActionChangeStatus); !ok {
+		return
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
@@ -2024,6 +1902,9 @@ func DeclineCharacter(c *gin.Context, db *sql.DB) {
 	if err != nil {
 		Middlewares.Fail(c, http.StatusBadRequest, "Invalid character ID")
 		c.Abort()
+		return
+	}
+	if _, ok := requireEntityAction(c, db, Services.EntityCharacter, id, Services.ActionAccept); !ok {
 		return
 	}
 
@@ -2110,6 +1991,9 @@ func PendingCharacter(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
+	if _, ok := requireEntityAction(c, db, Services.EntityCharacter, id, Services.ActionAccept); !ok {
+		return
+	}
 
 	var currentStatus Entities.CharacterStatus
 	var pendingUserID int
@@ -2181,6 +2065,9 @@ func ActivateCharacter(c *gin.Context, db *sql.DB) {
 	if err != nil {
 		Middlewares.Fail(c, http.StatusBadRequest, "Invalid character ID")
 		c.Abort()
+		return
+	}
+	if _, ok := requireEntityAction(c, db, Services.EntityCharacter, id, Services.ActionChangeStatus); !ok {
 		return
 	}
 	req, ok := bindActivationRequest(c)

@@ -8,11 +8,13 @@ type CharacterProfile struct {
 	Avatar        *string           `json:"avatar"`
 	CustomFields  CustomFieldEntity `json:"custom_fields"`
 	CanEdit       *bool             `json:"can_edit,omitempty" db:"-"`
-	UserId        *int              `json:"user_id"`
-	IsMask        *bool             `json:"is_mask"`
-	Signature     *string           `json:"signature"`
-	SignatureHtml *string           `json:"signature_html"`
-	Factions      []Faction         `json:"factions"`
+	// Set by GetCharacterProfile and GetMask: whether the viewer may grant access to it.
+	CanManageAccess *bool     `json:"can_manage_access,omitempty" db:"-"`
+	UserId          *int      `json:"user_id"`
+	IsMask          *bool     `json:"is_mask"`
+	Signature       *string   `json:"signature"`
+	SignatureHtml   *string   `json:"signature_html"`
+	Factions        []Faction `json:"factions"`
 	// Set only by previews when the signature BBCode is invalid.
 	SignatureError *BBCodeError `json:"signature_error,omitempty" db:"-"`
 }

@@ -292,7 +292,7 @@ func TestGetChronologyEventGroups(t *testing.T) {
 		{"user without a role", func(f *chronologyFixture) int { return f.noRole }, http.StatusForbidden},
 		{"member who cannot edit the chronology", func(f *chronologyFixture) int { return f.addUser(t, "other", roleUser) }, http.StatusForbidden},
 		{"owner", func(f *chronologyFixture) int { return f.member }, http.StatusOK},
-		{"admin with edit_others_chronology", func(f *chronologyFixture) int { return f.admin }, http.StatusOK},
+		{"admin with edit on all chronologies", func(f *chronologyFixture) int { return f.admin }, http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

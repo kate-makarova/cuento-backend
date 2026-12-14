@@ -56,8 +56,9 @@ func TestGetCharacter_CanEdit(t *testing.T) {
 		viewer func(f *fixture) int
 		want   bool
 	}{
-		{"owner with edit-own permission", func(f *fixture) int { return f.member }, true},
-		{"other user without edit-others permission", func(f *fixture) int { return f.admin }, false},
+		{"owner (edit_sheet on own characters)", func(f *fixture) int { return f.member }, true},
+		{"admin (edit_sheet on all characters)", func(f *fixture) int { return f.admin }, true},
+		{"another member", func(f *fixture) int { return f.addUser(t, "other", roleUser) }, false},
 		{"anonymous", func(f *fixture) int { return 0 }, false},
 	}
 

@@ -156,9 +156,6 @@ func main() {
 	publicRouter.GET("/character/field-list/:machine_name", "Get distinct values of a string character custom field", func(c *gin.Context) {
 		Controllers.CustomFieldList(c, Services.SiteFrom(c).DB)
 	})
-	publicRouter.GET("/character-profile/get/:id", "Get character profile details by ID", func(c *gin.Context) {
-		Controllers.GetCharacterProfile(c, Services.SiteFrom(c).DB)
-	})
 	publicRouter.GET("/wanted-character/field-list/:machine_name", "Get distinct values of a string wanted character custom field", func(c *gin.Context) {
 		Controllers.WantedCustomFieldList(c, Services.SiteFrom(c).DB)
 	})
@@ -320,6 +317,9 @@ func main() {
 	optionalAuthRouter.GET("/active-topic-count", "Get count of active topics", func(c *gin.Context) {
 		Controllers.GetActiveTopicCount(c, Services.SiteFrom(c).DB)
 	})
+	optionalAuthRouter.GET("/character-profile/get/:id", "Get character profile details by ID", func(c *gin.Context) {
+		Controllers.GetCharacterProfile(c, Services.SiteFrom(c).DB)
+	})
 	optionalAuthRouter.GET("/mask/:id", "Get mask by ID", func(c *gin.Context) {
 		Controllers.GetMask(c, Services.SiteFrom(c).DB)
 	})
@@ -466,6 +466,15 @@ func main() {
 	})
 	protectedRouter.GET("/faction/delete/:id", "Delete faction by ID", func(c *gin.Context) {
 		Controllers.DeleteFaction(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/entity-access/:type/:id", "List who was given access to one entity", func(c *gin.Context) {
+		Controllers.GetEntityAccess(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/entity-access/:type/:id/grant", "Give a user, character, faction or role access to one entity", func(c *gin.Context) {
+		Controllers.GrantEntityAccess(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/entity-access/delete/:id", "Take back access given to one entity", func(c *gin.Context) {
+		Controllers.RevokeEntityAccess(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.POST("/chronology/create", "Create a chronology", func(c *gin.Context) {
 		Controllers.CreateChronology(c, Services.SiteFrom(c).DB)
@@ -1462,6 +1471,10 @@ func main() {
 // startSite starts the background work of one forum.
 func startSite(site *Services.Site) {
 	db := site.DB
+	// Before serving: entity permission checks deny everything until the role grants exist.
+	if err := Services.InitEntityPermissions(db); err != nil {
+		Logging.Errorf(site.Name, "setting up entity permissions: %v", err)
+	}
 	site.Start()
 
 	// Backfill absence_timer_start for any active characters that don't have an entry yet.

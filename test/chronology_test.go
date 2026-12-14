@@ -105,19 +105,19 @@ func manualEvent(title string, year int) map[string]interface{} {
 	return map[string]interface{}{"title": title, "date": gregorianDate(year, "May", 1), "description": "About " + title}
 }
 
-func TestCanEditChronology(t *testing.T) {
+func TestLoadEntityRights_Chronology(t *testing.T) {
 	tests := []struct {
 		name  string
 		setup func(f *chronologyFixture) (userID, ownerID int)
 		want  bool
 	}{
 		{"guest", func(f *chronologyFixture) (int, int) { return 0, f.member }, false},
-		{"owner with edit_own_chronology", func(f *chronologyFixture) (int, int) { return f.member, f.member }, true},
-		{"owner whose role lacks edit_own_chronology", func(f *chronologyFixture) (int, int) { return f.guestUser, f.guestUser }, false},
-		{"another member without edit_others_chronology", func(f *chronologyFixture) (int, int) { return f.member, f.admin }, false},
+		{"owner with the role's own grant", func(f *chronologyFixture) (int, int) { return f.member, f.member }, true},
+		{"owner whose role has no own grant", func(f *chronologyFixture) (int, int) { return f.guestUser, f.guestUser }, false},
+		{"another member", func(f *chronologyFixture) (int, int) { return f.member, f.admin }, false},
 		{"admin on another user's chronology", func(f *chronologyFixture) (int, int) { return f.admin, f.member }, true},
-		{"member whose role was granted edit_others_chronology", func(f *chronologyFixture) (int, int) {
-			f.grantBackendPermission(t, roleUser, "edit_others_chronology")
+		{"member whose role was granted edit on all chronologies", func(f *chronologyFixture) (int, int) {
+			f.grantEntity(t, "role", roleUser, "chronology", "edit", "all", 0)
 			return f.member, f.admin
 		}, true},
 	}
@@ -125,12 +125,12 @@ func TestCanEditChronology(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newChronologyFixture(t)
 			userID, ownerID := tt.setup(f)
-			got, err := Services.CanEditChronology(userID, ownerID, f.db)
+			rights, err := Services.LoadEntityRights(f.db, userID, Services.EntityChronology)
 			if err != nil {
-				t.Fatalf("CanEditChronology: %v", err)
+				t.Fatalf("LoadEntityRights: %v", err)
 			}
-			if got != tt.want {
-				t.Errorf("CanEditChronology() = %v, want %v", got, tt.want)
+			if got := rights.Can(Services.ActionEdit, 1, ownerID); got != tt.want {
+				t.Errorf("Can(edit) = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -145,8 +145,8 @@ func TestCreateChronology_Access(t *testing.T) {
 		{"unauthenticated", func(f *chronologyFixture) int { return 0 }, http.StatusUnauthorized},
 		{"user without a role", func(f *chronologyFixture) int { return f.noRole }, http.StatusForbidden},
 		{"guest role", func(f *chronologyFixture) int { return f.guestUser }, http.StatusForbidden},
-		{"member whose role lost create_chronology", func(f *chronologyFixture) int {
-			f.exec(t, "DELETE FROM role_permission WHERE role_id = ? AND permission = 'create_chronology'", roleUser)
+		{"member whose role lost create", func(f *chronologyFixture) int {
+			f.revokeRoleEntity(t, roleUser, "chronology", "all", "create")
 			return f.member
 		}, http.StatusForbidden},
 		{"member", func(f *chronologyFixture) int { return f.member }, http.StatusOK},
@@ -228,8 +228,8 @@ func TestChronologyWriteEndpoints_Access(t *testing.T) {
 		{"unauthenticated", func(f *chronologyFixture) int { return 0 }, http.StatusUnauthorized},
 		{"user without a role", func(f *chronologyFixture) int { return f.noRole }, http.StatusForbidden},
 		{"another member", func(f *chronologyFixture) int { return f.addUser(t, "other", roleUser) }, http.StatusForbidden},
-		{"owner whose role lost edit_own_chronology", func(f *chronologyFixture) int {
-			f.exec(t, "DELETE FROM role_permission WHERE role_id = ? AND permission = 'edit_own_chronology'", roleUser)
+		{"owner whose role lost its own grants", func(f *chronologyFixture) int {
+			f.revokeRoleEntity(t, roleUser, "chronology", "own", "edit", "delete")
 			return f.member
 		}, http.StatusForbidden},
 		{"owner", func(f *chronologyFixture) int { return f.member }, http.StatusOK},

@@ -45,5 +45,6 @@ type Topic struct {
 	CanEdit               *bool                `json:"can_edit,omitempty" db:"-"`
 	CanDelete             *bool                `json:"can_delete,omitempty" db:"-"`
 	Permissions           *SubforumPermissions `json:"permissions,omitempty" db:"-"`
+	EntityAccess          *TopicEntityAccess   `json:"entity_access,omitempty" db:"-"`
 	IsSubscribed          bool                 `json:"is_subscribed" db:"-"`
 }

@@ -28,17 +28,8 @@ var FrontendPermissions = map[string]string{
 }
 
 var BackendPermissions = map[string]string{
-	"edit_others_maps":               "permission.edit_others_maps",
-	"edit_others_character_profiles": "permission.edit_others_character_profiles",
-	"edit_others_user_data":          "permission.edit_others_user_data",
-	"edit_others_masks":              "permission.edit_others_masks",
-	"create_chronology":              "permission.create_chronology",
-	"edit_own_chronology":            "permission.edit_own_chronology",
-	"edit_others_chronology":         "permission.edit_others_chronology",
-	"create_playlist":                "permission.create_playlist",
-	"edit_own_playlist":              "permission.edit_own_playlist",
-	"edit_others_playlist":           "permission.edit_others_playlist",
-	"see_associations":               "permission.see_associations",
+	"edit_others_user_data": "permission.edit_others_user_data",
+	"see_associations":      "permission.see_associations",
 }
 
 var SubforumPermissions = map[string]string{
@@ -59,11 +50,39 @@ var SubforumPermissions = map[string]string{
 	"subforum_delete_others_post":            "permission.subforum_delete_others_post",
 }
 
+// subforumPermissionOrder is the order the admin page lists subforum permissions in.
+var subforumPermissionOrder = []string{
+	"subforum_read",
+	"subforum_create_general_topic",
+	"subforum_create_episode_topic",
+	"subforum_create_character_topic",
+	"subforum_create_wanted_character_topic",
+	"subforum_create_lore_topic",
+	"subforum_post",
+	"subforum_delete_topic",
+	"subforum_delete_others_topic",
+	"subforum_edit_others_post",
+	"subforum_edit_own_post",
+	"subforum_edit_others_topic",
+	"subforum_edit_own_topic",
+	"subforum_delete_own_post",
+	"subforum_delete_others_post",
+}
+
 type PermissionMatrixObject struct {
 	Roles           map[int]string          `json:"roles"`
 	Permissions     map[string]string       `json:"permissions"`
 	Matrix          map[string]map[int]bool `json:"matrix"`
 	PermissionOrder []string                `json:"permission_order"`
+	// Subforums is set only on the subforum matrix: its permissions and permission_order hold the
+	// bare keys (subforum_post) and its matrix the per-subforum ones (subforum_post:5).
+	Subforums []SubforumRef `json:"subforums,omitempty"`
+}
+
+// SubforumRef names one subforum in the subforum permission matrix.
+type SubforumRef struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }
 
 func GetEndpointPermissionMatrix(db *sql.DB, lang string) (PermissionMatrixObject, error) {
@@ -327,19 +346,15 @@ func GetSubforumPermissionMatrix(db *sql.DB, lang string) (PermissionMatrixObjec
 	}
 
 	// 2. Fetch all subforums
-	subforumRows, err := db.Query("SELECT id, name FROM subforums")
+	subforumRows, err := db.Query("SELECT id, name FROM subforums ORDER BY id")
 	if err != nil {
 		return PermissionMatrixObject{}, err
 	}
 	defer subforumRows.Close()
 
-	type SubforumInfo struct {
-		ID   int
-		Name string
-	}
-	var subforums []SubforumInfo
+	subforums := []SubforumRef{}
 	for subforumRows.Next() {
-		var sub SubforumInfo
+		var sub SubforumRef
 		if err := subforumRows.Scan(&sub.ID, &sub.Name); err != nil {
 			return PermissionMatrixObject{}, err
 		}
@@ -368,40 +383,33 @@ func GetSubforumPermissionMatrix(db *sql.DB, lang string) (PermissionMatrixObjec
 		}
 	}
 
-	// 4. Build the matrix, permissions map, and ordered list of keys
+	// 4. Build the matrix (per-subforum keys) and the bare permission labels and order
 	permissionMatrix := make(map[string]map[int]bool)
-	allPossiblePerms := make(map[string]string)
-	permissionOrder := make([]string, 0)
-
+	labels := make(map[string]string, len(subforumPermissionOrder))
 	localizer := NewLocalizer(db, lang)
+	for _, permKey := range subforumPermissionOrder {
+		labels[permKey] = T(localizer, SubforumPermissions[permKey])
+	}
 	for _, sub := range subforums {
-		for permKey, permDef := range SubforumPermissions {
+		for _, permKey := range subforumPermissionOrder {
 			permissionString := fmt.Sprintf("%s:%d", permKey, sub.ID)
-			humanReadableDef := fmt.Sprintf("Subforum '%s' (ID %d): %s", sub.Name, sub.ID, T(localizer, permDef))
-
-			permissionOrder = append(permissionOrder, permissionString)
-			allPossiblePerms[permissionString] = humanReadableDef
-
 			permissionMatrix[permissionString] = make(map[int]bool)
 			for roleID := range roleMap {
-				if rolesWithPerm, ok := existingPerms[permissionString]; ok {
-					permissionMatrix[permissionString][roleID] = rolesWithPerm[roleID]
-				} else {
-					permissionMatrix[permissionString][roleID] = false
-				}
+				permissionMatrix[permissionString][roleID] = existingPerms[permissionString][roleID]
 			}
 		}
 	}
 
 	return PermissionMatrixObject{
 		Roles:           roleMap,
-		Permissions:     allPossiblePerms,
+		Permissions:     labels,
 		Matrix:          permissionMatrix,
-		PermissionOrder: permissionOrder,
+		PermissionOrder: subforumPermissionOrder,
+		Subforums:       subforums,
 	}, nil
 }
 
-func UpdatePermissionMatrix(permissions []string, db *sql.DB) error {
+func UpdatePermissionMatrix(permissions []string, entityGrants []RoleEntityGrant, db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return fmt.Errorf("failed to start transaction: %w", err)
@@ -461,7 +469,18 @@ func UpdatePermissionMatrix(permissions []string, db *sql.DB) error {
 		}
 	}
 
-	// 5. Commit the transaction
+	// 5. Replace the role entity grants
+	if entityGrants != nil {
+		roleIDs := make(map[int]bool, len(roleNameToID))
+		for _, id := range roleNameToID {
+			roleIDs[id] = true
+		}
+		if err := ReplaceRoleEntityGrants(tx, entityGrants, roleIDs); err != nil {
+			return err
+		}
+	}
+
+	// 6. Commit the transaction
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
@@ -781,17 +800,4 @@ func GetSubforumPermissions(userID int, subforumID int, db *sql.DB) (*Entities.S
 	}
 
 	return permissions, nil
-}
-
-// CanEditMask reports whether viewerID may edit a mask owned by ownerID: the owner, or a
-// holder of edit_others_masks.
-func CanEditMask(viewerID, ownerID int, db *sql.DB) bool {
-	if viewerID == 0 {
-		return false
-	}
-	if viewerID == ownerID {
-		return true
-	}
-	ok, err := HasPermission(viewerID, "edit_others_masks", db)
-	return err == nil && ok
 }

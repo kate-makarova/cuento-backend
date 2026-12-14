@@ -1,6 +1,7 @@
 package Controllers
 
 import (
+	"cuento-backend/src/Entities"
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
 	"database/sql"
@@ -17,7 +18,15 @@ type InteractiveMap struct {
 	Config    json.RawMessage `json:"config"`
 	IsPublic  bool            `json:"is_public"`
 	CreatorID *int            `json:"creator_id"`
-	CanEdit   bool            `json:"can_edit"`
+	Entities.EntityAccessFlags
+}
+
+// creatorOrZero is the owner id permission checks use: 0 for a map without a creator.
+func (m InteractiveMap) creatorOrZero() int {
+	if m.CreatorID == nil {
+		return 0
+	}
+	return *m.CreatorID
 }
 
 type CreateInteractiveMapRequest struct {
@@ -49,7 +58,12 @@ func GetInteractiveMapList(c *gin.Context, db *sql.DB) {
 	}
 	defer rows.Close()
 
-	canEditOthers, _ := Services.HasPermission(userID, "edit_others_maps", db)
+	rights, err := Services.LoadEntityRights(db, userID, Services.EntityMap)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check permissions: "+err.Error())
+		c.Abort()
+		return
+	}
 
 	list := []InteractiveMap{}
 	for rows.Next() {
@@ -64,7 +78,7 @@ func GetInteractiveMapList(c *gin.Context, db *sql.DB) {
 			id := int(creatorID.Int64)
 			m.CreatorID = &id
 		}
-		m.CanEdit = userID != 0 && (canEditOthers || (m.CreatorID != nil && *m.CreatorID == userID))
+		m.EntityAccessFlags = rights.Flags(m.ID, m.creatorOrZero())
 		list = append(list, m)
 	}
 
@@ -107,8 +121,13 @@ func GetInteractiveMap(c *gin.Context, db *sql.DB) {
 		m.CreatorID = &id
 	}
 
-	canEditOthers, _ := Services.HasPermission(userID, "edit_others_maps", db)
-	m.CanEdit = userID != 0 && (canEditOthers || (m.CreatorID != nil && *m.CreatorID == userID))
+	rights, err := Services.LoadEntityRights(db, userID, Services.EntityMap)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check permissions: "+err.Error())
+		c.Abort()
+		return
+	}
+	m.EntityAccessFlags = rights.Flags(m.ID, m.creatorOrZero())
 
 	c.JSON(http.StatusOK, m)
 }
@@ -183,19 +202,7 @@ func UpdateInteractiveMap(c *gin.Context, db *sql.DB) {
 	query += " WHERE id = ?"
 	args = append(args, id)
 
-	var mapCreatorID sql.NullInt64
-	if err := db.QueryRow("SELECT creator_id FROM interactive_maps WHERE id = ?", id).Scan(&mapCreatorID); err != nil {
-		Middlewares.Fail(c, http.StatusNotFound, "Map not found")
-		c.Abort()
-		return
-	}
-
-	userID := Services.GetUserIdFromContext(c)
-	isCreator := mapCreatorID.Valid && int(mapCreatorID.Int64) == userID
-	canEditOthers, _ := Services.HasPermission(userID, "edit_others_maps", db)
-	if !isCreator && !canEditOthers {
-		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this map")
-		c.Abort()
+	if _, ok := requireEntityAction(c, db, Services.EntityMap, id, Services.ActionEdit); !ok {
 		return
 	}
 
@@ -216,15 +223,11 @@ func DeleteInteractiveMap(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	result, err := db.Exec("DELETE FROM interactive_maps WHERE id = ?", id)
-	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete map: "+err.Error())
-		c.Abort()
+	if _, ok := requireEntityAction(c, db, Services.EntityMap, id, Services.ActionDelete); !ok {
 		return
 	}
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		Middlewares.Fail(c, http.StatusNotFound, "Map not found")
+	if err := Services.DeleteEntityWithGrants(db, Services.EntityMap, id, "DELETE FROM interactive_maps WHERE id = ?"); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete map: "+err.Error())
 		c.Abort()
 		return
 	}

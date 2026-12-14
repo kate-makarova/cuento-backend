@@ -7,7 +7,7 @@ type Playlist struct {
 	CreatedBy int             `json:"created_by"`
 	OwnerName string          `json:"owner_name"`
 	Entries   []PlaylistEntry `json:"entries"`
-	CanEdit   bool            `json:"can_edit"`
+	EntityAccessFlags
 }
 
 // PlaylistEntry is one track: a direct audio file (SourceSite nil) or a streaming service link.

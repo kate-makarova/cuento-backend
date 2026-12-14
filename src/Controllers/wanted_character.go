@@ -512,40 +512,12 @@ func UpdateWantedCharacter(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var topicID int
-	var authorUserID int
-	var subforumID int
-	err = db.QueryRow(`
-		SELECT w.topic_id, t.author_user_id, t.subforum_id
-		FROM wanted_character_base w
-		JOIN topics t ON w.topic_id = t.id
-		WHERE w.id = ?
-	`, wantedCharacterID).Scan(&topicID, &authorUserID, &subforumID)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			Middlewares.Fail(c, http.StatusNotFound, "Wanted character not found")
-		} else {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch wanted character details: "+err.Error())
-		}
-		c.Abort()
+	if _, ok := requireEntityAction(c, db, Services.EntityWantedCharacter, wantedCharacterID, Services.ActionEdit); !ok {
 		return
 	}
-
-	canEdit := false
-	if userID == authorUserID {
-		permission := fmt.Sprintf("subforum_edit_own_topic:%d", subforumID)
-		if hasPerm, err := Services.HasPermission(userID, permission, db); err == nil && hasPerm {
-			canEdit = true
-		}
-	} else {
-		permission := fmt.Sprintf("subforum_edit_others_topic:%d", subforumID)
-		if hasPerm, err := Services.HasPermission(userID, permission, db); err == nil && hasPerm {
-			canEdit = true
-		}
-	}
-
-	if !canEdit {
-		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this wanted character")
+	var topicID int
+	if err := db.QueryRow("SELECT topic_id FROM wanted_character_base WHERE id = ?", wantedCharacterID).Scan(&topicID); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch wanted character details: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -710,6 +682,9 @@ func DeactivateWantedCharacter(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
+	if _, ok := requireEntityAction(c, db, Services.EntityWantedCharacter, id, Services.ActionChangeStatus); !ok {
+		return
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
@@ -758,6 +733,9 @@ func ActivateWantedCharacter(c *gin.Context, db *sql.DB) {
 	if err != nil {
 		Middlewares.Fail(c, http.StatusBadRequest, "Invalid wanted character ID")
 		c.Abort()
+		return
+	}
+	if _, ok := requireEntityAction(c, db, Services.EntityWantedCharacter, id, Services.ActionChangeStatus); !ok {
 		return
 	}
 

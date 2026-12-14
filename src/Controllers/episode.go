@@ -788,32 +788,7 @@ func GetEpisode(c *gin.Context, db *sql.DB) {
 			maskRows.Close()
 		}
 
-		// Check CanEdit
-		currentUserID := Services.GetUserIdFromContext(c)
-		canEdit := false
-		if currentUserID != 0 {
-			// Fetch subforum ID for permission check
-			var subforumID int
-			err = db.QueryRow("SELECT subforum_id FROM topics WHERE id = ?", episode.Topic_Id).Scan(&subforumID)
-			if err == nil {
-				// Check for "Edit others' topic" permission
-				permission := fmt.Sprintf("subforum_edit_others_topic:%d", subforumID)
-				if hasPerm, err := Services.HasPermission(currentUserID, permission, db); err == nil && hasPerm {
-					canEdit = true
-				} else {
-					// Check if user is the author of the topic
-					var authorUserID int
-					err = db.QueryRow("SELECT author_user_id FROM topics WHERE id = ?", episode.Topic_Id).Scan(&authorUserID)
-					if err == nil && currentUserID == authorUserID {
-						// Check for "Edit own topic" permission
-						permission = fmt.Sprintf("subforum_edit_own_topic:%d", subforumID)
-						if hasPerm, err := Services.HasPermission(currentUserID, permission, db); err == nil && hasPerm {
-							canEdit = true
-						}
-					}
-				}
-			}
-		}
+		canEdit := entityActionAllowed(c, db, Services.EntityEpisode, episode.Id, Services.ActionEditHeader)
 		episode.CanEdit = &canEdit
 
 		c.JSON(http.StatusOK, episode)
@@ -845,45 +820,13 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	// 1. Fetch episode and topic details to check ownership and subforum
-	var topicID int
-	var authorUserID int
-	var subforumID int
-	query := `
-		SELECT e.topic_id, t.author_user_id, t.subforum_id 
-		FROM episode_base e 
-		JOIN topics t ON e.topic_id = t.id 
-		WHERE e.id = ?
-	`
-	err = db.QueryRow(query, episodeID).Scan(&topicID, &authorUserID, &subforumID)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			Middlewares.Fail(c, http.StatusNotFound, "Scene not found")
-		} else {
-			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch episode details: "+err.Error())
-		}
-		c.Abort()
+	ref, ok := requireEntityAction(c, db, Services.EntityEpisode, episodeID, Services.ActionEditHeader)
+	if !ok {
 		return
 	}
-
-	// 2. Check permissions
-	canEdit := false
-	if userID == authorUserID {
-		// Check for "Edit own topic" permission
-		permission := fmt.Sprintf("subforum_edit_own_topic:%d", subforumID)
-		if hasPerm, err := Services.HasPermission(userID, permission, db); err == nil && hasPerm {
-			canEdit = true
-		}
-	} else {
-		// Check for "Edit others' topic" permission
-		permission := fmt.Sprintf("subforum_edit_others_topic:%d", subforumID)
-		if hasPerm, err := Services.HasPermission(userID, permission, db); err == nil && hasPerm {
-			canEdit = true
-		}
-	}
-
-	if !canEdit {
-		Middlewares.Fail(c, http.StatusForbidden, "You do not have permission to edit this scene")
+	var topicID int
+	if err := db.QueryRow("SELECT topic_id FROM episode_base WHERE id = ?", episodeID).Scan(&topicID); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to fetch episode details: "+err.Error())
 		c.Abort()
 		return
 	}
@@ -1083,7 +1026,7 @@ func UpdateEpisode(c *gin.Context, db *sql.DB) {
 
 	Events.Publish(db, Events.EpisodeUpdated, Events.EpisodeUpdatedEvent{
 		EpisodeID:        int64(episodeID),
-		SubforumID:       subforumID,
+		SubforumID:       ref.SubforumID,
 		UserID:           userID,
 		PrevMaskUserIDs:  prevMaskUserIDs,
 		NewMaskUserIDs:   newMaskUserIDs,
@@ -1099,6 +1042,9 @@ func DeactivateEpisode(c *gin.Context, db *sql.DB) {
 	if err != nil {
 		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode ID")
 		c.Abort()
+		return
+	}
+	if _, ok := requireEntityAction(c, db, Services.EntityEpisode, id, Services.ActionChangeStatus); !ok {
 		return
 	}
 
@@ -1325,6 +1271,9 @@ func ActivateEpisode(c *gin.Context, db *sql.DB) {
 	if err != nil {
 		Middlewares.Fail(c, http.StatusBadRequest, "Invalid episode ID")
 		c.Abort()
+		return
+	}
+	if _, ok := requireEntityAction(c, db, Services.EntityEpisode, id, Services.ActionChangeStatus); !ok {
 		return
 	}
 

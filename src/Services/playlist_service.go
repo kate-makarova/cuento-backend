@@ -66,50 +66,6 @@ func ValidatePlaylistEntry(in PlaylistEntryInput) error {
 	return nil
 }
 
-// PlaylistEditRights holds the two edit permissions of one user, so many playlists can be
-// checked without a query each.
-type PlaylistEditRights struct {
-	UserID     int
-	EditOwn    bool
-	EditOthers bool
-}
-
-func LoadPlaylistEditRights(userID int, db *sql.DB) (PlaylistEditRights, error) {
-	r := PlaylistEditRights{UserID: userID}
-	if userID == 0 {
-		return r, nil
-	}
-	var err error
-	if r.EditOwn, err = HasPermission(userID, "edit_own_playlist", db); err != nil {
-		return r, fmt.Errorf("checking edit_own_playlist: %w", err)
-	}
-	if r.EditOthers, err = HasPermission(userID, "edit_others_playlist", db); err != nil {
-		return r, fmt.Errorf("checking edit_others_playlist: %w", err)
-	}
-	return r, nil
-}
-
-// CanEdit reports whether the user may change a playlist owned by ownerID (and its tracks and
-// associations): edit_own_playlist for the owner, edit_others_playlist for everyone else.
-func (r PlaylistEditRights) CanEdit(ownerID int) bool {
-	if r.UserID == 0 {
-		return false
-	}
-	if r.UserID == ownerID {
-		return r.EditOwn
-	}
-	return r.EditOthers
-}
-
-// CanEditPlaylist is CanEdit for a single playlist.
-func CanEditPlaylist(userID, ownerID int, db *sql.DB) (bool, error) {
-	r, err := LoadPlaylistEditRights(userID, db)
-	if err != nil {
-		return false, err
-	}
-	return r.CanEdit(ownerID), nil
-}
-
 // CreatePlaylist stores a new empty playlist owned by userID and returns its id.
 func CreatePlaylist(name string, userID int, db *sql.DB) (int, error) {
 	if err := ValidatePlaylistName(name); err != nil {
@@ -138,10 +94,7 @@ func RenamePlaylist(id int, name string, db *sql.DB) error {
 
 // DeletePlaylist removes a playlist; its tracks and associations go with it (cascade).
 func DeletePlaylist(id int, db *sql.DB) error {
-	if _, err := db.Exec("DELETE FROM playlists WHERE id = ?", id); err != nil {
-		return fmt.Errorf("deleting playlist %d: %w", id, err)
-	}
-	return nil
+	return DeleteEntityWithGrants(db, EntityPlaylist, id, "DELETE FROM playlists WHERE id = ?")
 }
 
 // GetPlaylistOwner returns the id of the user who owns a playlist.
@@ -157,7 +110,7 @@ func GetPlaylistOwner(id int, db *sql.DB) (int, error) {
 	return owner, nil
 }
 
-// GetPlaylist loads a playlist with its owner's name and its tracks in order. CanEdit is left false.
+// GetPlaylist loads a playlist with its owner's name and its tracks in order. Its access flags are left false.
 func GetPlaylist(id int, db *sql.DB) (Entities.Playlist, error) {
 	p := Entities.Playlist{Entries: []Entities.PlaylistEntry{}}
 	err := db.QueryRow(`SELECT p.id, p.name, p.created_by, u.username

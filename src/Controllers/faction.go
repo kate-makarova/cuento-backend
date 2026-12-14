@@ -25,6 +25,12 @@ type FactionUpdateRequest struct {
 	CharacterListOrder NullableInt `json:"character_list_order"`
 }
 
+// changesMoreThanStatus reports whether the request changes anything besides faction_status.
+func (r FactionUpdateRequest) changesMoreThanStatus() bool {
+	return r.Name != nil || r.ParentId != nil || r.Level != nil || r.Description != nil || r.Icon != nil ||
+		r.ShowOnProfile != nil || r.FreeFormatDateId != nil || r.CharacterListOrder.IsSet
+}
+
 func GetFactionChildren(c *gin.Context, db *sql.DB) {
 	parentIDStr := c.Param("parent_id")
 	includePending := c.Query("include_pending") == "true"
@@ -77,7 +83,31 @@ func GetFactionChildren(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, factions)
 }
 
+// loadFactionRights loads the caller's faction rights. It answers the request itself on error.
+func loadFactionRights(c *gin.Context, db *sql.DB) (Services.EntityRights, bool) {
+	rights, err := Services.LoadEntityRights(db, Services.GetUserIdFromContext(c), Services.EntityFaction)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check permissions: "+err.Error())
+		c.Abort()
+		return rights, false
+	}
+	return rights, true
+}
+
+// requireFactionRight answers 403 unless allowed. It returns allowed.
+func requireFactionRight(c *gin.Context, allowed bool) bool {
+	if !allowed {
+		failEntityForbidden(c)
+	}
+	return allowed
+}
+
+// GetFactionTree returns every faction for the admin factions page: those who may edit all factions.
 func GetFactionTree(c *gin.Context, db *sql.DB) {
+	rights, ok := loadFactionRights(c, db)
+	if !ok || !requireFactionRight(c, rights.CanAll(Services.ActionEdit)) {
+		return
+	}
 	factions, err := Services.GetFactionTree(db)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get faction tree: "+err.Error())
@@ -119,6 +149,11 @@ func UpdateFactionById(c *gin.Context, db *sql.DB) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		c.Abort()
+		return
+	}
+
+	rights, ok := loadFactionRights(c, db)
+	if !ok || !requireFactionRight(c, canApplyFactionUpdate(rights, id, req)) {
 		return
 	}
 
@@ -186,7 +221,19 @@ func UpdateFactionById(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, gin.H{"message": "Faction updated"})
 }
 
+// canApplyFactionUpdate: a status change needs approve, any other change needs edit.
+func canApplyFactionUpdate(rights Services.EntityRights, id int, req FactionUpdateRequest) bool {
+	if req.FactionStatus != nil && !rights.Can(Services.ActionApprove, id, 0) {
+		return false
+	}
+	return !req.changesMoreThanStatus() || rights.Can(Services.ActionEdit, id, 0)
+}
+
 func CreateFaction(c *gin.Context, db *sql.DB) {
+	rights, ok := loadFactionRights(c, db)
+	if !ok || !requireFactionRight(c, rights.Can(Services.ActionCreate, 0, 0)) {
+		return
+	}
 	var req Entities.Faction
 	if err := c.ShouldBindJSON(&req); err != nil {
 		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
@@ -258,6 +305,10 @@ func DeleteFaction(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
+	rights, ok := loadFactionRights(c, db)
+	if !ok || !requireFactionRight(c, rights.Can(Services.ActionDelete, id, 0)) {
+		return
+	}
 
 	var childCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM factions WHERE parent_id = ?", id).Scan(&childCount); err != nil || childCount > 0 {
@@ -294,6 +345,16 @@ func DeleteFaction(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
+	if err := Services.DeleteEntityGrantsOf(tx, Services.EntityFaction, id); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
+		c.Abort()
+		return
+	}
+	if err := Services.DeleteSubjectGrants(tx, Services.SubjectFaction, id); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
+		c.Abort()
+		return
+	}
 
 	if err := tx.Commit(); err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to commit transaction")
@@ -305,6 +366,10 @@ func DeleteFaction(c *gin.Context, db *sql.DB) {
 }
 
 func GetPendingFactions(c *gin.Context, db *sql.DB) {
+	rights, ok := loadFactionRights(c, db)
+	if !ok || !requireFactionRight(c, rights.CanAll(Services.ActionApprove)) {
+		return
+	}
 	rows, err := db.Query("SELECT id, name, parent_id, level, description, icon, show_on_profile, faction_status FROM factions WHERE faction_status = ? ORDER BY name", Entities.FactionPending)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get pending factions: "+err.Error())

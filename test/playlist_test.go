@@ -159,7 +159,7 @@ func TestCreatePlaylist_Permissions(t *testing.T) {
 
 func TestCreatePlaylist_RoleWithoutCreatePermission(t *testing.T) {
 	f := newPlaylistFixture(t)
-	f.exec(t, "DELETE FROM role_permission WHERE permission = 'create_playlist' AND role_id = ?", roleUser)
+	f.revokeRoleEntity(t, roleUser, "playlist", "all", "create")
 	expectStatus(t, f.do(t, "POST", "/playlist/create", f.member, map[string]interface{}{"name": "Mix"}), http.StatusForbidden)
 }
 
@@ -173,7 +173,7 @@ func TestUpdateAndDeletePlaylist_Permissions(t *testing.T) {
 		{"guest role", func(f *playlistFixture) int { return f.guestUser }, http.StatusForbidden},
 		{"another member", func(f *playlistFixture) int { return f.other }, http.StatusForbidden},
 		{"owner", func(f *playlistFixture) int { return f.member }, http.StatusOK},
-		{"admin (edit_others_playlist)", func(f *playlistFixture) int { return f.admin }, http.StatusOK},
+		{"admin (edit on all playlists)", func(f *playlistFixture) int { return f.admin }, http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -742,7 +742,7 @@ func TestRemoveAssociation(t *testing.T) {
 		{"playlist owner, declined", "declined", func(f *playlistFixture) int { return f.member }, http.StatusForbidden},
 		{"target owner, approved", "approved", func(f *playlistFixture) int { return f.other }, http.StatusOK},
 		{"target owner, declined", "declined", func(f *playlistFixture) int { return f.other }, http.StatusOK},
-		{"admin (edit_others_playlist)", "approved", func(f *playlistFixture) int { return f.admin }, http.StatusOK},
+		{"admin (edit on all playlists)", "approved", func(f *playlistFixture) int { return f.admin }, http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

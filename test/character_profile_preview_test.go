@@ -291,8 +291,8 @@ func TestCharacterProfileUpdate_Access(t *testing.T) {
 		{"owner", func(f *fixture) int { return f.subA }, func(f *fixture) int { return f.member }, http.StatusOK},
 		{"another member", func(f *fixture) int { return f.subA }, func(f *fixture) int { return f.addUser(t, "other", roleUser) }, http.StatusForbidden},
 		{"admin who is not the owner", func(f *fixture) int { return f.subA }, func(f *fixture) int { return f.admin }, http.StatusOK},
-		// Profiles ignore subforum permissions: the member has none on subB.
-		{"owner of a character in a subforum without permissions", func(f *fixture) int { return f.subB }, func(f *fixture) int { return f.member }, http.StatusOK},
+		// Entity rights need read access to the sheet's subforum: the member has none on subB.
+		{"owner of a character in a subforum without read access", func(f *fixture) int { return f.subB }, func(f *fixture) int { return f.member }, http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
