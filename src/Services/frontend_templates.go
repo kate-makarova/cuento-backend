@@ -34,6 +34,13 @@ var FrontendComponents = []FrontendComponent{
 		DescriptionKey: "frontend_component.src_app_components_navlinks.description",
 	},
 	{
+		Key:            "ulinks",
+		Name:           "src/app/components/ulinks",
+		TemplatePath:   "src/app/components/ulinks/ulinks.custom.component.html",
+		DefaultPath:    "src/app/components/ulinks/ulinks.component.html",
+		DescriptionKey: "frontend_component.src_app_components_ulinks.description",
+	},
+	{
 		Key:            "category",
 		Name:           "src/app/components/category",
 		TemplatePath:   "src/app/components/category/category.custom.component.html",
