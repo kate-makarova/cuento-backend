@@ -127,44 +127,6 @@ func ActiveFrontendTemplatePaths(db *sql.DB) (map[string]bool, error) {
 	return active, nil
 }
 
-// SaveFrontendTemplateVersion stores text as version id of comp, or as a new version when id is nil.
-// Saving over the published version also creates a new version: the live template only changes on publish.
-func SaveFrontendTemplateVersion(db *sql.DB, comp FrontendComponent, id *int, name, text string) (int64, error) {
-	if id != nil {
-		var isActive bool
-		err := db.QueryRow(
-			"SELECT is_active FROM custom_templates WHERE id = ? AND template_file_name = ?", *id, comp.TemplatePath,
-		).Scan(&isActive)
-		if err == sql.ErrNoRows {
-			return 0, ErrTemplateVersionNotFound
-		}
-		if err != nil {
-			return 0, fmt.Errorf("loading template version %d: %w", *id, err)
-		}
-		if !isActive {
-			if _, err := db.Exec(
-				"UPDATE custom_templates SET name = ?, template_text = ? WHERE id = ?", name, text, *id,
-			); err != nil {
-				return 0, fmt.Errorf("updating template version %d: %w", *id, err)
-			}
-			return int64(*id), nil
-		}
-	}
-
-	res, err := db.Exec(
-		"INSERT INTO custom_templates (name, template_file_name, template_text, is_active) VALUES (?, ?, ?, 0)",
-		name, comp.TemplatePath, text,
-	)
-	if err != nil {
-		return 0, fmt.Errorf("inserting template version for %s: %w", comp.Name, err)
-	}
-	newID, err := res.LastInsertId()
-	if err != nil {
-		return 0, fmt.Errorf("reading new template version id: %w", err)
-	}
-	return newID, nil
-}
-
 // PublishFrontendTemplateVersion makes version id the live template of its component.
 func PublishFrontendTemplateVersion(db *sql.DB, id int) (FrontendComponent, error) {
 	var templatePath string

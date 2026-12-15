@@ -286,7 +286,10 @@ role_id,type,permission
 3,0,/admin/design-draft/update/:id
 3,0,/admin/design-draft/publish/:id
 3,0,/admin/frontend-templates/components
-3,0,/admin/frontend-templates/components-versions/*name
+3,0,/admin/frontend-templates/designs/*name
+3,0,/admin/frontend-templates/design/:id/versions
+3,0,/admin/frontend-templates/design/create
+3,0,/admin/frontend-templates/design/:id/rename
 3,0,/admin/frontend-templates/component/save
 3,0,/admin/frontend-templates/component/:id/publish
 3,0,/admin/frontend-templates/component/unpublish/*name

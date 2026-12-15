@@ -36,6 +36,15 @@ func (f *fixture) addTemplateVersion(t *testing.T, templatePath, name, text stri
 		name, templatePath, text, active)
 }
 
+// addDesignVersion adds a named template with one version (number 1) and returns both ids.
+func (f *fixture) addDesignVersion(t *testing.T, templatePath, designName, text string, active bool) (designID, versionID int) {
+	t.Helper()
+	designID = f.insert(t, "INSERT INTO custom_template_designs (template_file_name, name) VALUES (?, ?)", templatePath, designName)
+	versionID = f.insert(t, `INSERT INTO custom_templates (name, template_file_name, template_text, is_active, design_id, version_number, created_at)
+		VALUES ('', ?, ?, ?, ?, 1, NOW())`, templatePath, text, active, designID)
+	return designID, versionID
+}
+
 func (f *fixture) templateText(t *testing.T, id int) string {
 	t.Helper()
 	var text string
@@ -91,18 +100,25 @@ func runtimeTemplates(t *testing.T, body string) map[string]string {
 
 func TestFrontendTemplateAdminEndpoints_Access(t *testing.T) {
 	type endpoint struct {
-		method, path string
-		body         func(versionID int) any
+		method, path string // %[1]d is the template (design) id, %[2]d the version id
+		body         func(designID int) any
 		success      int
 	}
 	endpoints := []endpoint{
 		{"GET", "/admin/frontend-templates/components", nil, http.StatusOK},
-		{"GET", "/admin/frontend-templates/components-versions/" + headerComponent, nil, http.StatusOK},
-		{"GET", "/admin/frontend-templates/component/version/%d", nil, http.StatusOK},
-		{"POST", "/admin/frontend-templates/component/save", func(int) any {
-			return map[string]any{"component_name": headerComponent, "name": "v", "content": "<div>x</div>"}
+		{"GET", "/admin/frontend-templates/designs/" + headerComponent, nil, http.StatusOK},
+		{"GET", "/admin/frontend-templates/design/%[1]d/versions", nil, http.StatusOK},
+		{"GET", "/admin/frontend-templates/component/version/%[2]d", nil, http.StatusOK},
+		{"POST", "/admin/frontend-templates/design/create", func(int) any {
+			return map[string]any{"component_name": headerComponent, "name": "Winter", "content": "<div>x</div>"}
 		}, http.StatusOK},
-		{"POST", "/admin/frontend-templates/component/%d/publish", nil, http.StatusOK},
+		{"POST", "/admin/frontend-templates/design/%[1]d/rename", func(int) any {
+			return map[string]any{"name": "Renamed"}
+		}, http.StatusOK},
+		{"POST", "/admin/frontend-templates/component/save", func(designID int) any {
+			return map[string]any{"design_id": designID, "content": "<div>v2</div>"}
+		}, http.StatusOK},
+		{"POST", "/admin/frontend-templates/component/%[2]d/publish", nil, http.StatusOK},
 		{"POST", "/admin/frontend-templates/component/unpublish/" + headerComponent, nil, http.StatusOK},
 	}
 	callers := []struct {
@@ -119,14 +135,14 @@ func TestFrontendTemplateAdminEndpoints_Access(t *testing.T) {
 		for _, c := range callers {
 			t.Run(e.method+" "+e.path+"/"+c.name, func(t *testing.T) {
 				f := newTemplateFixture(t)
-				versionID := f.addTemplateVersion(t, headerTemplate, "v1", "<div>v1</div>", false)
+				designID, versionID := f.addDesignVersion(t, headerTemplate, "Autumn", "<div>v1</div>", false)
 				path := e.path
-				if strings.Contains(path, "%d") {
-					path = fmt.Sprintf(path, versionID)
+				if strings.Contains(path, "%[") {
+					path = fmt.Sprintf(path, designID, versionID)
 				}
 				var body any
 				if e.body != nil {
-					body = e.body(versionID)
+					body = e.body(designID)
 				}
 				expectStatus(t, f.do(t, e.method, path, c.caller(f), body), c.want(e))
 			})
@@ -310,77 +326,6 @@ func TestUnpublishFrontendTemplate_UnknownComponent(t *testing.T) {
 	expectStatus(t, f.do(t, "POST", "/admin/frontend-templates/component/unpublish/src/app/components/nope", f.admin, nil), http.StatusNotFound)
 }
 
-func TestSaveFrontendTemplate(t *testing.T) {
-	const newText = "<div class=\"new\">new</div>"
-	tests := []struct {
-		name string
-		// setup returns the id to send (nil for none) and the id of a version that must stay untouched (0 for none).
-		setup      func(f *fixture) (sendID *int, untouched int)
-		component  string
-		wantStatus int
-		wantNewRow bool
-	}{
-		{"new version", func(f *fixture) (*int, int) { return nil, 0 }, headerComponent, http.StatusOK, true},
-		{"update draft in place", func(f *fixture) (*int, int) {
-			id := f.addTemplateVersion(t, headerTemplate, "draft", "<div>old</div>", false)
-			return &id, 0
-		}, headerComponent, http.StatusOK, false},
-		{"saving over the live version creates a new one", func(f *fixture) (*int, int) {
-			id := f.addTemplateVersion(t, headerTemplate, "live", "<div>live</div>", true)
-			return &id, id
-		}, headerComponent, http.StatusOK, true},
-		{"version of another component", func(f *fixture) (*int, int) {
-			id := f.addTemplateVersion(t, categoryTemplate, "category", "<div>c</div>", false)
-			return &id, id
-		}, headerComponent, http.StatusNotFound, false},
-		{"unknown component", func(f *fixture) (*int, int) { return nil, 0 }, "src/app/components/nope", http.StatusNotFound, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newTemplateFixture(t)
-			sendID, untouched := tt.setup(f)
-			var untouchedText string
-			if untouched != 0 {
-				untouchedText = f.templateText(t, untouched)
-			}
-			before := f.count(t, "SELECT COUNT(*) FROM custom_templates")
-
-			body := map[string]any{"component_name": tt.component, "name": "saved", "content": newText}
-			if sendID != nil {
-				body["id"] = *sendID
-			}
-			w := f.do(t, "POST", "/admin/frontend-templates/component/save", f.admin, body)
-
-			expectStatus(t, w, tt.wantStatus)
-			after := f.count(t, "SELECT COUNT(*) FROM custom_templates")
-			if gotNewRow := after == before+1; gotNewRow != tt.wantNewRow {
-				t.Errorf("new row = %v (rows %d -> %d), want %v", gotNewRow, before, after, tt.wantNewRow)
-			}
-			if untouched != 0 && f.templateText(t, untouched) != untouchedText {
-				t.Errorf("version %d must not change, text is now %q", untouched, f.templateText(t, untouched))
-			}
-			if tt.wantStatus != http.StatusOK {
-				return
-			}
-			var resp struct {
-				ID int `json:"id"`
-			}
-			if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-				t.Fatalf("decoding response: %v", err)
-			}
-			if sendID != nil && !tt.wantNewRow && resp.ID != *sendID {
-				t.Errorf("expected the draft id %d back, got %d", *sendID, resp.ID)
-			}
-			if got := f.templateText(t, resp.ID); got != Services.SanitizeTemplate(newText) {
-				t.Errorf("saved text = %q, want %q", got, Services.SanitizeTemplate(newText))
-			}
-			if n := f.count(t, "SELECT COUNT(*) FROM custom_templates WHERE id = ? AND is_active = 1", resp.ID); n != 0 {
-				t.Errorf("a saved version must not be live")
-			}
-		})
-	}
-}
-
 func TestGetFrontendComponents_ActiveFromDatabase(t *testing.T) {
 	f := newTemplateFixture(t)
 	f.addTemplateVersion(t, headerTemplate, "live", "<div>live</div>", true)
@@ -461,7 +406,7 @@ func TestHeaderLinksTemplates_ListedSavedAndPublished(t *testing.T) {
 				t.Fatalf("%s missing from the component list: %s", tc.key, list.Body.String())
 			}
 
-			saved := f.do(t, "POST", "/admin/frontend-templates/component/save", f.admin,
+			saved := f.do(t, "POST", "/admin/frontend-templates/design/create", f.admin,
 				map[string]any{"component_name": component, "name": "custom " + tc.key, "content": tc.text})
 			expectStatus(t, saved, http.StatusOK)
 			var savedBody struct {

@@ -1294,13 +1294,30 @@ INSERT IGNORE INTO ai_agents (id, title, short_description, handler) VALUES (
     'GameDigest'
 );
 
+-- A named custom template of one component (usually one design); its saves are rows of custom_templates.
+CREATE TABLE custom_template_designs
+(
+    id                 INT AUTO_INCREMENT PRIMARY KEY,
+    template_file_name VARCHAR(500) NOT NULL,
+    name               VARCHAR(255) NOT NULL,
+    created_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_custom_template_designs_file (template_file_name)
+);
+
+-- One saved version of a custom template; name is the version's optional note.
+-- design_id and version_number are NULL/0 only on rows saved before templates had versions,
+-- until InitCustomTemplateDesigns groups them at startup.
 CREATE TABLE custom_templates
 (
     id                 INT AUTO_INCREMENT PRIMARY KEY,
-    name               VARCHAR(255) NOT NULL,
+    name               VARCHAR(255) NOT NULL DEFAULT '',
     template_file_name VARCHAR(500) NOT NULL,
     template_text      TEXT         NULL,
-    is_active          TINYINT(1)   NOT NULL DEFAULT 0
+    is_active          TINYINT(1)   NOT NULL DEFAULT 0,
+    design_id          INT          NULL,
+    version_number     INT          NOT NULL DEFAULT 0,
+    created_at         DATETIME     NULL,
+    INDEX idx_custom_templates_design (design_id)
 );
 
 CREATE TABLE locales

@@ -1090,13 +1090,22 @@ func main() {
 	protectedRouter.GET("/admin/frontend-templates/components", "List customizable frontend components", func(c *gin.Context) {
 		Controllers.GetFrontendComponents(c, Services.SiteFrom(c).DB)
 	})
-	protectedRouter.GET("/admin/frontend-templates/components-versions/*name", "List saved versions for a frontend component", func(c *gin.Context) {
-		Controllers.GetFrontendComponentVersions(c, Services.SiteFrom(c).DB)
+	protectedRouter.GET("/admin/frontend-templates/designs/*name", "List the named custom templates of a frontend component", func(c *gin.Context) {
+		Controllers.GetFrontendTemplateDesigns(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/admin/frontend-templates/design/:id/versions", "List the saved versions of a named custom template", func(c *gin.Context) {
+		Controllers.GetFrontendTemplateDesignVersions(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/admin/frontend-templates/design/create", "Create a named custom template with its first version", func(c *gin.Context) {
+		Controllers.CreateFrontendTemplateDesign(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/admin/frontend-templates/design/:id/rename", "Rename a named custom template", func(c *gin.Context) {
+		Controllers.RenameFrontendTemplateDesign(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.GET("/admin/frontend-templates/component/version/:id", "Get a specific saved template version by ID", func(c *gin.Context) {
 		Controllers.GetFrontendComponentVersion(c, Services.SiteFrom(c).DB)
 	})
-	protectedRouter.POST("/admin/frontend-templates/component/save", "Save a new template version to the database", func(c *gin.Context) {
+	protectedRouter.POST("/admin/frontend-templates/component/save", "Save a new version of a named custom template", func(c *gin.Context) {
 		Controllers.SaveFrontendComponentTemplate(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.POST("/admin/frontend-templates/component/:id/publish", "Publish a saved template version (live on visitors' next page load)", func(c *gin.Context) {
@@ -1498,6 +1507,10 @@ func startSite(site *Services.Site) {
 	// Before serving: entity permission checks deny everything until the role grants exist.
 	if err := Services.InitEntityPermissions(db); err != nil {
 		Logging.Errorf(site.Name, "setting up entity permissions: %v", err)
+	}
+	// Before serving: the template admin pages only show versions that belong to a named template.
+	if err := Services.InitCustomTemplateDesigns(db); err != nil {
+		Logging.Errorf(site.Name, "grouping custom template versions: %v", err)
 	}
 	site.Start()
 
