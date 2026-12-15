@@ -507,6 +507,17 @@ create table factions
     constraint fk_factions_free_format_date foreign key (free_format_date_id) references free_format_date_settings (id) on delete set null
 );
 
+-- General and lore topics linked to a faction, listed on the faction page.
+create table faction_topics
+(
+    faction_id int             not null,
+    topic_id   bigint unsigned not null,
+    primary key (faction_id, topic_id),
+    index idx_faction_topics_topic (topic_id),
+    constraint fk_faction_topics_faction foreign key (faction_id) references factions (id) on delete cascade,
+    constraint fk_faction_topics_topic   foreign key (topic_id)   references topics (id)   on delete cascade
+);
+
 create table chronologies
 (
     id                        int auto_increment primary key,

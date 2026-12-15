@@ -260,6 +260,9 @@ func main() {
 	optionalAuthRouter.GET("/faction/:faction_id", "Get a faction for its public page", func(c *gin.Context) {
 		Controllers.GetFactionPage(c, Services.SiteFrom(c).DB)
 	})
+	optionalAuthRouter.GET("/faction/:faction_id/topics", "List general and lore topics linked to a faction", func(c *gin.Context) {
+		Controllers.ListFactionTopics(c, Services.SiteFrom(c).DB)
+	})
 	optionalAuthRouter.GET("/chronologies", "List chronologies, optionally of one faction", func(c *gin.Context) {
 		Controllers.ListChronologies(c, Services.SiteFrom(c).DB)
 	})
@@ -466,6 +469,15 @@ func main() {
 	})
 	protectedRouter.GET("/faction/delete/:id", "Delete faction by ID", func(c *gin.Context) {
 		Controllers.DeleteFaction(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/faction/:faction_id/topic-candidates/:term", "Search general and lore topics that can be linked to a faction", func(c *gin.Context) {
+		Controllers.GetFactionTopicCandidates(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/faction/:faction_id/topics/add", "Link a general or lore topic to a faction", func(c *gin.Context) {
+		Controllers.LinkFactionTopic(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/faction/:faction_id/topics/delete/:topic_id", "Unlink a topic from a faction", func(c *gin.Context) {
+		Controllers.UnlinkFactionTopic(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.GET("/entity-access/:type/:id", "List who was given access to one entity", func(c *gin.Context) {
 		Controllers.GetEntityAccess(c, Services.SiteFrom(c).DB)
