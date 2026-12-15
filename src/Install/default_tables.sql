@@ -7,6 +7,7 @@ create table users
     date_registered    datetime     null,
     avatar             varchar(255) null,
     date_last_visit    datetime     null,
+    date_previous_login datetime    null,
     interface_language varchar(50)  null,
     interface_timezone varchar(50)  null,
     interface_font_size decimal(5,2) default 1.00 not null,

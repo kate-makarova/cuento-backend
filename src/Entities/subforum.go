@@ -17,6 +17,7 @@ type Subform struct {
 	LastPostAuthorName    *string              `json:"last_post_author_name"`
 	ShowLastTopic         *bool                `json:"show_last_topic"`
 	HasNewMessages        bool                 `json:"has_new_messages"`
+	UnreadTopics          int                  `json:"unread_topics"`
 	Permissions           *SubforumPermissions `json:"permissions"`
 }
 

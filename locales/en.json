@@ -140,5 +140,6 @@
   "bbcode.error.unexpected_close": "[/{{.Tag}}] has no matching opening tag.",
 
   "user.error.username_length": "The username must be 2 to 255 characters long.",
-  "user.error.username_taken": "This username is already taken."
+  "user.error.username_taken": "This username is already taken.",
+  "user_dashboard.error.not_owner": "This character or mask is not yours."
 }

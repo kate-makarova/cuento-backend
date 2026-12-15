@@ -4,6 +4,7 @@ import (
 	"cuento-backend/src/Entities"
 	"cuento-backend/src/Events"
 	"cuento-backend/src/Features"
+	"cuento-backend/src/Logging"
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
 	"database/sql"
@@ -273,6 +274,11 @@ func Login(c *gin.Context, db *sql.DB) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "User is archived", "archive_reason": user.ArchiveReason})
 		c.Abort()
 		return
+	}
+
+	// The dashboard's "new since last login" only degrades if this fails, so the login goes on.
+	if err := Services.RecordLogin(user.Id, db); err != nil {
+		Logging.Errorf(Services.InstanceOf(db), "%v", err)
 	}
 
 	rolesQuery := `

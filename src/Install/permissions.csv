@@ -5,6 +5,10 @@ role_id,type,permission
 1,0,/post/:id
 1,0,/template/:type/get
 1,0,/user/character-profiles-topic/:topicID
+1,0,/user-dashboard/create-permissions
+1,0,/user-dashboard/tabs
+1,0,/user-dashboard/episodes/:kind/:id/:group
+1,0,/user-dashboard/factions/:character_id
 2,0,/active-topic-count
 2,0,/active-topics
 2,0,/additional-navlink/list
@@ -357,6 +361,10 @@ role_id,type,permission
 2,0,/user/subforum-settings
 2,0,/user/subforum-settings/update-all
 2,0,/user/subscribed-topics
+2,0,/user-dashboard/create-permissions
+2,0,/user-dashboard/tabs
+2,0,/user-dashboard/episodes/:kind/:id/:group
+2,0,/user-dashboard/factions/:character_id
 2,0,/interactive-map/create
 2,0,/interactive-map/update/:id
 2,0,/interactive-map/delete/:id

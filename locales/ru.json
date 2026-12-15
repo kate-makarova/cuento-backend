@@ -144,5 +144,6 @@
   "bbcode.error.unexpected_close": "Для [/{{.Tag}}] нет открывающего тега.",
 
   "user.error.username_length": "Имя пользователя должно содержать от 2 до 255 символов.",
-  "user.error.username_taken": "Это имя пользователя уже занято."
+  "user.error.username_taken": "Это имя пользователя уже занято.",
+  "user_dashboard.error.not_owner": "Этот персонаж или маска вам не принадлежит."
 }

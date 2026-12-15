@@ -666,6 +666,18 @@ func main() {
 	protectedRouter.GET("/user/subscribed-topics", "Get current user's topic subscriptions", func(c *gin.Context) {
 		Controllers.GetUserSubscribedTopics(c, Services.SiteFrom(c).DB)
 	})
+	protectedRouter.GET("/user-dashboard/create-permissions", "List the subforums where the current user may create each kind of topic", func(c *gin.Context) {
+		Controllers.GetDashboardCreatePermissions(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/user-dashboard/tabs", "List the current user's dashboard tabs (active characters, masks in active scenes)", func(c *gin.Context) {
+		Controllers.GetDashboardTabs(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/user-dashboard/episodes/:kind/:id/:group", "Get a page of a dashboard character's or mask's scenes by group", func(c *gin.Context) {
+		Controllers.GetDashboardEpisodes(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.GET("/user-dashboard/factions/:character_id", "Get a dashboard character's factions with new scenes and linked topics", func(c *gin.Context) {
+		Controllers.GetDashboardFactions(c, Services.SiteFrom(c).DB)
+	})
 	publicRouter.GET("/lore-topic/:id/pages", "Get lore pages by topic ID", func(c *gin.Context) {
 		Controllers.GetLorePagesByTopic(c, Services.SiteFrom(c).DB)
 	})

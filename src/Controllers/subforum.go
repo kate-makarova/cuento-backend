@@ -146,13 +146,14 @@ func GetHomeCategories(c *gin.Context, db *sql.DB) {
 		if len(subforumIDsForUnread) > 0 {
 			unreadPlaceholders := strings.Repeat("?,", len(subforumIDsForUnread)-1) + "?"
 			unreadQuery := fmt.Sprintf(`
-				SELECT DISTINCT t.subforum_id
+				SELECT t.subforum_id, COUNT(*)
 				FROM topics t
 				LEFT JOIN user_topic_view utv ON t.id = utv.topic_id AND utv.user_id = ?
 				WHERE t.subforum_id IN (%s)
 				AND t.status != ?
 				AND (utv.post_id IS NULL OR utv.post_id < (SELECT MAX(p.id) FROM posts p WHERE p.topic_id = t.id AND (p.is_deleted IS NULL OR p.is_deleted = 0)))
 				AND t.subforum_id NOT IN (SELECT subforum_id FROM user_subforum_settings WHERE user_id = ? AND hide_new_posts_index = 1)
+				GROUP BY t.subforum_id
 			`, unreadPlaceholders)
 
 			unreadArgs := append([]interface{}{userID}, subforumIDsForUnread...)
@@ -162,10 +163,11 @@ func GetHomeCategories(c *gin.Context, db *sql.DB) {
 			if err == nil {
 				defer unreadRows.Close()
 				for unreadRows.Next() {
-					var sfID int
-					if err := unreadRows.Scan(&sfID); err == nil {
+					var sfID, unread int
+					if err := unreadRows.Scan(&sfID, &unread); err == nil {
 						if pos, ok := subPosMap[sfID]; ok {
 							categories[pos.catIdx].Subforums[pos.subIdx].HasNewMessages = true
+							categories[pos.catIdx].Subforums[pos.subIdx].UnreadTopics = unread
 						}
 					}
 				}
