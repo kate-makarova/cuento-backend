@@ -58,8 +58,9 @@ var entityEndpointDependencies = map[string]map[string][]string{
 		ActionDelete: {"/interactive-map/delete/:id"},
 	},
 	EntityFaction: {
-		ActionCreate:  {"/faction/create"},
-		ActionEdit:    {"/faction/update/:id", "/faction-tree"},
+		ActionCreate: {"/faction/create"},
+		ActionEdit: {"/faction/update/:id", "/faction-tree",
+			"/faction/:faction_id/topic-candidates/:term", "/faction/:faction_id/topics/add", "/faction/:faction_id/topics/delete/:topic_id"},
 		ActionDelete:  {"/faction/delete/:id"},
 		ActionApprove: {"/faction/update/:id", "/factions/pending"},
 	},

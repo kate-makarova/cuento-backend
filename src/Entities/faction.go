@@ -47,6 +47,15 @@ type FactionPage struct {
 	FactionStatus FactionStatus `json:"faction_status"`
 }
 
+// FactionTopic is a general or lore topic linked to a faction, or a candidate for linking.
+type FactionTopic struct {
+	Id           int64     `json:"id"`
+	Name         string    `json:"name"`
+	Type         TopicType `json:"type"`
+	SubforumId   int       `json:"subforum_id"`
+	SubforumName string    `json:"subforum_name"`
+}
+
 type FactionShort struct {
 	Id   int    `json:"id"`
 	Name string `json:"name"`

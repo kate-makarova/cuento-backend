@@ -381,6 +381,19 @@ func DeleteChronologyEvent(c *gin.Context, db *sql.DB) {
 	c.JSON(http.StatusOK, gin.H{"id": eventID})
 }
 
+// loadFactionViewer returns what the caller may do with faction id and whether they may see it
+// while it is pending or inactive (only those who may edit or approve it can). It answers the
+// request itself and returns false when the check fails.
+func loadFactionViewer(c *gin.Context, db *sql.DB, id int) (Entities.EntityAccessFlags, bool, bool) {
+	rights, err := Services.LoadEntityRights(db, Services.GetUserIdFromContext(c), Services.EntityFaction)
+	if err != nil {
+		failChronology(c, err, "Failed to check permissions")
+		return Entities.EntityAccessFlags{}, false, false
+	}
+	access := rights.Flags(id, 0)
+	return access, access.CanEdit || rights.Can(Services.ActionApprove, id, 0), true
+}
+
 // GetFactionPage returns a faction for its public page and whether the viewer may create
 // chronologies. Faction managers also see pending and inactive factions.
 func GetFactionPage(c *gin.Context, db *sql.DB) {
@@ -388,15 +401,10 @@ func GetFactionPage(c *gin.Context, db *sql.DB) {
 	if !ok {
 		return
 	}
-	userID := Services.GetUserIdFromContext(c)
-	factionRights, err := Services.LoadEntityRights(db, userID, Services.EntityFaction)
-	if err != nil {
-		failChronology(c, err, "Failed to check permissions")
+	access, manager, ok := loadFactionViewer(c, db, id)
+	if !ok {
 		return
 	}
-	access := factionRights.Flags(id, 0)
-	// Pending and inactive factions are shown only to those who may edit or approve them.
-	manager := access.CanEdit || factionRights.Can(Services.ActionApprove, id, 0)
 	faction, err := Services.GetFactionPage(id, manager, db)
 	if err != nil {
 		failChronology(c, err, "Failed to load faction")

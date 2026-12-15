@@ -20,7 +20,7 @@ func GetFactionPage(id int, includeHidden bool, db *sql.DB) (Entities.FactionPag
 		FROM factions f
 		LEFT JOIN factions p ON p.id = f.parent_id
 		WHERE f.id = ?`, id).Scan(&f.Id, &f.Name, &f.Level, &f.Icon, &description, &f.ParentId, &f.ParentName, &f.FactionStatus)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && f.FactionStatus != Entities.FactionActive && !includeHidden) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && factionHidden(f.FactionStatus, includeHidden)) {
 		return Entities.FactionPage{}, ErrFactionNotFound
 	}
 	if err != nil {
@@ -31,6 +31,12 @@ func GetFactionPage(id int, includeHidden bool, db *sql.DB) (Entities.FactionPag
 		f.DescriptionHtml = ParseBBCode(description.String)
 	}
 	return f, nil
+}
+
+// factionHidden reports whether a faction with this status counts as not found on its public
+// page: pending and inactive factions do, unless includeHidden.
+func factionHidden(status Entities.FactionStatus, includeHidden bool) bool {
+	return status != Entities.FactionActive && !includeHidden
 }
 
 func GetFactionTreeByRoot(rootID int, db *sql.DB) ([]Entities.Faction, error) {
