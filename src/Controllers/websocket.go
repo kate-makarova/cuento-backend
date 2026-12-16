@@ -192,8 +192,10 @@ func GetActiveUsers(c *gin.Context) {
 	for _, u := range activeUsers {
 		shortUsers = append(shortUsers, Entities.ShortUser{Id: u.UserID, Username: u.Username})
 	}
+	guests, bots := site.Guests.Counts()
 	c.JSON(http.StatusOK, gin.H{
-		"guests": site.Guests.Count(),
+		"guests": guests,
+		"bots":   bots,
 		"users":  shortUsers,
 	})
 }

@@ -1032,6 +1032,8 @@ type ActiveUserInfo struct {
 	UserID              int     `json:"user_id"`
 	Username            string  `json:"username"`
 	IsGuest             bool    `json:"is_guest,omitempty"`
+	IsBot               bool    `json:"is_bot,omitempty"`
+	BotName             string  `json:"bot_name,omitempty"`
 	CurrentPageType     string  `json:"current_page_type"`
 	CurrentPageId       *string `json:"current_page_id"`
 	CurrentPageName     *string `json:"current_page_name"`
@@ -1081,7 +1083,9 @@ func buildActiveUserActivity(forUserID int, db *sql.DB) []ActiveUserInfo {
 	for _, g := range Services.SiteFor(db).Guests.GetActiveGuests() {
 		info := ActiveUserInfo{
 			IsGuest:             true,
-			Username:            "Guest#" + g.ShortID,
+			Username:            "#" + g.ShortID,
+			IsBot:               g.Bot.IsBot,
+			BotName:             g.Bot.Name,
 			CurrentPageType:     g.CurrentPageType,
 			LastActiveLocalized: Services.LocalizeTimeForUser(g.LastActive, locale),
 		}
@@ -1136,7 +1140,8 @@ func UpdateGuestLocation(c *gin.Context, db *sql.DB) {
 	}
 
 	fingerprint := Services.GuestFingerprint(c.Request)
-	Services.SiteFor(db).Guests.UpdateLocation(fingerprint, req.PageType, req.PageId)
+	bot := Services.DetectBot(c.Request.UserAgent())
+	Services.SiteFor(db).Guests.UpdateLocation(fingerprint, req.PageType, req.PageId, bot)
 	go BroadcastActiveUserActivity(db)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
