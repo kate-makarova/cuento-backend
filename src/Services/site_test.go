@@ -114,9 +114,11 @@ func TestNewSite_StateIsSeparate(t *testing.T) {
 		t.Errorf("site a has %d active users, want 1", got)
 	}
 
-	a.Guests.UpdateLocation("guest-fingerprint", "home", "")
-	if b.Guests.Count() != 0 || a.Guests.Count() != 1 {
-		t.Errorf("guests: a=%d b=%d, want a=1 b=0", a.Guests.Count(), b.Guests.Count())
+	a.Guests.UpdateLocation("guest-fingerprint", "home", "", BotInfo{})
+	aGuests, _ := a.Guests.Counts()
+	bGuests, _ := b.Guests.Counts()
+	if bGuests != 0 || aGuests != 1 {
+		t.Errorf("guests: a=%d b=%d, want a=1 b=0", aGuests, bGuests)
 	}
 
 	a.SubscribeHealth(7)

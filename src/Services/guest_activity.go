@@ -15,12 +15,14 @@ type GuestEntry struct {
 	LastActive      time.Time
 	CurrentPageType string
 	CurrentPageId   string
+	Bot             BotInfo
 }
 
 type guestRecord struct {
 	lastActive      time.Time
 	currentPageType string
 	currentPageId   string
+	bot             BotInfo
 }
 
 type GuestActivityStorage struct {
@@ -56,18 +58,20 @@ func (s *GuestActivityStorage) Track(fingerprint string) {
 	// which ensures a page type is always present when a guest is first stored.
 }
 
-func (s *GuestActivityStorage) UpdateLocation(fingerprint, pageType, pageId string) {
+func (s *GuestActivityStorage) UpdateLocation(fingerprint, pageType, pageId string, bot BotInfo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r, exists := s.guests[fingerprint]; exists {
 		r.lastActive = time.Now()
 		r.currentPageType = pageType
 		r.currentPageId = pageId
+		r.bot = bot
 	} else {
 		s.guests[fingerprint] = &guestRecord{
 			lastActive:      time.Now(),
 			currentPageType: pageType,
 			currentPageId:   pageId,
+			bot:             bot,
 		}
 	}
 }
@@ -84,23 +88,29 @@ func (s *GuestActivityStorage) GetActiveGuests() []GuestEntry {
 				LastActive:      r.lastActive,
 				CurrentPageType: r.currentPageType,
 				CurrentPageId:   r.currentPageId,
+				Bot:             r.bot,
 			})
 		}
 	}
 	return entries
 }
 
-func (s *GuestActivityStorage) Count() int {
+// Counts returns the number of active human guests and active bots separately.
+func (s *GuestActivityStorage) Counts() (guests, bots int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cutoff := time.Now().Add(-GuestActivityWindow)
-	count := 0
 	for _, r := range s.guests {
-		if r.lastActive.After(cutoff) {
-			count++
+		if !r.lastActive.After(cutoff) {
+			continue
+		}
+		if r.bot.IsBot {
+			bots++
+		} else {
+			guests++
 		}
 	}
-	return count
+	return guests, bots
 }
 
 func (s *GuestActivityStorage) Cleanup() {

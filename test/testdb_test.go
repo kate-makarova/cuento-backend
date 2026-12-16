@@ -346,6 +346,7 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	public.GET("/locale/translations/:code", func(c *gin.Context) { Controllers.GetLocaleTranslations(c, db) })
 	public.POST("/external-app/post", func(c *gin.Context) { Controllers.ExternalAppPost(c, db) })
 	public.GET("/user/list", func(c *gin.Context) { Controllers.GetUserList(c, db) })
+	public.POST("/guest/activity", func(c *gin.Context) { Controllers.UpdateGuestLocation(c, db) })
 	r.POST("/user/wipe", func(c *gin.Context) { Controllers.WipeOutMyUser(c, db) })
 
 	authOnly := r.Group("/")
@@ -375,6 +376,8 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	optional.GET("/chronology/:id", func(c *gin.Context) { Controllers.GetChronology(c, db) })
 	optional.GET("/chronology/:id/events", func(c *gin.Context) { Controllers.GetChronologyEvents(c, db) })
 	optional.GET("/smiles", func(c *gin.Context) { Controllers.GetSmileTree(c, db) })
+	optional.GET("/active-users", func(c *gin.Context) { Controllers.GetActiveUsers(c) })
+	optional.GET("/active-users/activity", func(c *gin.Context) { Controllers.GetActiveUserActivity(c, db) })
 	optional.GET("/playlist/:id", func(c *gin.Context) { Controllers.GetPlaylist(c, db) })
 	optional.GET("/associations/:entity_type/:entity_id", func(c *gin.Context) { Controllers.GetTargetAssociations(c, db) })
 
