@@ -306,6 +306,15 @@ func GetUserRoleNames(db *sql.DB, userID int) ([]string, error) {
 }
 
 // GetRoleFrontendPermissions returns the list of frontend permission keys granted to a given role.
+// RoleHolderIDs returns the existing users that have at least one role.
+func RoleHolderIDs(db *sql.DB) ([]int, error) {
+	ids, err := queryInts(db, "SELECT DISTINCT ur.user_id FROM user_role ur JOIN users u ON u.id = ur.user_id")
+	if err != nil {
+		return nil, fmt.Errorf("loading role holders: %w", err)
+	}
+	return ids, nil
+}
+
 func GetRoleFrontendPermissions(roleID int, db *sql.DB) []string {
 	rows, err := db.Query(
 		"SELECT permission FROM role_permission WHERE type = 2 AND role_id = ?",
