@@ -1048,11 +1048,18 @@ func buildActiveUserActivity(forUserID int, db *sql.DB) []ActiveUserInfo {
 	activeUsers := Services.SiteFor(db).Activity.GetActiveUsers()
 	result := make([]ActiveUserInfo, 0, len(activeUsers))
 
-	visibleSubforums, _ := Services.GetVisibleSubforums(forUserID, "subforum_read", db)
+	visibleSubforums, err := Services.GetVisibleSubforums(forUserID, "subforum_read", db)
+	if err != nil {
+		// With no visible subforums, topic names stay hidden: the safe fallback.
+		Services.LogDBError(db, "loading visible subforums for active users", err)
+	}
 	visibleSubforumSet := make(map[int]bool, len(visibleSubforums))
 	for _, id := range visibleSubforums {
 		visibleSubforumSet[id] = true
 	}
+
+	guests := Services.SiteFor(db).Guests.GetActiveGuests()
+	topics := loadActiveTopics(db, activeTopicIDs(activeUsers, guests))
 
 	for _, u := range activeUsers {
 		info := ActiveUserInfo{
@@ -1066,12 +1073,9 @@ func buildActiveUserActivity(forUserID int, db *sql.DB) []ActiveUserInfo {
 		case "direct-chat":
 			// never reveal chat id
 		case "topic":
-			var subforumID int
-			var topicName string
-			err := db.QueryRow("SELECT subforum_id, name FROM topics WHERE id = ?", u.CurrentPageId).Scan(&subforumID, &topicName)
-			if err == nil && visibleSubforumSet[subforumID] {
+			if t, ok := topics[u.CurrentPageId]; ok && visibleSubforumSet[t.subforumID] {
 				info.CurrentPageId = &u.CurrentPageId
-				info.CurrentPageName = &topicName
+				info.CurrentPageName = &t.name
 			}
 		default:
 			info.CurrentPageId = &u.CurrentPageId
@@ -1080,7 +1084,7 @@ func buildActiveUserActivity(forUserID int, db *sql.DB) []ActiveUserInfo {
 		result = append(result, info)
 	}
 
-	for _, g := range Services.SiteFor(db).Guests.GetActiveGuests() {
+	for _, g := range guests {
 		info := ActiveUserInfo{
 			IsGuest:             true,
 			Username:            "#" + g.ShortID,
@@ -1090,12 +1094,9 @@ func buildActiveUserActivity(forUserID int, db *sql.DB) []ActiveUserInfo {
 			LastActiveLocalized: Services.LocalizeTimeForUser(g.LastActive, locale),
 		}
 		if g.CurrentPageType == "topic" && g.CurrentPageId != "" {
-			var subforumID int
-			var topicName string
-			err := db.QueryRow("SELECT subforum_id, name FROM topics WHERE id = ?", g.CurrentPageId).Scan(&subforumID, &topicName)
-			if err == nil && visibleSubforumSet[subforumID] {
+			if t, ok := topics[g.CurrentPageId]; ok && visibleSubforumSet[t.subforumID] {
 				info.CurrentPageId = &g.CurrentPageId
-				info.CurrentPageName = &topicName
+				info.CurrentPageName = &t.name
 			}
 		} else if g.CurrentPageType != "" && g.CurrentPageId != "" {
 			info.CurrentPageId = &g.CurrentPageId
@@ -1104,6 +1105,61 @@ func buildActiveUserActivity(forUserID int, db *sql.DB) []ActiveUserInfo {
 	}
 
 	return result
+}
+
+type activeTopic struct {
+	subforumID int
+	name       string
+}
+
+// activeTopicIDs returns the distinct topic ids that active users and guests are viewing.
+func activeTopicIDs(users []*Services.UserActivity, guests []Services.GuestEntry) []string {
+	seen := make(map[string]bool)
+	ids := make([]string, 0)
+	add := func(pageType, pageID string) {
+		if pageType == "topic" && pageID != "" && !seen[pageID] {
+			seen[pageID] = true
+			ids = append(ids, pageID)
+		}
+	}
+	for _, u := range users {
+		add(u.CurrentPageType, u.CurrentPageId)
+	}
+	for _, g := range guests {
+		add(g.CurrentPageType, g.CurrentPageId)
+	}
+	return ids
+}
+
+// loadActiveTopics loads subforum and name for the given topic ids in one query,
+// keyed by the id as the activity storage reports it.
+func loadActiveTopics(db *sql.DB, ids []string) map[string]activeTopic {
+	topics := make(map[string]activeTopic, len(ids))
+	if len(ids) == 0 {
+		return topics
+	}
+	args := make([]interface{}, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	placeholders := strings.Repeat("?,", len(ids)-1) + "?"
+	rows, err := db.Query("SELECT id, subforum_id, name FROM topics WHERE id IN ("+placeholders+")", args...)
+	if err != nil {
+		Services.LogDBError(db, "loading topics for active users", err)
+		return topics
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var t activeTopic
+		if err := rows.Scan(&id, &t.subforumID, &t.name); err != nil {
+			Services.LogDBError(db, "scanning topics for active users", err)
+			return topics
+		}
+		topics[strconv.Itoa(id)] = t
+	}
+	Services.LogDBError(db, "iterating topics for active users", rows.Err())
+	return topics
 }
 
 // BroadcastActiveUserActivity pushes updated activity data via WebSocket to every user
