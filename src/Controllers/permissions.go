@@ -95,16 +95,9 @@ func UpdatePermissionMatrix(c *gin.Context, db *sql.DB) {
 	}
 
 	// Notify all users who have any role assigned — their frontend permissions may have changed.
-	rows, err := db.Query("SELECT DISTINCT user_id FROM user_role")
-	if err == nil {
-		defer rows.Close()
-		var userIDs []int
-		for rows.Next() {
-			var id int
-			if rows.Scan(&id) == nil {
-				userIDs = append(userIDs, id)
-			}
-		}
+	if userIDs, err := Services.RoleHolderIDs(db); err != nil {
+		Services.LogDBError(db, "loading role holders to refresh", err)
+	} else {
 		Services.NotifyUsersRefresh(userIDs, db)
 	}
 

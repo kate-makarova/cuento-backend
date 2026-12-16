@@ -521,6 +521,9 @@ func wipeUserInTx(tx *sql.Tx, db *sql.DB, userID int) ([]topicDeletion, []Servic
 		return nil, nil, nil, 0, fmt.Errorf("failed to reassign wanted characters: %w", err)
 	}
 
+	if _, err := tx.Exec("DELETE FROM user_role WHERE user_id = ?", userID); err != nil {
+		return nil, nil, nil, 0, fmt.Errorf("failed to delete user roles: %w", err)
+	}
 	if _, err := tx.Exec("DELETE FROM users WHERE id = ?", userID); err != nil {
 		return nil, nil, nil, 0, fmt.Errorf("failed to delete user: %w", err)
 	}
