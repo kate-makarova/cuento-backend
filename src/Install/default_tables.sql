@@ -21,6 +21,7 @@ create table users
     bio                text         null,
     editor_type        int          not null default 0,
     do_not_blur        tinyint(1)   not null default 0,
+    smiles_version     int          not null default 0,
     constraint users_pk_2
         unique (username)
 );
@@ -192,6 +193,9 @@ VALUES ('resize_custom_user_smiles', 'n', 0);
 
 INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
 VALUES ('custom_user_smile_size', '32', 0);
+
+INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
+VALUES ('smiles_version', '0', 0);
 
 INSERT IGNORE INTO global_settings (setting_name, setting_value, needs_superuser)
 VALUES ('model_pool_source', 'db', 1);
@@ -1017,6 +1021,16 @@ create table smiles
     user_id     int          null,
     constraint fk_smiles_category foreign key (category_id) references smile_category (id) on delete set null,
     constraint fk_smiles_user foreign key (user_id) references users (id) on delete cascade
+);
+
+create table user_smile_order
+(
+    user_id  int not null,
+    smile_id int not null,
+    position int not null,
+    primary key (user_id, smile_id),
+    constraint fk_user_smile_order_user foreign key (user_id) references users (id) on delete cascade,
+    constraint fk_user_smile_order_smile foreign key (smile_id) references smiles (id) on delete cascade
 );
 
 create table lore_pages

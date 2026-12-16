@@ -62,6 +62,7 @@ func CreateSmileCategory(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	bumpSmilesVersion(db)
 	id, _ := res.LastInsertId()
 	c.JSON(http.StatusOK, Entities.SmileCategory{Id: int(id), Name: req.Name, Position: req.Position})
 }
@@ -95,6 +96,7 @@ func UpdateSmileCategory(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	bumpSmilesVersion(db)
 	c.JSON(http.StatusOK, Entities.SmileCategory{Id: id, Name: req.Name, Position: req.Position})
 }
 
@@ -120,6 +122,7 @@ func DeleteSmileCategory(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	bumpSmilesVersion(db)
 	c.JSON(http.StatusOK, gin.H{"message": "Smile category deleted"})
 }
 
@@ -145,6 +148,7 @@ func DeleteSmile(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	bumpSmilesVersion(db)
 	c.JSON(http.StatusOK, gin.H{"message": "Smile deleted"})
 }
 
@@ -181,6 +185,7 @@ func UpdateCategoryId(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	bumpSmilesVersion(db)
 	c.JSON(http.StatusOK, gin.H{"message": "Smile category updated"})
 }
 
@@ -192,13 +197,34 @@ type SmileCategoryWithSmiles struct {
 }
 
 type SmileTreeResponse struct {
+	Version    string                    `json:"version"`
 	Categories []SmileCategoryWithSmiles `json:"categories"`
 	Uploaded   []Entities.Smile          `json:"uploaded"`
 }
 
-// GetSmileTree returns the admin smile categories plus the current user's own uploaded smiles.
+type SmileVersionResponse struct {
+	Version string `json:"version"`
+}
+
+// UserSmileResponse is a freshly uploaded smile plus the user's smiles version after the upload.
+type UserSmileResponse struct {
+	Entities.Smile
+	Version string `json:"version"`
+}
+
+// GetSmileTree returns the admin smile categories plus the current user's own uploaded smiles,
+// each section in the user's saved order, with the version the client caches the tree under.
 func GetSmileTree(c *gin.Context, db *sql.DB) {
-	categories, err := loadSmileCategoryTree(db)
+	userID := Services.GetUserIdFromContext(c)
+	// Read the version before the tree: a write in between leaves the cache with an older version, so it is refetched.
+	version, err := loadSmilesVersion(db, userID)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get smiles version: "+err.Error())
+		c.Abort()
+		return
+	}
+
+	categories, err := loadSmileCategoryTree(db, userID)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get smiles: "+err.Error())
 		c.Abort()
@@ -206,7 +232,7 @@ func GetSmileTree(c *gin.Context, db *sql.DB) {
 	}
 
 	uploaded := []Entities.Smile{}
-	if userID := Services.GetUserIdFromContext(c); userID != 0 {
+	if userID != 0 {
 		uploaded, err = loadUserSmiles(db, userID)
 		if err != nil {
 			Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get uploaded smiles: "+err.Error())
@@ -215,15 +241,71 @@ func GetSmileTree(c *gin.Context, db *sql.DB) {
 		}
 	}
 
-	c.JSON(http.StatusOK, SmileTreeResponse{Categories: categories, Uploaded: uploaded})
+	c.JSON(http.StatusOK, SmileTreeResponse{Version: version, Categories: categories, Uploaded: uploaded})
 }
 
-func loadSmileCategoryTree(db *sql.DB) ([]SmileCategoryWithSmiles, error) {
+// GetSmileVersion returns the version of the current user's smile tree, so a client can tell whether its cached tree is stale.
+func GetSmileVersion(c *gin.Context, db *sql.DB) {
+	version, err := loadSmilesVersion(db, Services.GetUserIdFromContext(c))
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get smiles version: "+err.Error())
+		c.Abort()
+		return
+	}
+	c.JSON(http.StatusOK, SmileVersionResponse{Version: version})
+}
+
+// loadSmilesVersion combines the forum-wide smiles_version (bumped by admin smile changes) with the user's own
+// smiles_version (bumped by their uploads, deletes and reorders).
+func loadSmilesVersion(db *sql.DB, userID int) (string, error) {
+	var global sql.NullString
+	var own sql.NullInt64
+	err := db.QueryRow(`
+		SELECT (SELECT setting_value FROM global_settings WHERE setting_name = 'smiles_version'),
+		       (SELECT smiles_version FROM users WHERE id = ?)`, userID).Scan(&global, &own)
+	if err != nil {
+		return "", fmt.Errorf("loading smiles version of user %d: %w", userID, err)
+	}
+	return fmt.Sprintf("%s.%d", global.String, own.Int64), nil
+}
+
+// currentSmilesVersion is the user's smiles version after a successful write; on a read error it logs and returns "",
+// which never matches a cached version, so clients refetch instead of the write failing.
+func currentSmilesVersion(db *sql.DB, userID int) string {
+	version, err := loadSmilesVersion(db, userID)
+	if err != nil {
+		Services.LogDBError(db, "reading smiles version", err)
+		return ""
+	}
+	return version
+}
+
+// bumpSmilesVersion invalidates every user's cached smile tree after an admin smile or category change.
+func bumpSmilesVersion(db *sql.DB) {
+	_, err := db.Exec(`
+		INSERT INTO global_settings (setting_name, setting_value, needs_superuser) VALUES ('smiles_version', '1', 0)
+		ON DUPLICATE KEY UPDATE setting_value = CAST(setting_value AS UNSIGNED) + 1`)
+	if err != nil {
+		Services.LogDBError(db, "bumping smiles_version", err)
+	}
+}
+
+// bumpUserSmilesVersion invalidates the user's cached smile tree on their other devices.
+func bumpUserSmilesVersion(db *sql.DB, userID int) {
+	if _, err := db.Exec("UPDATE users SET smiles_version = smiles_version + 1 WHERE id = ?", userID); err != nil {
+		Services.LogDBError(db, fmt.Sprintf("bumping smiles_version of user %d", userID), err)
+	}
+}
+
+// loadSmileCategoryTree returns admin smiles by category; smiles the user has ordered come first in that order,
+// the rest (never ordered, or added later) follow by id.
+func loadSmileCategoryTree(db *sql.DB, userID int) ([]SmileCategoryWithSmiles, error) {
 	rows, err := db.Query(`
 		SELECT sc.id, sc.name, sc.position, s.id, s.text_form, s.url
 		FROM smile_category sc
 		LEFT JOIN smiles s ON s.category_id = sc.id AND s.user_id IS NULL
-		ORDER BY sc.position, sc.name, s.id`)
+		LEFT JOIN user_smile_order uso ON uso.smile_id = s.id AND uso.user_id = ?
+		ORDER BY sc.position, sc.name, sc.id, uso.position IS NULL, uso.position, s.id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("querying smile categories: %w", err)
 	}
@@ -262,7 +344,12 @@ func loadSmileCategoryTree(db *sql.DB) ([]SmileCategoryWithSmiles, error) {
 }
 
 func loadUserSmiles(db *sql.DB, userID int) ([]Entities.Smile, error) {
-	rows, err := db.Query("SELECT id, url FROM smiles WHERE user_id = ? ORDER BY id", userID)
+	rows, err := db.Query(`
+		SELECT s.id, s.url
+		FROM smiles s
+		LEFT JOIN user_smile_order uso ON uso.smile_id = s.id AND uso.user_id = s.user_id
+		WHERE s.user_id = ?
+		ORDER BY uso.position IS NULL, uso.position, s.id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("querying smiles of user %d: %w", userID, err)
 	}
@@ -366,6 +453,7 @@ func BulkUploadSmiles(c *gin.Context, db *sql.DB) {
 		}
 	}
 
+	bumpSmilesVersion(db)
 	c.SSEvent("done", gin.H{"total": len(results)})
 	c.Writer.Flush()
 }
@@ -401,6 +489,7 @@ func UploadSmile(c *gin.Context, db *sql.DB) {
 		return
 	}
 
+	bumpSmilesVersion(db)
 	smile := Entities.Smile{Id: int(id), URL: result.URL}
 	if textForm != nil {
 		smile.TextForm = *textForm
@@ -482,8 +571,8 @@ func UploadUserSmile(c *gin.Context, db *sql.DB) {
 		c.Abort()
 		return
 	}
-
-	c.JSON(http.StatusOK, Entities.Smile{Id: int(id), URL: result.URL})
+	bumpUserSmilesVersion(db, userID)
+	c.JSON(http.StatusOK, UserSmileResponse{Smile: Entities.Smile{Id: int(id), URL: result.URL}, Version: currentSmilesVersion(db, userID)})
 }
 
 // userSmileUploadsAllowed reports whether members may upload their own smiles: both image uploading and custom user smiles must be on.
@@ -523,7 +612,8 @@ func DeleteUserSmile(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	result, err := db.Exec("DELETE FROM smiles WHERE id = ? AND user_id = ?", id, Services.GetUserIdFromContext(c))
+	userID := Services.GetUserIdFromContext(c)
+	result, err := db.Exec("DELETE FROM smiles WHERE id = ? AND user_id = ?", id, userID)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to delete smile: "+err.Error())
 		c.Abort()
@@ -535,5 +625,96 @@ func DeleteUserSmile(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Smile deleted"})
+	bumpUserSmilesVersion(db, userID)
+	c.JSON(http.StatusOK, SmileVersionResponse{Version: currentSmilesVersion(db, userID)})
+}
+
+type SmileOrderRequest struct {
+	SmileIDs []int `json:"smile_ids"`
+}
+
+// SetSmileOrder replaces the current user's smile order with the given full list of smile ids.
+func SetSmileOrder(c *gin.Context, db *sql.DB) {
+	var req SmileOrderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		Middlewares.Fail(c, http.StatusBadRequest, "Invalid request body")
+		c.Abort()
+		return
+	}
+	userID := Services.GetUserIdFromContext(c)
+
+	if msg, err := validateSmileOrder(db, userID, req.SmileIDs); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check smiles: "+err.Error())
+		c.Abort()
+		return
+	} else if msg != "" {
+		Middlewares.Fail(c, http.StatusBadRequest, msg)
+		c.Abort()
+		return
+	}
+
+	if err := saveSmileOrder(db, userID, req.SmileIDs); err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to save smile order: "+err.Error())
+		c.Abort()
+		return
+	}
+
+	c.JSON(http.StatusOK, SmileVersionResponse{Version: currentSmilesVersion(db, userID)})
+}
+
+// validateSmileOrder returns an error message when the ids hold duplicates or a smile that is neither an admin smile
+// nor the user's own, or "".
+func validateSmileOrder(db *sql.DB, userID int, ids []int) (string, error) {
+	if len(ids) == 0 {
+		return "", nil
+	}
+	seen := make(map[int]bool, len(ids))
+	args := make([]interface{}, 0, len(ids)+1)
+	args = append(args, userID)
+	for _, id := range ids {
+		if seen[id] {
+			return fmt.Sprintf("Smile %d is listed twice", id), nil
+		}
+		seen[id] = true
+		args = append(args, id)
+	}
+
+	var count int
+	query := "SELECT COUNT(*) FROM smiles WHERE (user_id IS NULL OR user_id = ?) AND id IN (" +
+		strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + ")"
+	if err := db.QueryRow(query, args...).Scan(&count); err != nil {
+		return "", fmt.Errorf("counting ordered smiles of user %d: %w", userID, err)
+	}
+	if count != len(ids) {
+		return "Unknown smile in the order", nil
+	}
+	return "", nil
+}
+
+// saveSmileOrder rewrites the user's order rows and bumps their smiles version in one transaction.
+func saveSmileOrder(db *sql.DB, userID int, ids []int) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("starting transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec("DELETE FROM user_smile_order WHERE user_id = ?", userID); err != nil {
+		return fmt.Errorf("clearing smile order of user %d: %w", userID, err)
+	}
+	if len(ids) > 0 {
+		args := make([]interface{}, 0, len(ids)*3)
+		for position, id := range ids {
+			args = append(args, userID, id, position)
+		}
+		query := "INSERT INTO user_smile_order (user_id, smile_id, position) VALUES " +
+			strings.TrimSuffix(strings.Repeat("(?, ?, ?),", len(ids)), ",")
+		if _, err := tx.Exec(query, args...); err != nil {
+			return fmt.Errorf("inserting smile order of user %d: %w", userID, err)
+		}
+	}
+	if _, err := tx.Exec("UPDATE users SET smiles_version = smiles_version + 1 WHERE id = ?", userID); err != nil {
+		return fmt.Errorf("bumping smiles_version of user %d: %w", userID, err)
+	}
+	return tx.Commit()
 }

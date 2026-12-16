@@ -49,6 +49,7 @@ role_id,type,permission
 2,0,/image/upload
 2,0,/smile/upload
 2,0,/smile/delete/:id
+2,0,/smile/order
 2,0,/mask/:id
 2,0,/mask/create
 2,0,/mask/update/:id

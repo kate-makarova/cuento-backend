@@ -183,6 +183,9 @@ func main() {
 	optionalAuthRouter.GET("/smiles", "Get smile categories with their smiles, plus the current user's uploaded smiles", func(c *gin.Context) {
 		Controllers.GetSmileTree(c, Services.SiteFrom(c).DB)
 	})
+	optionalAuthRouter.GET("/smiles/version", "Get the version of the current user's smile tree, for client cache checks", func(c *gin.Context) {
+		Controllers.GetSmileVersion(c, Services.SiteFrom(c).DB)
+	})
 	optionalAuthRouter.GET("/global-settings", "Get all global settings", func(c *gin.Context) {
 		Controllers.GetGlobalSettings(c, Services.SiteFrom(c).DB)
 	})
@@ -905,6 +908,9 @@ func main() {
 	})
 	protectedRouter.GET("/smile/delete/:id", "Delete one of the current user's uploaded smiles", func(c *gin.Context) {
 		Controllers.DeleteUserSmile(c, Services.SiteFrom(c).DB)
+	})
+	protectedRouter.POST("/smile/order", "Save the current user's order of smiles", func(c *gin.Context) {
+		Controllers.SetSmileOrder(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.POST("/category/create", "Create a new category", func(c *gin.Context) {
 		Controllers.CreateCategory(c, Services.SiteFrom(c).DB)
