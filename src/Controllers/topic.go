@@ -6,7 +6,6 @@ import (
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -334,21 +333,14 @@ func GetPostsByTopic(c *gin.Context, db *sql.DB) {
 
 	offset := (page - 1) * postsPerPage
 
-	// 1. Get custom field columns from the config table
-	var configJSON string
-	err = db.QueryRow("SELECT config FROM custom_field_config WHERE entity_type = 'character_profile'").Scan(&configJSON)
+	// 1. Get custom field columns from the config table (legacy array or {fields, blocks, ...} format)
+	profileConfig, err := Services.GetEntityTemplateConfig("character_profile", db)
 	if err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get character profile config: "+err.Error())
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to load character profile config: "+err.Error())
 		c.Abort()
 		return
 	}
-
-	var customConfig []Entities.CustomFieldConfig
-	if err := json.Unmarshal([]byte(configJSON), &customConfig); err != nil {
-		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to parse character profile config: "+err.Error())
-		c.Abort()
-		return
-	}
+	customConfig := profileConfig.FieldConfig
 
 	currencyActive := Services.IsFeatureEnabled("currency", c)
 

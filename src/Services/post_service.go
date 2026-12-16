@@ -3,7 +3,6 @@ package Services
 import (
 	"cuento-backend/src/Entities"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -16,18 +15,11 @@ func GetPostById(id int, db *sql.DB, currencyActive bool) (*Entities.Post, error
 
 func GetPostByIdForUser(id int, userID int, db *sql.DB, currencyActive bool) (*Entities.Post, error) {
 	// 1. Get custom field columns from the config table
-	var configJSON string
-	err := db.QueryRow("SELECT config FROM custom_field_config WHERE entity_type = 'character_profile'").Scan(&configJSON)
-	if err != nil && err != sql.ErrNoRows {
-		return nil, fmt.Errorf("failed to get character profile config: %w", err)
+	profileConfig, err := GetEntityTemplateConfig("character_profile", db)
+	if err != nil {
+		return nil, fmt.Errorf("loading character profile config: %w", err)
 	}
-
-	var customConfig []Entities.CustomFieldConfig
-	if configJSON != "" {
-		if err := json.Unmarshal([]byte(configJSON), &customConfig); err != nil {
-			return nil, fmt.Errorf("failed to parse character profile config: %w", err)
-		}
-	}
+	customConfig := profileConfig.FieldConfig
 
 	var flattenedCols []string
 	for _, field := range customConfig {
