@@ -97,7 +97,36 @@ func MarkTopicPostsDeleted(db *sql.DB, topicIDs []int) (int64, error) {
 	return result.RowsAffected()
 }
 
+// CountDeletedTopics lowers the forum totals by what the deleted topics held (never below 0).
+func CountDeletedTopics(db *sql.DB, event Events.TopicsDeletedEvent) error {
+	_, err := db.Exec(`
+		UPDATE global_stats SET stat_value = GREATEST(stat_value - CASE stat_name
+			WHEN 'total_topic_number' THEN ?
+			WHEN 'total_post_number' THEN ?
+			WHEN 'total_episode_post_number' THEN ?
+			WHEN 'total_character_number' THEN ?
+			WHEN 'total_active_character_number' THEN ?
+		END, 0)
+		WHERE stat_name IN ('total_topic_number', 'total_post_number', 'total_episode_post_number', 'total_character_number', 'total_active_character_number')`,
+		len(event.TopicIDs), event.PostCount, event.EpisodePostCount, event.CharacterCount, event.ActiveCharacterCount)
+	if err != nil {
+		return fmt.Errorf("lowering forum totals for deleted topics %v: %w", event.TopicIDs, err)
+	}
+	return nil
+}
+
 func RegisterTopicEventHandlers() {
+	// Subscriber: Lower the forum totals by the deleted topics
+	Events.Subscribe(Events.TopicsDeleted, func(db *sql.DB, data Events.EventData) {
+		event, ok := data.(Events.TopicsDeletedEvent)
+		if !ok {
+			return
+		}
+		if err := CountDeletedTopics(db, event); err != nil {
+			Logging.Errorf(Services.InstanceOf(db), "Error counting deleted topics: %v", err)
+		}
+	})
+
 	// Subscriber: Soft-delete the posts of deleted topics
 	Events.Subscribe(Events.TopicsDeleted, func(db *sql.DB, data Events.EventData) {
 		event, ok := data.(Events.TopicsDeletedEvent)

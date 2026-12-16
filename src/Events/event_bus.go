@@ -178,8 +178,14 @@ type TopicsMovedEvent struct {
 }
 
 type TopicsDeletedEvent struct {
-	TopicIDs    []int
+	TopicIDs    []int // topics deleted by this call (topics that were already deleted are left out)
 	SubforumIDs []int // subforums that had topics deleted
+	// What the forum totals lose, counted before the delete: the topics' non-deleted posts
+	// (EpisodePostCount of them in scenes) and the characters whose sheets they were.
+	PostCount            int
+	EpisodePostCount     int
+	CharacterCount       int
+	ActiveCharacterCount int
 }
 
 type EpisodeTopicsDeletedEvent struct {
