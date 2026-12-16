@@ -59,6 +59,12 @@ func enableSmileUploads(t *testing.T, f *fixture, fail bool) func() []byte {
 // uploadSmile posts a multipart request to /smile/upload; nil data sends no file.
 func uploadSmile(t *testing.T, f *fixture, userID int, data []byte) *httptest.ResponseRecorder {
 	t.Helper()
+	return uploadSmileTo(t, f, "/smile/upload", userID, data)
+}
+
+// uploadSmileTo posts a multipart smile upload to path; nil data sends no file.
+func uploadSmileTo(t *testing.T, f *fixture, path string, userID int, data []byte) *httptest.ResponseRecorder {
+	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	if data != nil {
@@ -74,7 +80,7 @@ func uploadSmile(t *testing.T, f *fixture, userID int, data []byte) *httptest.Re
 		t.Fatalf("closing multipart writer: %v", err)
 	}
 
-	req := httptest.NewRequest("POST", "/smile/upload", &body)
+	req := httptest.NewRequest("POST", path, &body)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	if userID != 0 {
 		req.Header.Set("Authorization", "Bearer "+signToken(t, userID))
