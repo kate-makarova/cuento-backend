@@ -25,8 +25,8 @@ var globalStatCounts = []struct {
 	args  []interface{}
 }{
 	{"total_user_number", "SELECT COUNT(*) FROM users WHERE id > 1 AND user_status = ?", []interface{}{Entities.ActiveUser}},
-	{"total_character_number", "SELECT COUNT(*) FROM character_base", nil},
-	{"total_active_character_number", "SELECT COUNT(*) FROM character_base WHERE character_status = ?", []interface{}{Entities.ActiveCharacter}},
+	{"total_character_number", "SELECT COUNT(*) FROM character_base c LEFT JOIN topics t ON t.id = c.topic_id WHERE COALESCE(t.status, -1) != ?", []interface{}{Entities.DeletedTopic}},
+	{"total_active_character_number", "SELECT COUNT(*) FROM character_base c LEFT JOIN topics t ON t.id = c.topic_id WHERE COALESCE(t.status, -1) != ? AND c.character_status = ?", []interface{}{Entities.DeletedTopic, Entities.ActiveCharacter}},
 	{"total_episode_number", "SELECT COUNT(*) FROM episode_base e JOIN topics t ON t.id = e.topic_id WHERE t.status != ?", []interface{}{Entities.DeletedTopic}},
 	{"total_topic_number", "SELECT COUNT(*) FROM topics WHERE status != ?", []interface{}{Entities.DeletedTopic}},
 	{"total_post_number", "SELECT COUNT(*) FROM posts p JOIN topics t ON t.id = p.topic_id WHERE COALESCE(p.is_deleted, 0) != 1 AND t.status != ?", []interface{}{Entities.DeletedTopic}},

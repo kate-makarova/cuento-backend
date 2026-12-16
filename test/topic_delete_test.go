@@ -501,3 +501,157 @@ func TestDeleteTopic_PostsHiddenFromPostOnlyQueries(t *testing.T) {
 		t.Errorf("expected no live posts in deleted topic, got %d", n)
 	}
 }
+
+func (f *fixture) wantedDeleted(t *testing.T, wantedID int) bool {
+	t.Helper()
+	return f.count(t, "SELECT COALESCE(is_deleted, 0) FROM wanted_character_base WHERE id = ?", wantedID) == 1
+}
+
+func TestDeleteTopics_CountsAndWanted(t *testing.T) {
+	f := newFixture(t)
+	recordDeleteEvents(t)
+	general := f.addTopic(t, f.subA, f.member, Entities.GeneralTopic, "General")
+	f.addPost(t, general, f.member, "live")
+	gone := f.addPost(t, general, f.member, "already deleted")
+	f.exec(t, "UPDATE posts SET is_deleted = 1 WHERE id = ?", gone)
+	scene := f.addTopic(t, f.subB, f.member, Entities.EpisodeTopic, "Scene")
+	f.insert(t, "INSERT INTO episode_base (topic_id, name) VALUES (?, 'Scene')", scene)
+	f.addPost(t, scene, f.member, "scene 1")
+	f.addPost(t, scene, f.member, "scene 2")
+	_, activeSheet := f.addCharacter(t, f.subA, f.member, "Hero")
+	pending, pendingSheet := f.addCharacter(t, f.subA, f.member, "Newcomer")
+	f.exec(t, "UPDATE character_base SET character_status = ? WHERE id = ?", Entities.PendingCharacter, pending)
+	_, keptSheet := f.addCharacter(t, f.subA, f.member, "Kept")
+	wanted, wantedTopic := f.addWantedCharacter(t, f.subA, f.member, "Wanted", Entities.ActiveWantedCharacter)
+	keptWanted, _ := f.addWantedCharacter(t, f.subA, f.member, "Kept wanted", Entities.ActiveWantedCharacter)
+
+	deleted, err := Services.DeleteTopics(f.db, []int{general, scene, activeSheet, pendingSheet, wantedTopic})
+	if err != nil {
+		t.Fatalf("DeleteTopics: %v", err)
+	}
+	if deleted != 5 {
+		t.Errorf("expected 5 deleted, got %d", deleted)
+	}
+
+	topicEvents, _ := waitForDeleteEvents(1, 1)
+	if len(topicEvents) != 1 {
+		t.Fatalf("expected one TopicsDeleted event, got %+v", topicEvents)
+	}
+	e := topicEvents[0]
+	if len(e.TopicIDs) != 5 || e.PostCount != 3 || e.EpisodePostCount != 2 || e.CharacterCount != 2 || e.ActiveCharacterCount != 1 {
+		t.Errorf("expected 5 topics, 3 posts (2 scene), 2 characters (1 active), got %+v", e)
+	}
+	if !f.wantedDeleted(t, wanted) {
+		t.Errorf("wanted character %d of the deleted topic is not marked deleted", wanted)
+	}
+	if f.wantedDeleted(t, keptWanted) {
+		t.Errorf("wanted character %d of a live topic was marked deleted", keptWanted)
+	}
+	if status, _ := f.topicStatus(t, keptSheet); status != Entities.ActiveTopic {
+		t.Errorf("untouched sheet topic changed to status %d", status)
+	}
+}
+
+// Deleting a topic again used to publish its events again, so scene totals dropped twice.
+func TestDeleteTopics_SkipsAlreadyDeleted(t *testing.T) {
+	f := newFixture(t)
+	recordDeleteEvents(t)
+	scene := f.addTopic(t, f.subA, f.member, Entities.EpisodeTopic, "Scene")
+	f.insert(t, "INSERT INTO episode_base (topic_id, name) VALUES (?, 'Scene')", scene)
+	f.addPost(t, scene, f.member, "scene post")
+	if _, err := Services.DeleteTopics(f.db, []int{scene}); err != nil {
+		t.Fatalf("first DeleteTopics: %v", err)
+	}
+	waitForDeleteEvents(1, 1)
+	recordDeleteEvents(t)
+
+	deleted, err := Services.DeleteTopics(f.db, []int{scene})
+	if err != nil || deleted != 0 {
+		t.Errorf("deleting a deleted topic again: expected 0 and no error, got %d, %v", deleted, err)
+	}
+	live := f.addTopic(t, f.subB, f.member, Entities.GeneralTopic, "Live")
+	f.addPost(t, live, f.member, "chat")
+	deleted, err = Services.DeleteTopics(f.db, []int{scene, live})
+	if err != nil || deleted != 1 {
+		t.Errorf("mixed delete: expected 1 and no error, got %d, %v", deleted, err)
+	}
+
+	topicEvents, episodeEvents := waitForDeleteEvents(1, 0)
+	if len(topicEvents) != 1 || len(topicEvents[0].TopicIDs) != 1 || topicEvents[0].TopicIDs[0] != live || topicEvents[0].PostCount != 1 {
+		t.Errorf("expected one TopicsDeleted event for topic %d with 1 post, got %+v", live, topicEvents)
+	}
+	if len(episodeEvents) != 0 {
+		t.Errorf("expected no EpisodeTopicsDeleted for the already deleted scene, got %+v", episodeEvents)
+	}
+}
+
+func TestCountDeletedTopics(t *testing.T) {
+	stats := []string{"total_topic_number", "total_post_number", "total_episode_post_number", "total_character_number", "total_active_character_number"}
+	tests := []struct {
+		name  string
+		start int
+		event Events.TopicsDeletedEvent
+		want  map[string]int
+	}{
+		{
+			"lowers every total",
+			10,
+			Events.TopicsDeletedEvent{TopicIDs: []int{1, 2, 3}, PostCount: 5, EpisodePostCount: 2, CharacterCount: 2, ActiveCharacterCount: 1},
+			map[string]int{"total_topic_number": 7, "total_post_number": 5, "total_episode_post_number": 8, "total_character_number": 8, "total_active_character_number": 9},
+		},
+		{
+			"never below zero",
+			1,
+			Events.TopicsDeletedEvent{TopicIDs: []int{1, 2}, PostCount: 4, EpisodePostCount: 3, CharacterCount: 2, ActiveCharacterCount: 2},
+			map[string]int{"total_topic_number": 0, "total_post_number": 0, "total_episode_post_number": 0, "total_character_number": 0, "total_active_character_number": 0},
+		},
+		{
+			"nothing to lower",
+			4,
+			Events.TopicsDeletedEvent{TopicIDs: []int{1}},
+			map[string]int{"total_topic_number": 3, "total_post_number": 4, "total_episode_post_number": 4, "total_character_number": 4, "total_active_character_number": 4},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			for _, name := range stats {
+				f.exec(t, "INSERT INTO global_stats (stat_name, stat_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE stat_value = VALUES(stat_value)", name, tt.start)
+			}
+			f.exec(t, "INSERT INTO global_stats (stat_name, stat_value) VALUES ('total_user_number', 50) ON DUPLICATE KEY UPDATE stat_value = 50")
+
+			if err := EventHandlers.CountDeletedTopics(f.db, tt.event); err != nil {
+				t.Fatalf("CountDeletedTopics: %v", err)
+			}
+			for name, want := range tt.want {
+				if got := f.globalStat(t, name); got != want {
+					t.Errorf("%s = %d, want %d", name, got, want)
+				}
+			}
+			if got := f.globalStat(t, "total_user_number"); got != 50 {
+				t.Errorf("total_user_number changed to %d", got)
+			}
+		})
+	}
+}
+
+func TestGetWantedFactionTree_HidesDeletedWantedTopics(t *testing.T) {
+	f := newFixture(t)
+	faction := f.addFaction(t, "Guild", nil, 0, nil)
+	wanted, wantedTopic := f.addWantedCharacter(t, f.subA, f.member, "Wanted", Entities.ActiveWantedCharacter)
+	claim := f.insert(t, "INSERT INTO character_claim (name, is_claimed) VALUES ('Wanted', false)")
+	f.exec(t, "INSERT INTO character_claim_faction (character_claim_id, faction_id) VALUES (?, ?)", claim, faction)
+	f.exec(t, "UPDATE wanted_character_base SET character_claim_id = ? WHERE id = ?", claim, wanted)
+
+	tree, err := Services.GetWantedFactionTree(f.db)
+	if err != nil || len(tree) != 1 || tree[0].Id != faction {
+		t.Fatalf("before delete: expected faction %d, got %+v, %v", faction, tree, err)
+	}
+	if _, err := Services.DeleteTopics(f.db, []int{wantedTopic}); err != nil {
+		t.Fatalf("DeleteTopics: %v", err)
+	}
+	tree, err = Services.GetWantedFactionTree(f.db)
+	if err != nil || len(tree) != 0 {
+		t.Errorf("after delete: expected no factions, got %+v, %v", tree, err)
+	}
+}

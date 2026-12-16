@@ -16,7 +16,7 @@ func statValue(t *testing.T, f *fixture, name string) int {
 }
 
 // newRecountFixture builds a forum whose stored totals are all wrong:
-// 4 active users + 1 banned, 3 characters (2 active), 1 live and 1 deleted scene,
+// 4 active users + 1 banned, 3 characters (2 active) + 1 with a deleted sheet, 1 live and 1 deleted scene,
 // live/deleted topics and posts.
 func newRecountFixture(t *testing.T) *fixture {
 	t.Helper()
@@ -28,6 +28,8 @@ func newRecountFixture(t *testing.T) *fixture {
 	f.addCharacter(t, f.subA, f.admin, "Villain")
 	retired, _ := f.addCharacter(t, f.subA, f.member, "Retired")
 	f.exec(t, "UPDATE character_base SET character_status = ? WHERE id = ?", Entities.InactiveCharacter, retired)
+	_, deletedSheet := f.addCharacter(t, f.subA, f.member, "Deleted") // active, but its sheet topic is deleted
+	f.exec(t, "UPDATE topics SET status = ? WHERE id = ?", Entities.DeletedTopic, deletedSheet)
 
 	scene := f.addTopic(t, f.subA, f.member, Entities.EpisodeTopic, "Scene")
 	f.exec(t, "INSERT INTO episode_base (topic_id, name) VALUES (?, 'Scene')", scene)
