@@ -422,6 +422,7 @@ export const TRANSLATIONS_RU = {
   "rating.S1": "Мягкие сексуальные намёки и отсылки разрешены.",
   "rating.S2": "Сексуальный контент разрешён с некоторыми ограничениями.",
   "rating.S3": "Сексуальный контент может быть описан в деталях.",
+  "reactionChips.whoReacted": "Кто отреагировал",
   "notifications.accountUpdates": "Обновления аккаунта",
   "notifications.aiMessage": "У вас сообщение от ИИ",
   "notifications.announcements": "Объявления",

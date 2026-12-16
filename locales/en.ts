@@ -1380,6 +1380,7 @@ export const TRANSLATIONS_EN = {
   "rating.language": "Language",
   "rating.sexContent": "Sexual Content",
   "rating.violence": "Violence",
+  "reactionChips.whoReacted": "Who reacted",
   "recentlyActive.activeCharacters": "Active in 24 hours characters",
   "recentlyActive.activeUsers": "Active in 24 hours users",
   "recentlyActive.characters": "Characters",
