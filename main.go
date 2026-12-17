@@ -351,6 +351,15 @@ func main() {
 	authOnlyRouter.POST("/admin/backup/restore", "Restore the database from an uploaded SQL file", func(c *gin.Context) {
 		Controllers.RestoreDB(c)
 	})
+	authOnlyRouter.GET("/admin/backup/files", "Get the state of the forum files archive", func(c *gin.Context) {
+		Controllers.GetFilesArchiveStatus(c)
+	})
+	authOnlyRouter.POST("/admin/backup/files", "Generate a new archive of the forum files, replacing the stored one", func(c *gin.Context) {
+		Controllers.GenerateFilesArchive(c)
+	})
+	authOnlyRouter.GET("/admin/backup/files/download", "Download the stored archive of the forum files", func(c *gin.Context) {
+		Controllers.DownloadFilesArchive(c)
+	})
 	authOnlyRouter.GET("/admin/backup/gdrive", "Get Google Drive backup settings and backup list", func(c *gin.Context) {
 		Controllers.GetGDriveBackupSettings(c, Services.SiteFrom(c).DB)
 	})
@@ -1519,6 +1528,8 @@ func startSite(site *Services.Site) {
 		Logging.Errorf(site.Name, "grouping custom template versions: %v", err)
 	}
 	site.Start()
+	// Before serving: a files archive interrupted by a restart can never complete.
+	Services.RemovePartialFilesArchive(site)
 
 	// Backfill absence_timer_start for any active characters that don't have an entry yet.
 	site.Go(func(context.Context) { Services.InitializeAbsenceTimerStart(db) })
