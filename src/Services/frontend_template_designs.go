@@ -288,10 +288,14 @@ func InitCustomTemplateDesigns(db *sql.DB) error {
 	} else if n == 0 {
 		return nil // nothing to group
 	}
+	// The explicit COLLATE lets the join work when the two tables' collations differ, as in
+	// imported forums whose old tables keep theirs while newer tables take the database default.
 	if _, err := tx.Exec(`
 		UPDATE custom_templates t
 		JOIN custom_template_designs d
-		  ON d.template_file_name = t.template_file_name AND d.name = t.name AND d.id > ?
+		  ON d.template_file_name = t.template_file_name COLLATE utf8mb4_unicode_ci
+		 AND d.name = t.name COLLATE utf8mb4_unicode_ci
+		 AND d.id > ?
 		SET t.design_id = d.id
 		WHERE t.design_id IS NULL`, lastDesignID); err != nil {
 		return fmt.Errorf("linking ungrouped templates to designs: %w", err)

@@ -431,3 +431,37 @@ func TestInitCustomTemplateDesigns_GroupsLegacyVersionsByName(t *testing.T) {
 		t.Errorf("a second run must change nothing, templates %d -> %d", designs, again)
 	}
 }
+
+// Forums imported from a self-hosted server keep their tables' collation while tables added
+// later take the database default, so the two tables the grouping joins can differ.
+func TestInitCustomTemplateDesigns_MixedCollations(t *testing.T) {
+	tests := []struct {
+		name, templatesCollation, designsCollation string
+	}{
+		{"same collation", "utf8mb4_unicode_ci", "utf8mb4_unicode_ci"},
+		{"imported templates, new designs table", "utf8mb4_general_ci", "utf8mb4_unicode_ci"},
+		{"new templates table, imported designs", "utf8mb4_unicode_ci", "utf8mb4_general_ci"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newTemplateFixture(t)
+			for table, collation := range map[string]string{"custom_templates": tt.templatesCollation, "custom_template_designs": tt.designsCollation} {
+				if _, err := f.db.Exec("ALTER TABLE " + table + " CONVERT TO CHARACTER SET utf8mb4 COLLATE " + collation); err != nil {
+					t.Fatalf("converting %s: %v", table, err)
+				}
+			}
+			version := f.addTemplateVersion(t, headerTemplate, "Winter", "<div>w</div>", true)
+
+			if err := Services.InitCustomTemplateDesigns(f.db); err != nil {
+				t.Fatalf("InitCustomTemplateDesigns: %v", err)
+			}
+			var designName string
+			if err := f.db.QueryRow(`SELECT d.name FROM custom_templates v JOIN custom_template_designs d ON d.id = v.design_id WHERE v.id = ?`, version).Scan(&designName); err != nil {
+				t.Fatalf("version %d was not grouped: %v", version, err)
+			}
+			if designName != "Winter" {
+				t.Errorf("design name = %q, want Winter", designName)
+			}
+		})
+	}
+}
