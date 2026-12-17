@@ -53,6 +53,7 @@ type Site struct {
 	locales           localeCache
 	healthSubscribers healthSubscriberSet
 	aiQueueWake       chan struct{}
+	filesArchive      filesArchiveJob
 }
 
 // SiteConfig holds what differs between sites; NewSite builds the rest.

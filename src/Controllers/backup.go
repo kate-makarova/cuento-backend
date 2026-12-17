@@ -209,3 +209,76 @@ func TriggerGDriveBackup(c *gin.Context, db *sql.DB) {
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Backup completed"})
 }
+
+type FilesArchiveStatusResponse struct {
+	Exists    bool   `json:"exists"`
+	Running   bool   `json:"running"`
+	CreatedAt string `json:"created_at,omitempty"`
+	// FileName is what the download is saved as.
+	FileName  string `json:"file_name,omitempty"`
+	SizeBytes int64  `json:"size_bytes"`
+	Stale     bool   `json:"stale"`
+	Error     string `json:"error,omitempty"`
+}
+
+// GetFilesArchiveStatus describes the stored archive of the forum's files and its generation.
+func GetFilesArchiveStatus(c *gin.Context) {
+	if !Services.IsSuperuser(c) {
+		Middlewares.Fail(c, http.StatusForbidden, "Forbidden")
+		return
+	}
+	status, err := Services.GetFilesArchiveStatus(Services.SiteFrom(c))
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	resp := FilesArchiveStatusResponse{
+		Exists:    status.Exists,
+		Running:   status.Running,
+		SizeBytes: status.SizeBytes,
+		Stale:     status.Stale,
+		Error:     status.Error,
+	}
+	if status.Exists {
+		resp.CreatedAt = Services.LocalizeTime(c, status.CreatedAt)
+		resp.FileName = filesArchiveFileName(status.CreatedAt)
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// GenerateFilesArchive starts making a new archive of the forum's files, which replaces the
+// stored one when complete.
+func GenerateFilesArchive(c *gin.Context) {
+	if !Services.IsSuperuser(c) {
+		Middlewares.Fail(c, http.StatusForbidden, "Forbidden")
+		return
+	}
+	if err := Services.StartFilesArchive(Services.SiteFrom(c)); err != nil {
+		Middlewares.Fail(c, http.StatusConflict, err.Error())
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"message": "Generating files archive"})
+}
+
+// DownloadFilesArchive sends the stored archive of the forum's files.
+func DownloadFilesArchive(c *gin.Context) {
+	if !Services.IsSuperuser(c) {
+		Middlewares.Fail(c, http.StatusForbidden, "Forbidden")
+		return
+	}
+	site := Services.SiteFrom(c)
+	status, err := Services.GetFilesArchiveStatus(site)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !status.Exists {
+		Middlewares.Fail(c, http.StatusNotFound, "No files archive has been generated yet")
+		return
+	}
+	c.FileAttachment(site.FilesArchivePath(), filesArchiveFileName(status.CreatedAt))
+}
+
+func filesArchiveFileName(created time.Time) string {
+	return "files_" + created.UTC().Format("2006-01-02_15-04-05") + ".tar.gz"
+}

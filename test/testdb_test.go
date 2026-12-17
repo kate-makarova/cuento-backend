@@ -352,6 +352,9 @@ func newTestRouter(db *sql.DB) *gin.Engine {
 	authOnly := r.Group("/")
 	authOnly.Use(Middlewares.AuthMiddleware(), Middlewares.UserLocaleMiddleware())
 	Router.ApplyAuthOnly(Router.NewCustomRouter(authOnly))
+	authOnly.GET("/admin/backup/files", Controllers.GetFilesArchiveStatus)
+	authOnly.POST("/admin/backup/files", Controllers.GenerateFilesArchive)
+	authOnly.GET("/admin/backup/files/download", Controllers.DownloadFilesArchive)
 
 	optional := r.Group("/")
 	optional.Use(Middlewares.OptionalAuthMiddleware(), Middlewares.UserLocaleMiddleware())
