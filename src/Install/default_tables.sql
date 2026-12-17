@@ -1610,3 +1610,6 @@ ALTER TABLE direct_chat_messages
     ADD CONSTRAINT fk_dcm_author_key   foreign key (author_key_id)   references public_keys (id) on delete set null;
 ALTER TABLE direct_chat_messages
     ADD CONSTRAINT fk_dcm_receiver_key foreign key (receiver_key_id) references public_keys (id) on delete set null;
+
+CREATE INDEX IF NOT EXISTS idx_direct_chat_messages_chat_date
+    ON direct_chat_messages (chat_id, date_send);

@@ -5,6 +5,7 @@ import (
 	"cuento-backend/src/Middlewares"
 	"cuento-backend/src/Services"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -683,6 +684,8 @@ type DirectChatListItem struct {
 	Username         string     `json:"username"`
 	UnreadCount      *int       `json:"unread_count"`
 	BlockedSinceDate *time.Time `json:"chat_blocked_since_date"`
+	LastMessageDate          *time.Time `json:"-"`
+	LastMessageDateLocalized *string    `json:"last_message_date_localized"`
 }
 
 func GetDirectChatList(c *gin.Context, db *sql.DB) {
@@ -693,30 +696,55 @@ func GetDirectChatList(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	rows, err := db.Query(`
-		SELECT dcu.direct_chat_id, u.id, u.username, dcu.unread_count, dcu.chat_blocked_since_date
-		FROM direct_chat_users dcu
-		JOIN direct_chat_users dcu_other ON dcu_other.direct_chat_id = dcu.direct_chat_id AND dcu_other.user_id != dcu.user_id
-		JOIN users u ON u.id = dcu_other.user_id
-		WHERE dcu.user_id = ?
-	`, userID)
+	chats, err := loadDirectChatList(db, userID)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to get chat list: "+err.Error())
 		c.Abort()
 		return
+	}
+	for i := range chats {
+		if chats[i].LastMessageDate != nil {
+			s := Services.LocalizeTime(c, *chats[i].LastMessageDate)
+			chats[i].LastMessageDateLocalized = &s
+		}
+	}
+
+	c.JSON(http.StatusOK, chats)
+}
+
+// loadDirectChatList returns the user's chats, most recent message first. Messages sent after
+// the user blocked a chat are hidden from them, so they don't count towards its latest date.
+func loadDirectChatList(db *sql.DB, userID int) ([]DirectChatListItem, error) {
+	rows, err := db.Query(`
+		SELECT dcu.direct_chat_id, u.id, u.username, dcu.unread_count, dcu.chat_blocked_since_date,
+		       MAX(m.date_send) AS last_message_date
+		FROM direct_chat_users dcu
+		JOIN direct_chats dc ON dc.id = dcu.direct_chat_id
+		JOIN direct_chat_users dcu_other ON dcu_other.direct_chat_id = dcu.direct_chat_id AND dcu_other.user_id != dcu.user_id
+		JOIN users u ON u.id = dcu_other.user_id
+		LEFT JOIN direct_chat_messages m ON m.chat_id = dcu.direct_chat_id
+			AND (dcu.chat_blocked_since_date IS NULL OR m.date_send <= dcu.chat_blocked_since_date)
+		WHERE dcu.user_id = ?
+		GROUP BY dcu.direct_chat_id, u.id, u.username, dcu.unread_count, dcu.chat_blocked_since_date, dc.start_date
+		ORDER BY COALESCE(MAX(m.date_send), dc.start_date) DESC, dcu.direct_chat_id DESC
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("querying direct chats of user %d: %w", userID, err)
 	}
 	defer rows.Close()
 
 	chats := []DirectChatListItem{}
 	for rows.Next() {
 		var item DirectChatListItem
-		if err := rows.Scan(&item.ChatID, &item.UserId, &item.Username, &item.UnreadCount, &item.BlockedSinceDate); err != nil {
-			continue
+		if err := rows.Scan(&item.ChatID, &item.UserId, &item.Username, &item.UnreadCount, &item.BlockedSinceDate, &item.LastMessageDate); err != nil {
+			return nil, fmt.Errorf("scanning direct chat of user %d: %w", userID, err)
 		}
 		chats = append(chats, item)
 	}
-
-	c.JSON(http.StatusOK, chats)
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating direct chats of user %d: %w", userID, err)
+	}
+	return chats, nil
 }
 
 func BlockDirectChat(c *gin.Context, db *sql.DB) {
