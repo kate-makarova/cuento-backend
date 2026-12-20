@@ -1125,6 +1125,18 @@ type UpdateEpisodeStatusRequest struct {
 	Status *Entities.EpisodeStatus `json:"status" binding:"required"`
 }
 
+// isEpisodeParticipant reports whether one of the user's characters takes part in the episode.
+func isEpisodeParticipant(db *sql.DB, episodeID, userID int) (bool, error) {
+	var count int
+	if err := db.QueryRow(
+		"SELECT COUNT(*) FROM episode_character ec JOIN character_base cb ON ec.character_id = cb.id WHERE ec.episode_id = ? AND cb.user_id = ?",
+		episodeID, userID,
+	).Scan(&count); err != nil {
+		return false, fmt.Errorf("checking participants of episode %d: %w", episodeID, err)
+	}
+	return count > 0, nil
+}
+
 func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 	userID := Services.GetUserIdFromContext(c)
 	id, err := strconv.Atoi(c.Param("id"))
@@ -1147,14 +1159,17 @@ func UpdateEpisodeStatus(c *gin.Context, db *sql.DB) {
 		return
 	}
 
-	var participantCount int
-	if err := db.QueryRow(
-		"SELECT COUNT(*) FROM episode_character ec JOIN character_base cb ON ec.character_id = cb.id WHERE ec.episode_id = ? AND cb.user_id = ?",
-		id, userID,
-	).Scan(&participantCount); err != nil || participantCount == 0 {
-		Middlewares.Fail(c, http.StatusForbidden, "You are not a participant of this scene")
+	isParticipant, err := isEpisodeParticipant(db, id, userID)
+	if err != nil {
+		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to check scene participants")
 		c.Abort()
 		return
+	}
+	// Participants may always change the status; anyone else needs the change_status right.
+	if !isParticipant {
+		if _, ok := requireEntityAction(c, db, Services.EntityEpisode, id, Services.ActionChangeStatus); !ok {
+			return
+		}
 	}
 
 	topicStatus := Entities.ActiveTopic
