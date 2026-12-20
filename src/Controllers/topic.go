@@ -939,8 +939,9 @@ func topicEntity(topic *Entities.Topic) (entityType string, id int, editAction s
 }
 
 // fillTopicEntityAccess replaces the subforum edit flag of a topic backed by an entity with the
-// entity's own rights, and says whether the viewer may manage access to it. Read access to the
-// subforum was checked by the caller. A failed check leaves both flags off and is logged.
+// entity's own rights, and says whether the viewer may manage access to it and, for a scene,
+// change its status. Read access to the subforum was checked by the caller. A failed check leaves
+// the flags off and is logged.
 func fillTopicEntityAccess(topic *Entities.Topic, userID int, db *sql.DB) {
 	entityType, id, editAction := topicEntity(topic)
 	if entityType == "" {
@@ -965,6 +966,23 @@ func fillTopicEntityAccess(topic *Entities.Topic, userID int, db *sql.DB) {
 	}
 	canEdit = rights.Can(editAction, id, ref.OwnerID)
 	access.CanManageAccess = rights.Can(Services.ActionManageAccess, id, ref.OwnerID)
+	if entityType == Services.EntityEpisode {
+		access.CanChangeStatus = canChangeEpisodeStatus(db, id, userID, rights.Can(Services.ActionChangeStatus, id, ref.OwnerID))
+	}
+}
+
+// canChangeEpisodeStatus mirrors UpdateEpisodeStatus: participants always may, anyone else needs
+// the change_status right. A failed participant check falls back to the right and is logged.
+func canChangeEpisodeStatus(db *sql.DB, episodeID, userID int, hasRight bool) bool {
+	if hasRight {
+		return true
+	}
+	isParticipant, err := isEpisodeParticipant(db, episodeID, userID)
+	if err != nil {
+		Services.LogDBError(db, "checking scene participants", err)
+		return false
+	}
+	return isParticipant
 }
 
 func CreatePost(c *gin.Context, db *sql.DB) {
