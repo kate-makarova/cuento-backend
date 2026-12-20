@@ -768,7 +768,7 @@ func main() {
 	protectedRouter.POST("/episode/deactivate/:id", "Deactivate an episode", func(c *gin.Context) {
 		Controllers.DeactivateEpisode(c, Services.SiteFrom(c).DB)
 	})
-	protectedRouter.POST("/episode/:id/status", "Update episode status (participants only)", func(c *gin.Context) {
+	protectedRouter.POST("/episode/:id/status", "Update episode status (participants or change_status right)", func(c *gin.Context) {
 		Controllers.UpdateEpisodeStatus(c, Services.SiteFrom(c).DB)
 	})
 	protectedRouter.GET("/episode/:id/my-custom-avatars", "Get custom avatars for the current user's characters in an episode", func(c *gin.Context) {

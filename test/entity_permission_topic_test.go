@@ -120,6 +120,33 @@ func TestTopicEntityStatusChange_Access(t *testing.T) {
 	runTopicEntityCases(t, episodeKind, "/episode/deactivate/%d", nil, cases)
 }
 
+// The status picker in the scene header: participants may change it, and so may anyone holding
+// change_status on the scene (e.g. admins), without being a participant.
+func TestUpdateEpisodeStatus_Access(t *testing.T) {
+	body := map[string]int{"status": int(Entities.InactiveEpisode)}
+	participant := func(t *testing.T, f *fixture, _ topicEntityKind, episodeID int) int {
+		id := f.addUser(t, "participant", roleUser)
+		characterID, _ := f.addCharacter(t, f.subA, id, "Participant")
+		f.exec(t, "INSERT INTO episode_character (episode_id, character_id) VALUES (?, ?)", episodeID, characterID)
+		return id
+	}
+	cases := append(topicEntityAccessCases(Services.ActionChangeStatus, http.StatusOK),
+		topicEntityCase{"participant without a grant", func(f *fixture) int { return f.subA }, participant, http.StatusOK})
+	runTopicEntityCases(t, episodeKind, "/episode/%d/status", body, cases)
+}
+
+func TestUpdateEpisodeStatus_AdminActivatesInactiveScene(t *testing.T) {
+	f := newFixture(t)
+	episodeID := episodeKind.add(t, f, f.subA, f.member)
+	f.exec(t, "UPDATE episode_base SET episode_status = ? WHERE id = ?", Entities.InactiveEpisode, episodeID)
+
+	w := f.do(t, "POST", fmt.Sprintf("/episode/%d/status", episodeID), f.admin, map[string]int{"status": int(Entities.ActiveEpisode)})
+	expectStatus(t, w, http.StatusOK)
+	if got := f.queryInt(t, "SELECT episode_status FROM episode_base WHERE id = ?", episodeID); got != int(Entities.ActiveEpisode) {
+		t.Errorf("episode_status = %d, want %d", got, Entities.ActiveEpisode)
+	}
+}
+
 func TestCharacterAccept_Access(t *testing.T) {
 	// Owners may not accept their own characters by default.
 	cases := topicEntityAccessCases(Services.ActionAccept, http.StatusForbidden)
