@@ -66,6 +66,14 @@ func otherMemberCaller(t *testing.T, f *fixture, _ topicEntityKind, _ int) int {
 	return f.addUser(t, "other", roleUser)
 }
 
+// participantCaller returns a member with no grant whose character takes part in the scene.
+func participantCaller(t *testing.T, f *fixture, _ topicEntityKind, episodeID int) int {
+	id := f.addUser(t, "participant", roleUser)
+	characterID, _ := f.addCharacter(t, f.subA, id, "Participant")
+	f.exec(t, "INSERT INTO episode_character (episode_id, character_id) VALUES (?, ?)", episodeID, characterID)
+	return id
+}
+
 // grantedCaller returns a caller holding a one-off grant of action on the entity.
 func grantedCaller(action string, roles ...int) func(t *testing.T, f *fixture, kind topicEntityKind, entityID int) int {
 	return func(t *testing.T, f *fixture, kind topicEntityKind, entityID int) int {
@@ -124,14 +132,8 @@ func TestTopicEntityStatusChange_Access(t *testing.T) {
 // change_status on the scene (e.g. admins), without being a participant.
 func TestUpdateEpisodeStatus_Access(t *testing.T) {
 	body := map[string]int{"status": int(Entities.InactiveEpisode)}
-	participant := func(t *testing.T, f *fixture, _ topicEntityKind, episodeID int) int {
-		id := f.addUser(t, "participant", roleUser)
-		characterID, _ := f.addCharacter(t, f.subA, id, "Participant")
-		f.exec(t, "INSERT INTO episode_character (episode_id, character_id) VALUES (?, ?)", episodeID, characterID)
-		return id
-	}
 	cases := append(topicEntityAccessCases(Services.ActionChangeStatus, http.StatusOK),
-		topicEntityCase{"participant without a grant", func(f *fixture) int { return f.subA }, participant, http.StatusOK})
+		topicEntityCase{"participant without a grant", func(f *fixture) int { return f.subA }, participantCaller, http.StatusOK})
 	runTopicEntityCases(t, episodeKind, "/episode/%d/status", body, cases)
 }
 
@@ -188,7 +190,7 @@ func TestTopicEntity_NotFound(t *testing.T) {
 
 func TestGetTopic_EntityAccess(t *testing.T) {
 	type topicFlags struct {
-		canEdit, canManageAccess, hasAccess bool
+		canEdit, canManageAccess, hasAccess, canChangeStatus bool
 	}
 	tests := []struct {
 		name   string
@@ -196,16 +198,23 @@ func TestGetTopic_EntityAccess(t *testing.T) {
 		caller func(t *testing.T, f *fixture, kind topicEntityKind, entityID int) int
 		want   topicFlags
 	}{
-		{"character owner", characterKind, memberCaller, topicFlags{true, true, true}},
-		{"character, another member", characterKind, otherMemberCaller, topicFlags{false, false, true}},
-		{"character, anonymous", characterKind, func(*testing.T, *fixture, topicEntityKind, int) int { return 0 }, topicFlags{false, false, true}},
-		{"character, admin", characterKind, adminCaller, topicFlags{true, true, true}},
-		{"character, member granted edit_sheet", characterKind, grantedCaller(Services.ActionEditSheet, roleUser), topicFlags{true, false, true}},
-		{"character, member granted manage_access", characterKind, grantedCaller(Services.ActionManageAccess, roleUser), topicFlags{false, true, true}},
-		{"wanted character owner", wantedKind, memberCaller, topicFlags{true, true, true}},
-		{"wanted character, member granted edit", wantedKind, grantedCaller(Services.ActionEdit, roleUser), topicFlags{true, false, true}},
-		{"scene owner", episodeKind, memberCaller, topicFlags{true, true, true}},
-		{"scene, another member", episodeKind, otherMemberCaller, topicFlags{false, false, true}},
+		{"character owner", characterKind, memberCaller, topicFlags{true, true, true, false}},
+		{"character, another member", characterKind, otherMemberCaller, topicFlags{false, false, true, false}},
+		{"character, anonymous", characterKind, func(*testing.T, *fixture, topicEntityKind, int) int { return 0 }, topicFlags{false, false, true, false}},
+		{"character, admin", characterKind, adminCaller, topicFlags{true, true, true, false}},
+		{"character, member granted edit_sheet", characterKind, grantedCaller(Services.ActionEditSheet, roleUser), topicFlags{true, false, true, false}},
+		{"character, member granted manage_access", characterKind, grantedCaller(Services.ActionManageAccess, roleUser), topicFlags{false, true, true, false}},
+		// change_status on a character is no scene status: the flag stays off outside scenes.
+		{"character, member granted change_status", characterKind, grantedCaller(Services.ActionChangeStatus, roleUser), topicFlags{false, false, true, false}},
+		{"wanted character owner", wantedKind, memberCaller, topicFlags{true, true, true, false}},
+		{"wanted character, member granted edit", wantedKind, grantedCaller(Services.ActionEdit, roleUser), topicFlags{true, false, true, false}},
+		{"scene owner", episodeKind, memberCaller, topicFlags{true, true, true, true}},
+		{"scene, another member", episodeKind, otherMemberCaller, topicFlags{false, false, true, false}},
+		{"scene, anonymous", episodeKind, func(*testing.T, *fixture, topicEntityKind, int) int { return 0 }, topicFlags{false, false, true, false}},
+		{"scene, participant without a grant", episodeKind, participantCaller, topicFlags{false, false, true, true}},
+		{"scene, member granted change_status", episodeKind, grantedCaller(Services.ActionChangeStatus, roleUser), topicFlags{false, false, true, true}},
+		{"scene, member granted edit_header", episodeKind, grantedCaller(Services.ActionEditHeader, roleUser), topicFlags{true, false, true, false}},
+		{"scene, admin", episodeKind, adminCaller, topicFlags{true, true, true, true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -223,7 +232,8 @@ func TestGetTopic_EntityAccess(t *testing.T) {
 			}
 
 			got := getTopicAccess(t, f, topicID, caller)
-			flags := topicFlags{got.CanEdit != nil && *got.CanEdit, got.EntityAccess != nil && got.EntityAccess.CanManageAccess, got.EntityAccess != nil}
+			flags := topicFlags{got.CanEdit != nil && *got.CanEdit, got.EntityAccess != nil && got.EntityAccess.CanManageAccess, got.EntityAccess != nil,
+				got.EntityAccess != nil && got.EntityAccess.CanChangeStatus}
 			if flags != tt.want {
 				t.Errorf("flags = %+v, want %+v", flags, tt.want)
 			}
