@@ -201,3 +201,42 @@ func TestGetArchivingWarnings_Immunity(t *testing.T) {
 		}
 	}
 }
+
+// A character past its archival day stays active only while an immunity is active, so the page
+// must judge it by the immunity active now, not by the one that covered the archival day.
+func TestGetArchivingWarnings_Overdue(t *testing.T) {
+	f := newFixture(t)
+	enableArchiving(t, f)
+	// Archival day was 8 days ago; immunities chained since, the next one already booked.
+	chained := addTimedCharacter(t, f, f.member, "Chained", archivingDays+8, 0)
+	addImmunity(t, f, chained, -8, -6)
+	addImmunity(t, f, chained, -2, 0)
+	addImmunity(t, f, chained, 1, 7)
+	// Archival day was 2 days ago and no immunity: waiting for the next archiving run.
+	unprotected := addTimedCharacter(t, f, f.member, "Unprotected", archivingDays+2, 0)
+
+	w := f.do(t, "GET", "/characters/archiving-warnings", f.member, nil)
+	expectStatus(t, w, http.StatusOK)
+
+	var items []Controllers.ArchivingWarningItem
+	if err := json.Unmarshal(w.Body.Bytes(), &items); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	daysLeft := map[int][]int{}
+	for _, it := range items {
+		daysLeft[it.Id] = append(daysLeft[it.Id], it.DaysLeft)
+	}
+	for _, c := range []struct {
+		name string
+		id   int
+		want []int
+	}{
+		{"chained immunity: only the expiry row", chained, []int{7}},
+		{"no immunity: overdue row", unprotected, []int{-2}},
+	} {
+		got := daysLeft[c.id]
+		if len(got) != len(c.want) || (len(got) > 0 && got[0] != c.want[0]) {
+			t.Errorf("%s: expected days_left %v, got %v", c.name, c.want, got)
+		}
+	}
+}

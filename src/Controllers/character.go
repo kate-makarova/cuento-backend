@@ -2435,7 +2435,8 @@ func GetArchivingWarnings(c *gin.Context, db *sql.DB) {
 				AND au.absence_start_date <= NOW() AND au.absence_end_date >= NOW() AND au.is_deleted = 0
 			LEFT JOIN auto_archiving_immunity aai ON aai.character_id = cb.id
 				AND aai.end_date >= NOW()
-				AND aai.start_date <= DATE_ADD(ats.start_date, INTERVAL ? + ats.extra_days DAY)
+				-- Covers the archival day, or, once that day has passed, is active now (as the archiver checks).
+				AND aai.start_date <= GREATEST(DATE_ADD(ats.start_date, INTERVAL ? + ats.extra_days DAY), NOW())
 			WHERE cb.character_status = ?
 			AND u.user_status = ?
 			AND DATEDIFF(NOW(), ats.start_date) - ats.extra_days >= ?
