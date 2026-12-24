@@ -41,6 +41,18 @@ func parseDateRange(c *gin.Context) (dateFrom, dateTo time.Time, ok bool) {
 	return
 }
 
+// lastEpisodeStatusChanges selects each episode's last status change in a date range (binds: from, to),
+// so an episode that was finished or archived and then reopened in the range is not counted.
+const lastEpisodeStatusChanges = `
+	SELECT tal.topic_id, tal.new_state
+	FROM topic_activity_log tal
+	JOIN (
+		SELECT MAX(id) AS id
+		FROM topic_activity_log
+		WHERE event = 'episode_status_changed' AND date BETWEEN ? AND ?
+		GROUP BY topic_id
+	) latest ON latest.id = tal.id`
+
 type OverallStatsResponse struct {
 	CreatedEpisodes         int `json:"created_episodes"`
 	FinishedEpisodes        int `json:"finished_episodes"`
@@ -67,20 +79,10 @@ func GetOverallStats(c *gin.Context, db *sql.DB) {
 	}
 
 	if err := db.QueryRow(`
-		SELECT COUNT(DISTINCT topic_id) FROM topic_activity_log
-		WHERE event = 'episode_status_changed'
-		  AND new_state = ?
-		  AND date BETWEEN ? AND ?
-	`, int(Entities.FinishedEpisode), dateFrom, dateTo).Scan(&stats.FinishedEpisodes); err != nil {
-		Services.LogDBError(db, "querying topic_activity_log", err)
-	}
-
-	if err := db.QueryRow(`
-		SELECT COUNT(DISTINCT topic_id) FROM topic_activity_log
-		WHERE event = 'episode_status_changed'
-		  AND new_state = ?
-		  AND date BETWEEN ? AND ?
-	`, int(Entities.InactiveEpisode), dateFrom, dateTo).Scan(&stats.InactivatedEpisodes); err != nil {
+		SELECT COALESCE(SUM(new_state = ?), 0), COALESCE(SUM(new_state = ?), 0)
+		FROM (`+lastEpisodeStatusChanges+`) changes
+	`, int(Entities.FinishedEpisode), int(Entities.InactiveEpisode), dateFrom, dateTo,
+	).Scan(&stats.FinishedEpisodes, &stats.InactivatedEpisodes); err != nil {
 		Services.LogDBError(db, "querying topic_activity_log", err)
 	}
 
@@ -310,25 +312,21 @@ func GetEpisodesByFaction(c *gin.Context, db *sql.DB) {
 			GROUP BY cf.faction_id
 		) cr ON cr.faction_id = f.id
 		LEFT JOIN (
-			SELECT cf.faction_id, COUNT(DISTINCT tal.topic_id) AS cnt
-			FROM topic_activity_log tal
-			JOIN episode_base eb       ON eb.topic_id = tal.topic_id
+			SELECT cf.faction_id, COUNT(DISTINCT changes.topic_id) AS cnt
+			FROM (`+lastEpisodeStatusChanges+`) changes
+			JOIN episode_base eb       ON eb.topic_id = changes.topic_id
 			JOIN episode_character ec  ON ec.episode_id = eb.id
 			JOIN character_faction cf  ON cf.character_id = ec.character_id
-			WHERE tal.event = 'episode_status_changed'
-			  AND tal.new_state = ?
-			  AND tal.date BETWEEN ? AND ?
+			WHERE changes.new_state = ?
 			GROUP BY cf.faction_id
 		) fi ON fi.faction_id = f.id
 		LEFT JOIN (
-			SELECT cf.faction_id, COUNT(DISTINCT tal.topic_id) AS cnt
-			FROM topic_activity_log tal
-			JOIN episode_base eb       ON eb.topic_id = tal.topic_id
+			SELECT cf.faction_id, COUNT(DISTINCT changes.topic_id) AS cnt
+			FROM (`+lastEpisodeStatusChanges+`) changes
+			JOIN episode_base eb       ON eb.topic_id = changes.topic_id
 			JOIN episode_character ec  ON ec.episode_id = eb.id
 			JOIN character_faction cf  ON cf.character_id = ec.character_id
-			WHERE tal.event = 'episode_status_changed'
-			  AND tal.new_state = ?
-			  AND tal.date BETWEEN ? AND ?
+			WHERE changes.new_state = ?
 			GROUP BY cf.faction_id
 		) ar ON ar.faction_id = f.id
 		WHERE COALESCE(cr.cnt, 0) > 0
@@ -336,8 +334,8 @@ func GetEpisodesByFaction(c *gin.Context, db *sql.DB) {
 		   OR COALESCE(ar.cnt, 0) > 0
 		ORDER BY f.name
 	`, dateFrom, dateTo,
-		int(Entities.FinishedEpisode), dateFrom, dateTo,
-		int(Entities.InactiveEpisode), dateFrom, dateTo,
+		dateFrom, dateTo, int(Entities.FinishedEpisode),
+		dateFrom, dateTo, int(Entities.InactiveEpisode),
 	)
 	if err != nil {
 		Middlewares.Fail(c, http.StatusInternalServerError, "Failed to query episodes by faction")
